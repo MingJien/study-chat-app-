@@ -1,25 +1,40 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:study_chat_app/app/app.dart';
+import 'package:study_chat_app/features/study_community/study_community.dart';
 
 void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
   testWidgets('AppShell opens all five module entry points', (tester) async {
     await tester.pumpWidget(const StudyChatApp());
-    expect(find.text('Không gian học tập'), findsOneWidget);
+    await tester.pumpAndSettle();
 
-    const expectedTitles = [
-      'Không gian học tập',
-      'Phòng thảo luận',
-      'Hội thoại',
-      'Danh bạ bạn học',
-      'Tài khoản và hồ sơ',
-    ];
+    expect(find.byType(HomeScreen), findsOneWidget);
+    expect(find.text('Xin chào, Bạn (TV3)'), findsOneWidget);
 
-    for (var index = 0; index < expectedTitles.length; index++) {
-      await tester.tap(find.byType(NavigationDestination).at(index));
-      await tester.pumpAndSettle();
-      expect(find.text(expectedTitles[index]), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    }
+    await tester.tap(find.byType(NavigationDestination).at(1));
+    await tester.pumpAndSettle();
+    expect(find.byType(RoomsScreen), findsOneWidget);
+    expect(find.text('Khám phá phòng'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byType(NavigationDestination).at(2));
+    await tester.pumpAndSettle();
+    expect(find.text('Hội thoại'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byType(NavigationDestination).at(3));
+    await tester.pumpAndSettle();
+    expect(find.text('Danh bạ bạn học'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byType(NavigationDestination).at(4));
+    await tester.pumpAndSettle();
+    expect(find.text('Tài khoản và hồ sơ'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }

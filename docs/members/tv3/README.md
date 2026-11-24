@@ -18,15 +18,15 @@ Chủ trì: TV3 Study Community và App UI. Mỗi người chỉ cập nhật th
 | **TV3-04** | `RoomDetailScreen` (tham gia/rời) | `[x]` Xong module + test | Nối Firebase Rules & `ChatScreen` TV2 |
 | **TV3-05** | `RoomMembersScreen` | `[x]` Xong module + test | Nối `ProfileScreen` TV1, DM TV2 & khai báo `assets/avatars/` ở PR tích hợp |
 | **TV3-06** | Thông báo ghim (`roomNotices`) | `[x]` Xong module + test | Nối Firebase `/roomNotices/{roomId}` & gắn `PinnedNoticeBanner` vào `ChatScreen` TV2 |
-| **TV3-07** | Theme sáng/tối & `SettingsScreen` | `[x]` Xong module + test | Thêm `shared_preferences` ở PR TV3-08 để lưu bền vững qua lần mở lại app (T22) |
-| **TV3-08** | Điều hướng chung (`AppShell`, `AppRouter`, auth guard) | `[ ]` Chưa làm | Thực hiện trên nhánh tích hợp riêng `integration/tv3-app-shell` (sửa `lib/app/**`) |
+| **TV3-07** | Theme sáng/tối & `SettingsScreen` | `[x]` Xong module + lưu `shared_preferences` (nhánh `integration/tv3-app-shell`) | Kiểm chứng trên thiết bị Android thật khi có emulator |
+| **TV3-08** | Điều hướng chung (`AppShell`, `AppRouter`, auth guard) | `[x]` Xong trên nhánh `integration/tv3-app-shell` | Nối Login/Register/Profile thật (TV1) và `ChatScreen`/Conversations thật (TV2) |
 | **TV3-10** | Interface chuẩn & Firebase Rules fragment | `[x]` Xong `StudyCommunityContract` & `study_community.rules.json` | Chờ thống nhất `lib/core/contracts/`, viết Firebase gateway & test với Emulator |
 | **Nghiệm thu** | Tích hợp 3 module, T01–T24, APK | `[ ]` Chưa làm | Ghép TV1/TV2, chạy thử Android thật, T01–T24, quay minh chứng, APK & hỏi giảng viên REST API |
 
 ## Yêu cầu đang chờ
 
 - **Assets avatar dựng sẵn (chờ PR tích hợp dùng chung):** Sau khi TV1 và TV3 thống nhất bộ file ảnh PNG avatar dùng chung, đề nghị khai báo `lib/features/study_community/assets/avatars/` (hoặc thư mục assets chung đã thống nhất) trong `pubspec.yaml` ở PR tích hợp riêng. Hiện tại `MemberAvatar` dùng `avatarId` với fallback an toàn theo màu/ký tự đại diện nên không sửa `pubspec.yaml` trên nhánh `tv3`.
-- **Lưu lựa chọn Dark/Light Mode bền vững (`shared_preferences`, chờ PR TV3-08):** Đề nghị thêm dependency `shared_preferences` vào `pubspec.yaml` trên nhánh tích hợp `integration/tv3-app-shell` để triển khai `ThemeModeStore` lưu `ThemeMode` xuống thiết bị khi tắt/mở lại app (T22). Hiện tại `ThemeController` dùng `InMemoryThemeModeStore` trên nhánh `tv3`.
+- **Lưu lựa chọn Dark/Light Mode bền vững (`shared_preferences`):** Đã thêm `shared_preferences: ^2.5.6` vào `pubspec.yaml` và triển khai `SharedPreferencesThemeModeStore` trên nhánh tích hợp `integration/tv3-app-shell` (chờ merge PR tích hợp).
 
 ## Bàn giao
 
@@ -80,3 +80,12 @@ Ghi PR/Issue, chức năng hoàn thành, lệnh kiểm tra và kết quả thậ
   - `flutter analyze --no-pub`: `No issues found!` (exit code 0).
   - `flutter test --no-pub`: `50 tests passed` (`1` test trong `test/app/app_smoke_test.dart` + `49` tests trong `test/study_community/`, gồm 2 test mới ở `contract_test.dart`, exit code 0).
 - **Giới hạn hiện tại:** `RoomRepository` vẫn lưu dữ liệu trong bộ nhớ; `study_community.rules.json` mới kiểm tra cú pháp JSON, chưa test chạy thực tế trên Firebase Emulator hay triển khai Firebase project chung. Chưa kiểm thử trên emulator Android thật (`flutter devices` hiện chỉ có Windows/Chrome/Edge).
+
+### 24/11/2026 — TV3-08 `AppShell`, `AppRouter` & `shared_preferences` (nhánh `integration/tv3-app-shell`)
+- **Phạm vi:** Thêm `shared_preferences: ^2.5.6` vào `pubspec.yaml` và triển khai `SharedPreferencesThemeModeStore`, thêm `AppRoutes` + tham số có kiểu (`RoomDetailRouteArgs`, `ProfileRouteArgs`, `ChatRouteArgs`) trong `lib/core/navigation/app_route_args.dart`, tạo `AppSessionController`, cập nhật `AppTheme`, `AppShell` (nối `HomeScreen` và `RoomsScreen` thật), `AppRouter` (10 route + auth guard + điều hướng đăng xuất về `/login`), `StudyChatApp`, và sửa `RoomsScreen.initState()` tránh gọi `loadRooms()` đồng thời khi gắn trong `IndexedStack`.
+- **Kiểm chứng đã chạy:**
+  - `flutter pub get --enforce-lockfile`: thành công (exit code 0).
+  - `dart format --output=none --set-exit-if-changed lib test`: `Formatted 40 files (0 changed)` (exit code 0).
+  - `flutter analyze --no-pub`: `No issues found!` (exit code 0).
+  - `flutter test --no-pub`: `53 tests passed` (`4` tests ở `test/app/` + `49` tests ở `test/study_community/`, exit code 0).
+- **Giới hạn hiện tại:** `/login`, `/register`, `/profile`, `/chats`, `/chat`, `/contacts` dùng màn hình/placeholder preview chờ nối TV1 (Auth/Profile/Contacts) và TV2 (Chat/Conversations); `RoomRepository` vẫn là bộ nhớ; chưa kiểm thử trực tiếp trên Android emulator thật.
