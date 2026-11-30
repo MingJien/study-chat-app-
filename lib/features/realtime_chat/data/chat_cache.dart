@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:sqflite/sqflite.dart';
 
 import '../domain/chat.dart';
@@ -9,23 +11,26 @@ class ChatCache {
   Future<Database> get _db => _database ??= factory.openDatabase(
     'study_chat_tv2.db',
     options: OpenDatabaseOptions(
-      version: 2,
+      version: 3,
       onUpgrade: (db, old, _) async {
-        await db.execute('ALTER TABLE messages ADD COLUMN kind TEXT');
-        await db.execute('ALTER TABLE messages ADD COLUMN reply_to TEXT');
-        await db.execute(
-          'ALTER TABLE messages ADD COLUMN recalled INTEGER DEFAULT 0',
-        );
-        await db.execute(
-          'ALTER TABLE conversations ADD COLUMN archived INTEGER DEFAULT 0',
-        );
-        await db.execute(
-          'ALTER TABLE conversations ADD COLUMN pinned INTEGER DEFAULT 0',
-        );
+        if (old < 2) {
+          await db.execute('ALTER TABLE messages ADD COLUMN kind TEXT');
+          await db.execute('ALTER TABLE messages ADD COLUMN reply_to TEXT');
+          await db.execute(
+            'ALTER TABLE messages ADD COLUMN recalled INTEGER DEFAULT 0',
+          );
+          await db.execute(
+            'ALTER TABLE conversations ADD COLUMN archived INTEGER DEFAULT 0',
+          );
+          await db.execute(
+            'ALTER TABLE conversations ADD COLUMN pinned INTEGER DEFAULT 0',
+          );
+        }
+        await db.execute('ALTER TABLE messages ADD COLUMN anchor TEXT');
       },
       onCreate: (db, _) async {
         await db.execute(
-          'CREATE TABLE messages(owner_uid TEXT NOT NULL, conversation_id TEXT NOT NULL, message_id TEXT NOT NULL, kind TEXT, reply_to TEXT, recalled INTEGER DEFAULT 0,sender_id TEXT NOT NULL, content TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY(owner_uid, message_id))',
+          'CREATE TABLE messages(owner_uid TEXT NOT NULL, conversation_id TEXT NOT NULL, message_id TEXT NOT NULL, kind TEXT, reply_to TEXT, anchor TEXT, recalled INTEGER DEFAULT 0,sender_id TEXT NOT NULL, content TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY(owner_uid, message_id))',
         );
         await db.execute(
           'CREATE INDEX recent ON messages(owner_uid, conversation_id, created_at DESC, message_id DESC)',
@@ -61,6 +66,7 @@ class ChatCache {
           'sender_id': m.senderId,
           'kind': m.kind,
           'reply_to': m.replyTo,
+          'anchor': m.anchor == null ? null : jsonEncode(m.anchor!.toJson()),
           'recalled': m.recalled ? 1 : 0,
           'content': m.content,
           'created_at': m.createdAt,
@@ -90,6 +96,9 @@ class ChatCache {
           r['created_at'] as int,
           kind: r['kind'] as String?,
           replyTo: r['reply_to'] as String?,
+          anchor: r['anchor'] is String
+              ? QuestionAnchor.decode(jsonDecode(r['anchor'] as String))
+              : null,
           recalled: r['recalled'] == 1,
         ),
     ];

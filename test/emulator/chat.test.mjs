@@ -109,6 +109,38 @@ test('TV2 · Firebase Auth, RTDB và quyền theo hội thoại',async t=>{
     await ok(request(a,'PATCH','',{[path+'file']:tombstone,[file]:null}));
     await denied(request(b,'GET',file));
   });
+  await t.test('Anchored questions and private monotonic read points', async()=>{
+    const messages='messages/'+id+'/';
+    const idx=(source,q)=>'interactions/'+id+'/'+source+'/anchors/'+q;
+    const source='line', image='diagram';
+    await ok(request(a,'PUT',messages+source,msg(a,'🚀 Hẹn nộp bài lúc 19h')));
+    await ok(request(a,'PATCH','',{[messages+image]:{...msg(a,'diagram.png'),kind:'image'},['attachments/'+id+'/'+image]:'YWJj'}));
+    const question=(parent,anchor)=>({...msg(b,'Giải thích giúp mình'),kind:'question',replyTo:parent,anchor});
+    const textAnchor={type:'text',a:3,b:6};
+    const point={type:'image',a:2,b:10000};
+    const save=(qid,parent,anchor)=>({[messages+qid]:question(parent,anchor),[idx(parent,qid)]:anchor});
+    await denied(request(b,'PUT',messages+'single',question(source,textAnchor)));
+    await denied(request(b,'PATCH','',save('out-of-range',source,{...textAnchor,b:502})));
+    await denied(request(b,'PATCH','',save('wrong-kind',source,point)));
+    await denied(request(c,'PATCH','',save('outsider',image,point)));
+    await ok(request(b,'PATCH','',save('selected',source,textAnchor)));
+    await ok(request(b,'PATCH','',save('point',image,point)));
+    assert.deepEqual(await ok(request(a,'GET',idx(image,'point'))),point);
+    await denied(request(c,'GET',idx(image,'point')));
+    const original=await ok(request(b,'GET',messages+'point'));
+    const recalled={senderId:b.localId,createdAt:original.createdAt,content:'Tin nhắn đã thu hồi',recalled:true};
+    await denied(request(b,'PUT',messages+'point',recalled));
+    await ok(request(b,'PATCH','',{[messages+'point']:recalled,[idx(image,'point')]:null}));
+    assert.equal(await ok(request(a,'GET',idx(image,'point'))),null);
+    const earlier=await ok(request(a,'GET',messages+source));
+    const read='chatRead/'+a.localId+'/'+id;
+    await denied(request(b,'PUT',read,{time:earlier.createdAt,id:source}));
+    await denied(request(a,'PUT',read,{time:earlier.createdAt,id:'missing'}));
+    await ok(request(a,'PUT',read,{time:earlier.createdAt,id:source}));
+    await ok(request(a,'PUT',read,{time:original.createdAt,id:'point'}));
+    await denied(request(a,'PUT',read,{time:earlier.createdAt,id:source}));
+    await denied(request(b,'GET',read));
+  });
   await t.test('Question follows · count, private schedule, permissions and leaving a room',async()=>{
     const path='messages/'+room+'/';
     await ok(request(b,'PUT','roomMembers/'+room+'/'+b.localId,{uid:b.localId,role:'member'}));

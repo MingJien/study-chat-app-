@@ -16,6 +16,10 @@ Nhánh giao bài và cập nhật của TV2 là `tv2`. Mở thư mục gốc tro
 
 ### Mình cũng đang bí
 
+- **Hỏi theo đoạn chữ:** Bôi đen phần cần hỏi trong tin nhắn và chọn **Hỏi về đoạn này**. Khi gửi, đoạn chữ gốc có đánh dấu và tin hỏi có nút mở về đúng đoạn. Trên thiết bị cảm ứng, mở menu tin nhắn và chọn **Chọn đoạn chữ để hỏi** để chọn trong cửa sổ riêng.
+- **Hỏi ngay trên ảnh:** Mở ảnh đã gửi trong chat, chọn **Hỏi ngay trên ảnh**, chạm một điểm rồi chọn **Hỏi tại điểm này**. Chạm dấu đã lưu để mở câu hỏi và lời giải hoặc trả lời tiếp.
+- **Trong lúc bạn vắng:** Mở lại cuộc chat có tin mới, chọn thông báo tóm tắt hoặc mở **Công cụ hội thoại → Tóm tắt khi bạn vắng**. Mỗi tài khoản có mốc đọc riêng. Tóm tắt trích tối đa tám mục từ 120 tin mới nhất sau mốc này, ưu tiên lời giải, câu hỏi, tài liệu và các tin nhắc thời gian.
+
 **Theo dõi một câu hỏi trong chat.** Mở phòng bằng ba tài khoản demo ở ba hồ sơ trình duyệt. Minh An đặt câu hỏi, Lan Chi bấm **Mình cũng đang bí**, Hải Bình trả lời bằng thao tác **Trả lời**. Khi Minh An chốt câu trả lời, Lan Chi thấy thông báo trong ứng dụng và có thể mở thẳng cặp câu hỏi – lời giải. Biểu tượng dấu trang trên thanh trên cùng mở **Câu mình đang theo dõi** của mọi hội thoại. Trong công cụ của một cuộc chat, cùng mục này chỉ hiện câu của cuộc chat đó.
 
 Lan Chi có thể chọn **Hẹn ngày ôn** và đóng ứng dụng. Lịch được lưu riêng theo tài khoản. Khi mở lại ứng dụng vào ngày hẹn, chạm lời nhắc để tự trả lời trước khi lật thẻ, rồi chọn **Đã ôn xong**. Câu hoặc lời giải đã thu hồi, tin đã xóa phía mình và nội dung phòng đã rời được loại khỏi phần hiển thị tương ứng.

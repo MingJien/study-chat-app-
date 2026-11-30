@@ -140,6 +140,7 @@ class ChatRepository implements ChatApi {
     String? kind,
     String? replyTo,
     String? attachment,
+    QuestionAnchor? anchor,
   }) async {
     _check(network: true);
     final clean = validateContent(content);
@@ -152,10 +153,13 @@ class ChatRepository implements ChatApi {
         'createdAt': ServerValue.timestamp,
         'kind': ?kind,
         'replyTo': ?replyTo,
+        'anchor': ?anchor?.toJson(),
       };
       await rest.request(uid, 'PATCH', '', {
         path: payload,
         'attachments/$conversationId/$id': ?attachment,
+        if (anchor != null)
+          'interactions/$conversationId/$replyTo/anchors/$id': anchor.toJson(),
       });
     } on ChatFailure {
       // An earlier attempt can have reached the server before the reply was lost.
@@ -164,7 +168,8 @@ class ChatRepository implements ChatApi {
       if (existing['senderId'] != uid ||
           existing['content'] != clean ||
           existing['kind'] != kind ||
-          existing['replyTo'] != replyTo) {
+          existing['replyTo'] != replyTo ||
+          QuestionAnchor.decode(existing['anchor']) != anchor) {
         rethrow;
       }
     }
@@ -245,6 +250,57 @@ class ChatRepository implements ChatApi {
 
   Future<void> preference(String cid, String field, Object? data) =>
       write('chatPrefs/$uid/$cid/$field', data);
+
+  Stream<ChatReadPoint?> watchReadPoint(String cid) =>
+      value('chatRead/$uid/$cid').map(ChatReadPoint.decode);
+
+  Future<void> markRead(String cid, ChatReadPoint point) async {
+    _check(network: true);
+    // A second device can advance the cursor while this request is in flight.
+    try {
+      await write('chatRead/$uid/$cid', {'time': point.time, 'id': point.id});
+    } on ChatFailure {
+      final current = ChatReadPoint.decode(
+        await rest.request(uid, 'GET', 'chatRead/$uid/$cid'),
+      );
+      if (current == null || current.isBefore(point)) rethrow;
+    }
+  }
+
+  Future<ChatCatchUp> catchUp(String cid, ChatReadPoint point) async {
+    _check(network: true);
+    final pref = fields(await rest.request(uid, 'GET', 'chatPrefs/$uid/$cid'));
+    final collected = <ChatMessage>[];
+    ChatMessage? cursor;
+    for (var page = 0; page <= 4; page++) {
+      _check(network: true);
+      Query query = db
+          .ref('messages/$cid')
+          .orderByChild('createdAt')
+          .startAfter(point.time, key: point.id);
+      if (cursor != null) {
+        query = query.endBefore(cursor.createdAt, key: cursor.id);
+      }
+      final snapshot = await query.limitToLast(page == 4 ? 1 : 30).get();
+      if (page == 4) {
+        return ChatCatchUp(collected, limited: snapshot.exists);
+      }
+      final rows =
+          snapshot.children
+              .map((item) => ChatMessage.decode(item.key!, item.value))
+              .nonNulls
+              .toList()
+            ..sort(ChatMessage.compare);
+      collected.insertAll(
+        0,
+        visible(rows, pref).where((m) => !m.recalled && m.senderId != uid),
+      );
+      if (rows.length < 30) break;
+      cursor = rows.first;
+    }
+    return ChatCatchUp(collected, limited: false);
+  }
+
   Future<void> recall(String cid, ChatMessage m) async {
     _check(network: true);
     await rest.request(uid, 'PATCH', '', {
@@ -256,6 +312,8 @@ class ChatRepository implements ChatApi {
       },
       if (m.kind == 'file' || m.kind == 'image')
         'attachments/$cid/${m.id}': null,
+      if (m.anchor != null)
+        'interactions/$cid/${m.replyTo}/anchors/${m.id}': null,
     });
   }
 

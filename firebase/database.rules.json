@@ -86,7 +86,14 @@
         "$mid": {
           ".read": "auth != null && (((root.child('directChats').child($cid).child('first').val() == auth.uid || root.child('directChats').child($cid).child('second').val() == auth.uid)) || ($cid.beginsWith('room_') && root.child('roomMembers').child($cid).child(auth.uid).exists()))",
           ".write": "auth != null && (((root.child('directChats').child($cid).child('first').val() == auth.uid || root.child('directChats').child($cid).child('second').val() == auth.uid)) || ($cid.beginsWith('room_') && root.child('roomMembers').child($cid).child(auth.uid).exists())) && newData.exists() && ((!data.exists() && !newData.child('recalled').exists()) || (data.child('senderId').val() == auth.uid && !data.child('recalled').exists() && newData.child('recalled').val() == true && newData.child('createdAt').val() == data.child('createdAt').val() && newData.child('content').val() == 'Tin nhắn đã thu hồi' && !newData.child('kind').exists() && !newData.child('replyTo').exists()))",
-          ".validate": "newData.hasChildren(['senderId','content','createdAt'])",
+          ".validate": "newData.hasChildren(['senderId','content','createdAt']) && (!data.child('anchor').exists() || (newData.child('recalled').val() == true && !newData.child('anchor').exists() && !newData.parent().parent().parent().child('interactions').child($cid).child(data.child('replyTo').val()).child('anchors').child($mid).exists()))",
+          "anchor": {
+            ".validate": "newData.hasChildren(['type','a','b']) && newData.parent().child('kind').val() == 'question' && newData.parent().child('replyTo').isString() && root.child('messages').child($cid).child(newData.parent().child('replyTo').val()).exists() && !root.child('messages').child($cid).child(newData.parent().child('replyTo').val()).child('recalled').exists() && newData.parent().parent().parent().parent().child('interactions').child($cid).child(newData.parent().child('replyTo').val()).child('anchors').child($mid).exists() && newData.child('type').val() == newData.parent().parent().parent().parent().child('interactions').child($cid).child(newData.parent().child('replyTo').val()).child('anchors').child($mid).child('type').val() && newData.child('a').val() == newData.parent().parent().parent().parent().child('interactions').child($cid).child(newData.parent().child('replyTo').val()).child('anchors').child($mid).child('a').val() && newData.child('b').val() == newData.parent().parent().parent().parent().child('interactions').child($cid).child(newData.parent().child('replyTo').val()).child('anchors').child($mid).child('b').val() && ((newData.child('type').val() == 'image' && root.child('messages').child($cid).child(newData.parent().child('replyTo').val()).child('kind').val() == 'image' && newData.child('a').val() <= 10000 && newData.child('b').val() <= 10000) || (newData.child('type').val() == 'text' && root.child('messages').child($cid).child(newData.parent().child('replyTo').val()).child('kind').val() != 'file' && root.child('messages').child($cid).child(newData.parent().child('replyTo').val()).child('kind').val() != 'image' && newData.child('a').val() < newData.child('b').val() && newData.child('b').val() <= root.child('messages').child($cid).child(newData.parent().child('replyTo').val()).child('content').val().length))",
+            "type": { ".validate": "newData.isString()" },
+            "a": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() % 1 == 0" },
+            "b": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() % 1 == 0" },
+            "$other": { ".validate": false }
+          },
           "senderId": {
             ".validate": "newData.val() == auth.uid"
           },
@@ -139,6 +146,16 @@
       "$cid": {
         ".read": "auth != null && (((root.child('directChats').child($cid).child('first').val() == auth.uid || root.child('directChats').child($cid).child('second').val() == auth.uid)) || ($cid.beginsWith('room_') && root.child('roomMembers').child($cid).child(auth.uid).exists()))",
         "$mid": {
+          "anchors": {
+            "$qid": {
+              ".write": "auth != null && (root.child('directChats').child($cid).child('first').val() == auth.uid || root.child('directChats').child($cid).child('second').val() == auth.uid || ($cid.beginsWith('room_') && root.child('roomMembers').child($cid).child(auth.uid).exists())) && ((!data.exists() && !root.child('messages').child($cid).child($qid).exists() && newData.parent().parent().parent().parent().parent().child('messages').child($cid).child($qid).child('senderId').val() == auth.uid && newData.parent().parent().parent().parent().parent().child('messages').child($cid).child($qid).child('replyTo').val() == $mid && newData.parent().parent().parent().parent().parent().child('messages').child($cid).child($qid).child('anchor').exists() && newData.child('type').val() == newData.parent().parent().parent().parent().parent().child('messages').child($cid).child($qid).child('anchor').child('type').val() && newData.child('a').val() == newData.parent().parent().parent().parent().parent().child('messages').child($cid).child($qid).child('anchor').child('a').val() && newData.child('b').val() == newData.parent().parent().parent().parent().parent().child('messages').child($cid).child($qid).child('anchor').child('b').val()) || (data.exists() && !newData.exists() && root.child('messages').child($cid).child($qid).child('senderId').val() == auth.uid && newData.parent().parent().parent().parent().parent().child('messages').child($cid).child($qid).child('recalled').val() == true))",
+              ".validate": "newData.hasChildren(['type','a','b'])",
+              "type": { ".validate": "newData.isString()" },
+              "a": { ".validate": "newData.isNumber()" },
+              "b": { ".validate": "newData.isNumber()" },
+              "$other": { ".validate": false }
+            }
+          },
           "followers": {
             "$uid": {
               ".write": "auth != null && auth.uid == $uid && ((!newData.exists() && !newData.parent().parent().parent().parent().parent().child('questionFollows').child($uid).child($cid).child($mid).child('active').exists()) || (newData.val() == true && newData.parent().parent().parent().parent().parent().child('questionFollows').child($uid).child($cid).child($mid).child('active').val() == true && (root.child('roomMembers').child($cid).child(auth.uid).exists() || root.child('directChats').child($cid).child('first').val() == auth.uid || root.child('directChats').child($cid).child('second').val() == auth.uid) && root.child('messages').child($cid).child($mid).child('kind').val() == 'question'))"
@@ -173,6 +190,18 @@
             "reviewAt": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 8640000000000000" },
             "$other": { ".validate": false }
           }
+        }
+      }
+    },
+    "chatRead": {
+      "$uid": {
+        ".read": "auth != null && auth.uid == $uid",
+        "$cid": {
+          ".write": "auth != null && auth.uid == $uid && (root.child('directChats').child($cid).child('first').val() == auth.uid || root.child('directChats').child($cid).child('second').val() == auth.uid || ($cid.beginsWith('room_') && root.child('roomMembers').child($cid).child(auth.uid).exists())) && newData.exists()",
+          ".validate": "newData.hasChildren(['time','id']) && newData.child('id').isString() && newData.child('time').isNumber() && newData.child('time').val() == root.child('messages').child($cid).child(newData.child('id').val()).child('createdAt').val() && (!data.exists() || newData.child('time').val() > data.child('time').val() || (newData.child('time').val() == data.child('time').val() && newData.child('id').val() >= data.child('id').val()))",
+          "time": { ".validate": "newData.isNumber()" },
+          "id": { ".validate": "newData.isString()" },
+          "$other": { ".validate": false }
         }
       }
     },

@@ -88,6 +88,7 @@ extension _ChatTools on _ChatScreenState {
       refresh(() {
         question = true;
         replying = null;
+        draftAnchor = null;
       });
       return;
     }
@@ -153,6 +154,7 @@ extension _ChatTools on _ChatScreenState {
           refresh(() {
             replying = null;
             question = false;
+            draftAnchor = null;
           });
         }
         return;
@@ -204,6 +206,7 @@ extension _ChatTools on _ChatScreenState {
       refresh(() {
         replying = null;
         question = false;
+        draftAnchor = null;
       });
     }
   }
@@ -262,6 +265,10 @@ extension _ChatTools on _ChatScreenState {
     final pick = await choose('Tùy chọn tin nhắn', [
       if (!m.recalled) ...[
         ('reply', 'Trả lời'),
+        if (m.kind == 'image')
+          ('anchor', 'Hỏi ngay trên ảnh')
+        else if (m.kind != 'file')
+          ('anchor', 'Chọn đoạn chữ để hỏi'),
         for (final s in ['👍', '❤️', '💡', '🎉']) (s, s),
         ('pin', info['pinned'] == true ? 'Bỏ ghim tin' : 'Ghim tin nhắn'),
         if (parent?.kind == 'question' && parent?.senderId == repo.uid)
@@ -277,7 +284,15 @@ extension _ChatTools on _ChatScreenState {
         refresh(() {
           replying = m;
           question = false;
+          draftAnchor = null;
         });
+        break;
+      case 'anchor':
+        if (m.kind == 'image') {
+          await openImageQuestions(m, picking: true);
+        } else {
+          await openTextQuestions(m);
+        }
         break;
       case 'pin':
         await repo.write('$path/pinned', info['pinned'] == true ? null : true);
@@ -325,13 +340,17 @@ extension _ChatTools on _ChatScreenState {
     return repo.visible([message], prefs).firstOrNull;
   }
 
-  Future<void> showOriginal(String id, List<ChatMessage> rows) async {
+  Future<void> showOriginal(
+    String id,
+    List<ChatMessage> rows, {
+    String title = 'Tin nhắn được trả lời',
+  }) async {
     final original = await replyTarget(id, rows);
     if (!mounted) return;
     await showDialog<void>(
       context: context,
       builder: (c) => AlertDialog(
-        title: const Text('Tin nhắn được trả lời'),
+        title: Text(title),
         content: SelectableText(
           original?.content ?? 'Tin gốc không có trong lịch sử hiện tại.',
         ),
@@ -350,6 +369,10 @@ extension _ChatTools on _ChatScreenState {
     Map<String, dynamic> meta,
     Map<String, dynamic> prefs,
   ) async {
+    if (key == 'catchup') {
+      await openCatchUp(meta);
+      return;
+    }
     if (key == 'following') {
       FollowedQuestionsPage.open(context, repo, cid: chat.id);
       return;
