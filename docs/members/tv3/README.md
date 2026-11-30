@@ -86,5 +86,5 @@ Ghi PR/Issue, chức năng hoàn thành, lệnh kiểm tra và kết quả thậ
 - **Kiểm chứng đã chạy:**
   - `dart format --output=none --set-exit-if-changed lib/features/study_community test/study_community`: `0 changed` (exit code 0).
   - `flutter analyze --no-pub`: `No issues found!` (exit code 0).
-  - `flutter test --no-pub`: `59 tests passed` (`1` test ở `test/app/app_smoke_test.dart` + `58` tests ở `test/study_community/`, gồm 8 test mới ở `room_remote_gateway_test.dart` và 1 widget test lỗi mạng ở `create_room_test.dart`, exit code 0).
+  - `flutter test --no-pub`: `61 tests passed` (`1` test ở `test/app/app_smoke_test.dart` + `60` tests ở `test/study_community/`, gồm 10 test mới ở `room_remote_gateway_test.dart` và 1 widget test lỗi mạng ở `create_room_test.dart`, exit code 0).
 - **Giới hạn hiện tại:** Chưa thêm trực tiếp `firebase_database` vào `pubspec.yaml` trên nhánh `tv3` theo đúng quy ước sở hữu file; adapter `FirebaseDatabaseRoomGateway` sẽ được gắn trên nhánh tích hợp chung cùng `origin/tv2` và `origin/tv1`.

@@ -267,10 +267,10 @@ class RoomRepository extends ChangeNotifier implements StudyCommunityContract {
   Future<void> joinRoom(String roomId, {required String currentUserId}) async {
     final room = _requireRoom(roomId, currentUserId);
     final uid = currentUserId.trim();
-    final members = _membersByRoom.putIfAbsent(roomId, () => {});
-    if (members.containsKey(uid)) return;
+    if (memberOf(roomId, uid) != null) return;
 
     final role = room.ownerId == uid ? RoomRole.owner : RoomRole.member;
+    final sessionUser = _activeUserId;
     final gateway = _remoteGateway;
     if (gateway != null) {
       await gateway.updateMultiPath({
@@ -279,9 +279,13 @@ class RoomRepository extends ChangeNotifier implements StudyCommunityContract {
           'role': role == RoomRole.owner ? 'owner' : 'member',
         },
       });
+      if (_disposed || _activeUserId != sessionUser) return;
     }
 
-    members[uid] = RoomMember(uid: uid, role: role);
+    _membersByRoom.putIfAbsent(roomId, () => {})[uid] = RoomMember(
+      uid: uid,
+      role: role,
+    );
     if (gateway != null) {
       _syncNoticeSubscriptionForRoom(roomId);
     }
@@ -296,9 +300,11 @@ class RoomRepository extends ChangeNotifier implements StudyCommunityContract {
       throw const RoomMembershipException('Chủ phòng không thể rời phòng.');
     }
 
+    final sessionUser = _activeUserId;
     final gateway = _remoteGateway;
     if (gateway != null) {
       await gateway.updateMultiPath({'roomMembers/$roomId/$uid': null});
+      if (_disposed || _activeUserId != sessionUser) return;
     }
 
     final removed = _membersByRoom[roomId]?.remove(uid) != null;
@@ -428,11 +434,13 @@ class RoomRepository extends ChangeNotifier implements StudyCommunityContract {
       );
     }
 
+    final sessionUser = _activeUserId;
     final trimmed = content.trim();
     if (trimmed.isEmpty) {
       final gateway = _remoteGateway;
       if (gateway != null) {
         await gateway.updateMultiPath({'roomNotices/$roomId': null});
+        if (_disposed || _activeUserId != sessionUser) return;
       }
       if (_noticesByRoom.remove(roomId) != null) {
         _safeNotifyListeners();
@@ -454,6 +462,7 @@ class RoomRepository extends ChangeNotifier implements StudyCommunityContract {
           'updatedAt': gateway.serverTimestamp,
         },
       });
+      if (_disposed || _activeUserId != sessionUser) return;
     }
 
     _noticesByRoom[roomId] = RoomNotice(
@@ -482,7 +491,7 @@ class RoomRepository extends ChangeNotifier implements StudyCommunityContract {
     );
   }
 
-  Future<void> loadRooms() async {
+  Future<void> loadRooms({bool force = false}) async {
     final gateway = _remoteGateway;
     if (gateway == null) {
       _loadStatus = RoomsLoadStatus.loading;
@@ -498,22 +507,35 @@ class RoomRepository extends ChangeNotifier implements StudyCommunityContract {
       return;
     }
 
+    if (!force) {
+      final inFlight = _pendingInitialLoad;
+      if (inFlight != null) {
+        return inFlight.future;
+      }
+      if (_roomsSub != null && _loadStatus == RoomsLoadStatus.loaded) {
+        return;
+      }
+    }
+
     _cancelAllRemoteSubscriptions();
+    final initialLoad = Completer<void>();
+    _pendingInitialLoad = initialLoad;
     _loadStatus = RoomsLoadStatus.loading;
     _safeNotifyListeners();
 
     try {
       await onLoad?.call();
     } catch (_) {
+      _completePendingLoad();
       _loadStatus = RoomsLoadStatus.error;
       _safeNotifyListeners();
       return;
     }
 
-    if (_disposed) return;
-
-    final initialLoad = Completer<void>();
-    _pendingInitialLoad = initialLoad;
+    if (_disposed || _pendingInitialLoad != initialLoad) {
+      _completePendingLoad();
+      return;
+    }
 
     _profilesSub = gateway.watchProfilesMap().listen(
       (rawProfiles) {
@@ -634,6 +656,7 @@ class RoomRepository extends ChangeNotifier implements StudyCommunityContract {
         ? rawRoomId
         : 'room_$rawRoomId';
 
+    final sessionUser = _activeUserId;
     await gateway.updateMultiPath({
       'rooms/$roomId': {
         'roomId': roomId,
@@ -646,17 +669,19 @@ class RoomRepository extends ChangeNotifier implements StudyCommunityContract {
       'roomMembers/$roomId/$ownerId': {'uid': ownerId, 'role': 'owner'},
     });
 
-    final existing = roomOf(roomId);
-    final optimistic =
-        existing ??
-        StudyRoom(
-          roomId: roomId,
-          roomName: trimmedName,
-          subject: trimmedSubject,
-          description: trimmedDescription,
-          ownerId: ownerId,
-          createdAt: DateTime.now().toUtc(),
-        );
+    final fallbackRoom = StudyRoom(
+      roomId: roomId,
+      roomName: trimmedName,
+      subject: trimmedSubject,
+      description: trimmedDescription,
+      ownerId: ownerId,
+      createdAt: DateTime.now().toUtc(),
+    );
+    if (_disposed || _activeUserId != sessionUser) {
+      return fallbackRoom;
+    }
+
+    final optimistic = roomOf(roomId) ?? fallbackRoom;
     _upsertRoomLocally(optimistic);
     _membersByRoom.putIfAbsent(roomId, () => {})[ownerId] = RoomMember(
       uid: ownerId,

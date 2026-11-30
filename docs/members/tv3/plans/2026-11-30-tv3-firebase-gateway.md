@@ -136,7 +136,7 @@ Expected: FAIL vì chưa có `parseStudyRoomMap`, `kServerTimestampPlaceholder`,
 Run: `flutter test --no-pub test/study_community/room_remote_gateway_test.dart`
 Expected: PASS (`3 tests passed`).
 
-- [ ] **Step 5: Commit Task 1**
+- [x] **Step 5: Commit Task 1**
 
 ```powershell
 git add lib/features/study_community/data/room_remote_gateway.dart lib/features/study_community/study_community.dart test/study_community/room_remote_gateway_test.dart
@@ -183,7 +183,7 @@ Triển khai lưu trữ `_remoteGateway`, `_activeUserId`, quản lý `_roomsSub
 Run: `flutter test --no-pub`
 Expected: PASS toàn bộ (cả 50 test cũ lẫn các test mới của `room_remote_gateway_test.dart`).
 
-- [ ] **Step 5: Commit Task 2**
+- [x] **Step 5: Commit Task 2**
 
 ```powershell
 git add lib/features/study_community/data/room_repository.dart test/study_community/room_remote_gateway_test.dart
@@ -220,7 +220,7 @@ Chuyển `_createRoom()` sang `Future<void> _createRoom() async`, gọi `await r
 Run: `flutter test --no-pub test/study_community/create_room_test.dart`
 Expected: PASS tất cả test trong `create_room_test.dart`.
 
-- [ ] **Step 5: Commit Task 3**
+- [x] **Step 5: Commit Task 3**
 
 ```powershell
 git add lib/features/study_community/presentation/create_room_screen.dart test/study_community/create_room_test.dart
@@ -272,7 +272,7 @@ git status
 ```
 Expected: Tất cả lệnh đều exit code 0, không có file nào ngoài `lib/features/study_community/**`, `test/study_community/**`, `docs/members/tv3/**` bị chạm tới.
 
-- [ ] **Step 5: Commit toàn bộ tài liệu & rules và push cập nhật PR #1 (`tv3`) + nhánh `integration/tv3-app-shell`**
+- [x] **Step 5: Commit toàn bộ tài liệu & rules và push cập nhật PR #1 (`tv3`) + nhánh `integration/tv3-app-shell`**
 
 ```powershell
 git add lib/features/study_community test/study_community docs/members/tv3

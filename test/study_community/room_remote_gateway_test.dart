@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:study_chat_app/features/study_community/study_community.dart';
 
@@ -42,6 +43,9 @@ class FakeRoomRemoteGateway implements RoomRemoteGateway {
 
   final List<Map<String, Object?>> updatesLog = [];
   bool failNextUpdate = false;
+  bool suppressAutoBroadcast = false;
+  Completer<void>? pauseNextUpdate;
+  int watchRoomsSubscribeCount = 0;
   int _nextId = 1;
   int _clockMillis;
 
@@ -87,6 +91,7 @@ class FakeRoomRemoteGateway implements RoomRemoteGateway {
     late final StreamController<Map<String, Object?>> controller;
     controller = StreamController<Map<String, Object?>>(
       onListen: () {
+        watchRoomsSubscribeCount++;
         _roomsControllers.add(controller);
         scheduleMicrotask(() {
           if (!controller.isClosed) controller.add(_snapshotRooms());
@@ -188,13 +193,37 @@ class FakeRoomRemoteGateway implements RoomRemoteGateway {
     return resolved;
   }
 
+  void pushMembersSnapshot(
+    String roomId,
+    Map<String, Map<String, Object?>> members,
+  ) {
+    _members[roomId] = {
+      for (final e in members.entries) e.key: Map<String, Object?>.of(e.value),
+    };
+    final snap = _snapshotMembers(roomId);
+    for (final c in List.of(
+      _memberControllers[roomId] ??
+          const <StreamController<Map<String, Object?>>>{},
+    )) {
+      if (!c.isClosed) c.add(snap);
+    }
+  }
+
   @override
   Future<void> updateMultiPath(Map<String, Object?> updates) async {
+    final pause = pauseNextUpdate;
+    pauseNextUpdate = null;
+    if (pause != null) {
+      await pause.future;
+    }
     if (failNextUpdate) {
       failNextUpdate = false;
       throw StateError('Simulated RTDB write failure');
     }
     updatesLog.add(Map<String, Object?>.of(updates));
+    if (suppressAutoBroadcast) {
+      return;
+    }
 
     var roomsChanged = false;
     final changedMemberRooms = <String>{};
@@ -691,6 +720,115 @@ void main() {
 
       repository.dispose();
       expect(gateway.totalActiveListeners, 0);
+    });
+
+    testWidgets(
+      'loadRooms is idempotent when already loaded and HomeScreen -> RoomsScreen push keeps live streams without FlutterError',
+      (tester) async {
+        final gateway = FakeRoomRemoteGateway(
+          initialRooms: {
+            'room_1': {
+              'roomId': 'room_1',
+              'roomName': 'Kiến trúc máy tính',
+              'subject': 'CS',
+              'description': '',
+              'ownerId': 'uid_me',
+              'createdAt': 1764000010000,
+            },
+          },
+          initialMembers: {
+            'room_1': {
+              'uid_me': {'uid': 'uid_me', 'role': 'owner'},
+            },
+          },
+        );
+        final repository = RoomRepository(
+          remoteGateway: gateway,
+          activeUserId: 'uid_me',
+        );
+        addTearDown(repository.dispose);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: HomeScreen(repository: repository, currentUserId: 'uid_me'),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Kiến trúc máy tính'), findsOneWidget);
+        expect(gateway.watchRoomsSubscribeCount, 1);
+
+        await tester.tap(find.widgetWithText(OutlinedButton, 'Phòng học'));
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        expect(find.byType(RoomsScreen), findsOneWidget);
+        expect(find.text('Kiến trúc máy tính'), findsOneWidget);
+        expect(gateway.watchRoomsSubscribeCount, 1);
+      },
+    );
+
+    test('in-flight updateMultiPath survives concurrent member map replacement and does not leak into switched session', () async {
+      final gateway = FakeRoomRemoteGateway(
+        initialRooms: {
+          'room_1': {
+            'roomId': 'room_1',
+            'roomName': 'Phân tích thiết kế',
+            'subject': 'SE',
+            'description': '',
+            'ownerId': 'uid_a',
+            'createdAt': 1764000010000,
+          },
+        },
+        initialMembers: {
+          'room_1': {
+            'uid_a': {'uid': 'uid_a', 'role': 'owner'},
+          },
+        },
+      );
+      final repository = RoomRepository(
+        remoteGateway: gateway,
+        activeUserId: 'uid_a',
+      );
+      addTearDown(repository.dispose);
+      await repository.loadRooms();
+      await _flushStreams();
+
+      gateway.suppressAutoBroadcast = true;
+      final joinGate = Completer<void>();
+      gateway.pauseNextUpdate = joinGate;
+      final joinFuture = repository.joinRoom(
+        'room_1',
+        currentUserId: 'uid_student',
+      );
+
+      gateway.pushMembersSnapshot('room_1', {
+        'uid_a': {'uid': 'uid_a', 'role': 'owner'},
+        'uid_peer': {'uid': 'uid_peer', 'role': 'member'},
+      });
+      await _flushStreams();
+
+      joinGate.complete();
+      await joinFuture;
+      expect(repository.memberOf('room_1', 'uid_student'), isNotNull);
+
+      final createGate = Completer<void>();
+      gateway.pauseNextUpdate = createGate;
+      final createFuture = repository.createRoomAsync(
+        const CreateRoomInput(
+          roomName: 'Phòng của A',
+          subject: 'SE',
+          description: '',
+          ownerId: 'uid_a',
+        ),
+      );
+
+      repository.setActiveUser('uid_b');
+      createGate.complete();
+      await createFuture;
+
+      expect(repository.rooms, isEmpty);
+      expect(repository.loadStatus, RoomsLoadStatus.idle);
     });
   });
 }

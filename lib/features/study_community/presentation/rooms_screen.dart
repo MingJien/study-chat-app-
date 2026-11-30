@@ -31,7 +31,9 @@ class _RoomsScreenState extends State<RoomsScreen> {
   @override
   void initState() {
     super.initState();
-    widget.repository.loadRooms();
+    if (widget.repository.loadStatus == RoomsLoadStatus.idle) {
+      widget.repository.loadRooms();
+    }
   }
 
   @override
