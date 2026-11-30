@@ -1,5 +1,11 @@
 # Biên bản kiểm thử TV2
 
+## Câu hỏi theo vị trí và tóm tắt chat ngày 30/11/2026
+
+- Hai phiên Edge xác nhận người nhận mở lại đúng đoạn chữ được bôi hoặc đúng dấu trên ảnh, trả lời được từ chi tiết câu hỏi và người hỏi chốt được lời giải. [Kịch bản trình duyệt](../../../test/browser/anchors.cjs)
+- Khi quay lại phòng, cửa sổ tóm tắt chỉ lấy sau mốc của tài khoản và mở được tin nhắn đã trích. Thử thêm 36 tin xác nhận đọc qua nhiều trang. Thử hơn 120 tin xác nhận giới hạn và dòng báo phạm vi.
+- Kiểm thử Firebase xác nhận người ngoài hội thoại không xem được chỉ mục, điểm và phạm vi chữ sai bị từ chối, thu hồi gỡ dấu và tài khoản khác không đọc được mốc cá nhân. [Kết quả GitHub Actions](https://github.com/MingJien/study-chat-app-/actions/runs/46435275267)
+
 ## Theo dõi câu hỏi và hẹn ngày ôn
 
 - Ba phiên trình duyệt trong cùng phòng lần lượt đặt câu hỏi, trả lời và bấm **Mình cũng đang bí**. Khi người hỏi chốt lời giải, người theo dõi mở thông báo để đọc đúng câu, chọn ngày ôn, tự lật thẻ và xem lại lịch sau khi tải lại trang. Khi tác giả thu hồi lời giải, màn hình đang mở trở về **Đang chờ người hỏi chốt lời giải**. [Kịch bản ba tài khoản](../../../test/browser/follow.cjs)
