@@ -155,4 +155,80 @@ void main() {
       expect(member?.uid, room.ownerId);
     }
   });
+
+  testWidgets(
+    'Recovers button state and shows SnackBar when remote room creation fails, then succeeds on retry',
+    (tester) async {
+      final gateway = _ToggleFailGateway(failFirstWrite: true);
+      final repository = RoomRepository(
+        remoteGateway: gateway,
+        activeUserId: tv3PreviewUserId,
+      );
+      addTearDown(repository.dispose);
+
+      await tester.pumpWidget(_previewApp(repository));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Tạo phòng'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byType(TextFormField).first,
+        'Phòng học từ xa',
+      );
+
+      final submit = find.widgetWithText(FilledButton, 'Tạo phòng');
+      await tester.tap(submit);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Không thể tạo phòng. Vui lòng thử lại.'),
+        findsOneWidget,
+      );
+      expect(find.byType(CreateRoomScreen), findsOneWidget);
+      expect(find.byType(RoomDetailScreen), findsNothing);
+
+      await tester.tap(submit);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(RoomDetailScreen), findsOneWidget);
+      expect(find.text('Phòng học từ xa'), findsOneWidget);
+    },
+  );
+}
+
+class _ToggleFailGateway implements RoomRemoteGateway {
+  _ToggleFailGateway({required this.failFirstWrite});
+
+  bool failFirstWrite;
+  int _seq = 1;
+
+  @override
+  Object get serverTimestamp => kServerTimestampPlaceholder;
+
+  @override
+  String generateRoomId() => 'room_async_${_seq++}';
+
+  @override
+  Stream<Map<String, Object?>> watchRoomsMap() =>
+      Stream.value(const <String, Object?>{});
+
+  @override
+  Stream<Map<String, Object?>> watchProfilesMap() =>
+      Stream.value(const <String, Object?>{});
+
+  @override
+  Stream<Map<String, Object?>> watchRoomMembersMap(String roomId) =>
+      Stream.value(const <String, Object?>{});
+
+  @override
+  Stream<Map<String, Object?>?> watchRoomNoticeMap(String roomId) =>
+      Stream.value(null);
+
+  @override
+  Future<void> updateMultiPath(Map<String, Object?> updates) async {
+    if (failFirstWrite) {
+      failFirstWrite = false;
+      throw StateError('Network unreachable');
+    }
+  }
 }
