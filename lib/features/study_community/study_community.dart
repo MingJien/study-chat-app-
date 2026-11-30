@@ -1,4 +1,5 @@
 export 'data/preview_room_repository.dart';
+export 'data/room_remote_gateway.dart';
 export 'data/room_repository.dart';
 export 'data/theme_controller.dart';
 export 'domain/study_community_contract.dart';
