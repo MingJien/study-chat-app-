@@ -18,11 +18,10 @@ class RoomRepository extends ChangeNotifier implements StudyCommunityContract {
     Map<String, RoomNotice> initialNotices = const {},
     Map<String, UserProfile> profiles = const {},
     this.onLoad,
-    RoomRemoteGateway? remoteGateway,
+    this._remoteGateway,
     String? activeUserId,
   }) : _rooms = List.of(initialRooms),
        _profiles = Map.of(profiles),
-       _remoteGateway = remoteGateway,
        _activeUserId = _normalizeUid(activeUserId) {
     for (final entry in initialMembers.entries) {
       _membersByRoom[entry.key] = {

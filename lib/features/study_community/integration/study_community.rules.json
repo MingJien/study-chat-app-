@@ -1,18 +1,29 @@
 {
   "rules": {
     "rooms": {
+      ".read": "auth != null",
       "$roomId": {
-        ".read": "auth != null",
-        ".write": "auth != null && !data.exists() && newData.child('ownerId').val() == auth.uid",
-        ".validate": "newData.hasChildren(['roomId', 'roomName', 'subject', 'description', 'ownerId', 'createdAt']) && newData.child('roomId').val() == $roomId && newData.child('roomName').isString() && newData.child('roomName').val().length > 0 && newData.child('roomName').val().length <= 60 && newData.child('subject').isString() && newData.child('subject').val().length <= 60 && newData.child('description').isString() && newData.child('description').val().length <= 200 && newData.child('ownerId').val() == auth.uid && newData.child('createdAt').isNumber()"
+        ".write": "auth != null && !data.exists() && $roomId.beginsWith('room_') && newData.child('ownerId').val() == auth.uid",
+        ".validate": "newData.hasChildren(['roomId', 'roomName', 'subject', 'ownerId', 'createdAt']) && newData.child('roomId').val() == $roomId && newData.child('roomName').isString() && newData.child('roomName').val().length > 0 && newData.child('roomName').val().length <= 60 && newData.child('ownerId').isString() && (data.exists() || newData.child('createdAt').val() == now)",
+        "roomName": {
+          ".write": "auth != null && data.parent().child('ownerId').val() == auth.uid && newData.exists()"
+        },
+        "subject": {
+          ".validate": "newData.isString() && newData.val().length <= 60"
+        },
+        "description": {
+          ".validate": "newData.isString() && newData.val().length <= 200"
+        }
       }
     },
     "roomMembers": {
+      ".read": "auth != null",
       "$roomId": {
+        ".read": "auth != null",
         "$uid": {
           ".read": "auth != null",
-          ".write": "auth != null && auth.uid == $uid && ((newData.exists() && ((newData.child('role').val() == 'owner' && root.child('rooms').child($roomId).child('ownerId').val() == auth.uid) || (newData.child('role').val() == 'member' && root.child('rooms').child($roomId).exists() && root.child('rooms').child($roomId).child('ownerId').val() != auth.uid))) || (!newData.exists() && data.exists() && root.child('rooms').child($roomId).child('ownerId').val() != auth.uid && data.child('role').val() != 'owner'))",
-          ".validate": "!newData.exists() || (newData.hasChildren(['uid', 'role']) && newData.child('uid').val() == $uid && (newData.child('role').val() == 'owner' || newData.child('role').val() == 'member'))"
+          ".write": "auth != null && auth.uid == $uid && $roomId.beginsWith('room_') && newData.parent().parent().parent().child('rooms').child($roomId).exists() && (newData.exists() || (data.exists() && root.child('rooms').child($roomId).child('ownerId').val() != auth.uid && data.child('role').val() != 'owner'))",
+          ".validate": "!newData.exists() || (newData.hasChildren(['uid', 'role']) && newData.child('uid').val() == $uid && ((newData.child('role').val() == 'owner' && newData.parent().parent().parent().child('rooms').child($roomId).child('ownerId').val() == $uid) || (newData.child('role').val() == 'member' && newData.parent().parent().parent().child('rooms').child($roomId).child('ownerId').val() != $uid)))"
         }
       }
     },
@@ -20,7 +31,7 @@
       "$roomId": {
         ".read": "auth != null && root.child('roomMembers').child($roomId).child(auth.uid).exists()",
         ".write": "auth != null && root.child('rooms').child($roomId).child('ownerId').val() == auth.uid",
-        ".validate": "!newData.exists() || (newData.hasChildren(['roomId', 'content', 'updatedBy', 'updatedAt']) && newData.child('roomId').val() == $roomId && newData.child('content').isString() && newData.child('content').val().length > 0 && newData.child('content').val().length <= 300 && newData.child('updatedBy').val() == auth.uid && newData.child('updatedAt').isNumber())"
+        ".validate": "!newData.exists() || (newData.hasChildren(['roomId', 'content', 'updatedBy', 'updatedAt']) && newData.child('roomId').val() == $roomId && newData.child('content').isString() && newData.child('content').val().length > 0 && newData.child('content').val().length <= 300 && newData.child('updatedBy').val() == auth.uid && newData.child('updatedAt').val() == now)"
       }
     }
   }

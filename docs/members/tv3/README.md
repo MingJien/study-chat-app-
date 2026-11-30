@@ -13,14 +13,14 @@ Chủ trì: TV3 Study Community và App UI. Mỗi người chỉ cập nhật th
 | Hạng mục | Nội dung | Trạng thái trên `tv3` | Phần còn lại / Phụ thuộc |
 | --- | --- | --- | --- |
 | **TV3-01** | `HomeScreen` | `[x]` Xong module + test | Nối vào `AppShell` (TV3-08), nhận profile TV1 & hội thoại TV2 thật |
-| **TV3-02** | `CreateRoomScreen` | `[x]` Xong module + test | Nối Firebase Realtime Database (server timestamp, multi-location update) |
-| **TV3-03** | `RoomsScreen` | `[x]` Xong module + test | Nối stream danh sách realtime Firebase & Auth thật |
-| **TV3-04** | `RoomDetailScreen` (tham gia/rời) | `[x]` Xong module + test | Nối Firebase Rules & `ChatScreen` TV2 |
-| **TV3-05** | `RoomMembersScreen` | `[x]` Xong module + test | Nối `ProfileScreen` TV1, DM TV2 & khai báo `assets/avatars/` ở PR tích hợp |
-| **TV3-06** | Thông báo ghim (`roomNotices`) | `[x]` Xong module + test | Nối Firebase `/roomNotices/{roomId}` & gắn `PinnedNoticeBanner` vào `ChatScreen` TV2 |
+| **TV3-02** | `CreateRoomScreen` | `[x]` Xong module + async remote gateway + test | Gắn adapter `FirebaseDatabase` ở nhánh tích hợp |
+| **TV3-03** | `RoomsScreen` | `[x]` Xong module + stream sync + test | Gắn adapter `FirebaseDatabase` & Auth thật |
+| **TV3-04** | `RoomDetailScreen` (tham gia/rời) | `[x]` Xong module + multi-path sync + test | Ghép `ChatScreen` TV2 & chạy Emulator |
+| **TV3-05** | `RoomMembersScreen` | `[x]` Xong module + stream sync + test | Nối `ProfileScreen` TV1, DM TV2 & khai báo `assets/avatars/` ở PR tích hợp |
+| **TV3-06** | Thông báo ghim (`roomNotices`) | `[x]` Xong module + member-scoped notice sync + test | Gắn `PinnedNoticeBanner` vào `ChatScreen` TV2 |
 | **TV3-07** | Theme sáng/tối & `SettingsScreen` | `[x]` Xong module + test | Thêm `shared_preferences` ở PR TV3-08 để lưu bền vững qua lần mở lại app (T22) |
 | **TV3-08** | Điều hướng chung (`AppShell`, `AppRouter`, auth guard) | `[ ]` Chưa làm | Thực hiện trên nhánh tích hợp riêng `integration/tv3-app-shell` (sửa `lib/app/**`) |
-| **TV3-10** | Interface chuẩn & Firebase Rules fragment | `[x]` Xong `StudyCommunityContract` & `study_community.rules.json` | Chờ thống nhất `lib/core/contracts/`, viết Firebase gateway & test với Emulator |
+| **TV3-10** | Interface chuẩn, `RoomRemoteGateway` & Firebase Rules fragment | `[x]` Xong `StudyCommunityContract`, `RoomRemoteGateway` & `study_community.rules.json` | Gắn `FirebaseDatabaseRoomGateway` ở nhánh tích hợp & test với Emulator |
 | **Nghiệm thu** | Tích hợp 3 module, T01–T24, APK | `[ ]` Chưa làm | Ghép TV1/TV2, chạy thử Android thật, T01–T24, quay minh chứng, APK & hỏi giảng viên REST API |
 
 ## Yêu cầu đang chờ
@@ -80,3 +80,11 @@ Ghi PR/Issue, chức năng hoàn thành, lệnh kiểm tra và kết quả thậ
   - `flutter analyze --no-pub`: `No issues found!` (exit code 0).
   - `flutter test --no-pub`: `50 tests passed` (`1` test trong `test/app/app_smoke_test.dart` + `49` tests trong `test/study_community/`, gồm 2 test mới ở `contract_test.dart`, exit code 0).
 - **Giới hạn hiện tại:** `RoomRepository` vẫn lưu dữ liệu trong bộ nhớ; `study_community.rules.json` mới kiểm tra cú pháp JSON, chưa test chạy thực tế trên Firebase Emulator hay triển khai Firebase project chung. Chưa kiểm thử trên emulator Android thật (`flutter devices` hiện chỉ có Windows/Chrome/Edge).
+
+### 30/11/2026 — Tầng `RoomRemoteGateway`, đồng bộ RTDB & chuẩn hóa Rules tương thích TV2
+- **Phạm vi:** Thêm `RoomRemoteGateway` thuần Dart + bộ hàm parse dữ liệu RTDB (`room_remote_gateway.dart`), mở rộng `RoomRepository` hỗ trợ đồng bộ realtime (`rooms`, `profiles`, `roomMembers/{roomId}`, `roomNotices/{roomId}` chỉ cho thành viên/chủ phòng), ghi nguyên tử multi-location kèm `{'.sv': 'timestamp'}` và cô lập phiên `setActiveUser`, chuyển `CreateRoomScreen` sang gọi `createRoomAsync` có phục hồi trạng thái khi lỗi mạng, chuẩn hóa `study_community.rules.json` tương thích với `origin/tv2` (multi-path `newData.parent()...`, tiền tố `room_`, `now`, đọc tập hợp `/rooms` & `/roomMembers`, xóa ghim `!newData.exists()`) và bổ sung mẫu adapter `FirebaseDatabaseRoomGateway` trong `integration/README.md`.
+- **Kiểm chứng đã chạy:**
+  - `dart format --output=none --set-exit-if-changed lib/features/study_community test/study_community`: `0 changed` (exit code 0).
+  - `flutter analyze --no-pub`: `No issues found!` (exit code 0).
+  - `flutter test --no-pub`: `59 tests passed` (`1` test ở `test/app/app_smoke_test.dart` + `58` tests ở `test/study_community/`, gồm 8 test mới ở `room_remote_gateway_test.dart` và 1 widget test lỗi mạng ở `create_room_test.dart`, exit code 0).
+- **Giới hạn hiện tại:** Chưa thêm trực tiếp `firebase_database` vào `pubspec.yaml` trên nhánh `tv3` theo đúng quy ước sở hữu file; adapter `FirebaseDatabaseRoomGateway` sẽ được gắn trên nhánh tích hợp chung cùng `origin/tv2` và `origin/tv1`.

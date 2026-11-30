@@ -52,7 +52,7 @@
   - `RoomNotice? parseRoomNoticeMap(String roomId, Object? raw)`
   - `UserProfile? parseUserProfileMap(String key, Object? raw)`
 
-- [ ] **Step 1: Viết failing tests cho `parse*Map` và `kServerTimestampPlaceholder` trong `test/study_community/room_remote_gateway_test.dart`**
+- [x] **Step 1: Viết failing tests cho `parse*Map` và `kServerTimestampPlaceholder` trong `test/study_community/room_remote_gateway_test.dart`**
 
 ```dart
 import 'package:flutter_test/flutter_test.dart';
@@ -122,16 +122,16 @@ void main() {
 }
 ```
 
-- [ ] **Step 2: Chạy test để xác nhận fail (RED)**
+- [x] **Step 2: Chạy test để xác nhận fail (RED)**
 
 Run: `flutter test --no-pub test/study_community/room_remote_gateway_test.dart`
 Expected: FAIL vì chưa có `parseStudyRoomMap`, `kServerTimestampPlaceholder`, v.v.
 
-- [ ] **Step 3: Triển khai `lib/features/study_community/data/room_remote_gateway.dart` và export trong `lib/features/study_community/study_community.dart`**
+- [x] **Step 3: Triển khai `lib/features/study_community/data/room_remote_gateway.dart` và export trong `lib/features/study_community/study_community.dart`**
 
 Định nghĩa `kServerTimestampPlaceholder`, `RoomRemoteGateway` và 4 hàm `parseStudyRoomMap`, `parseRoomMemberMap`, `parseRoomNoticeMap`, `parseUserProfileMap` chấp nhận `Map<Object?, Object?>` bất kỳ; thêm `export 'data/room_remote_gateway.dart';` vào `study_community.dart`.
 
-- [ ] **Step 4: Chạy test để xác nhận pass (GREEN)**
+- [x] **Step 4: Chạy test để xác nhận pass (GREEN)**
 
 Run: `flutter test --no-pub test/study_community/room_remote_gateway_test.dart`
 Expected: PASS (`3 tests passed`).
@@ -160,7 +160,7 @@ git commit -m "feat(study_community): add RoomRemoteGateway interface and RTDB p
   - Đồng bộ tự động `loadRooms()`, `createRoomAsync(CreateRoomInput)`, `joinRoom(...)`, `leaveRoom(...)`, `updatePinnedNotice(...)` và hủy toàn bộ subscription trong `dispose()`.
   - `createRoom(...)` đồng bộ ném `UnsupportedError` khi `remoteGateway != null`.
 
-- [ ] **Step 1: Viết thêm failing tests với `FakeRoomRemoteGateway` trong `test/study_community/room_remote_gateway_test.dart`**
+- [x] **Step 1: Viết thêm failing tests với `FakeRoomRemoteGateway` trong `test/study_community/room_remote_gateway_test.dart`**
 
 Thêm `FakeRoomRemoteGateway implements RoomRemoteGateway` (giả lập in-memory RTDB có đếm số listener đang mở trên từng path, áp dụng `updateMultiPath` và thay `{'.sv': 'timestamp'}` bằng clock giả lập) và các bài test:
 1. `loadRooms syncs rooms, profiles, members, and only subscribes to notices of joined rooms` — kiểm tra phòng chưa tham gia có `activeNoticeListeners == 0`, phòng đã tham gia nhận được `pinnedNoticeOf`.
@@ -169,16 +169,16 @@ Thêm `FakeRoomRemoteGateway implements RoomRemoteGateway` (giả lập in-memor
 4. `handles permission-denied on notice stream without breaking loadStatus and retry recovers from rooms stream error` — phát lỗi vào notice stream không làm `loadStatus` thành `error`; phát lỗi vào rooms stream chuyển `loadStatus == RoomsLoadStatus.error` và gọi lại `loadRooms()` phục hồi `loaded`.
 5. `setActiveUser and dispose cancel all remote subscriptions and clear previous session data` — chuyển từ `uid_a` sang `null` rồi `uid_b` (hoặc `dispose()`) đưa tổng số listener đang mở trên `FakeRoomRemoteGateway` về `0` và xóa sạch `rooms`, `pinnedNoticeOf`.
 
-- [ ] **Step 2: Chạy test để xác nhận fail (RED)**
+- [x] **Step 2: Chạy test để xác nhận fail (RED)**
 
 Run: `flutter test --no-pub test/study_community/room_remote_gateway_test.dart`
 Expected: FAIL vì `RoomRepository` chưa có tham số `remoteGateway`, `activeUserId`, `setActiveUser`.
 
-- [ ] **Step 3: Cập nhật `lib/features/study_community/data/room_repository.dart`**
+- [x] **Step 3: Cập nhật `lib/features/study_community/data/room_repository.dart`**
 
 Triển khai lưu trữ `_remoteGateway`, `_activeUserId`, quản lý `_roomsSub`, `_profilesSub`, `_memberSubs`, `_noticeSubs`, logic upsert theo `roomId`, sắp xếp phòng theo `createdAt` giảm dần (hòa thì `roomId` giảm dần), validate đầu vào của `createRoomAsync`, chặn `createRoom` đồng bộ khi `_remoteGateway != null`, xử lý `setActiveUser` và `dispose()`.
 
-- [ ] **Step 4: Chạy toàn bộ test suite để xác nhận pass (GREEN)**
+- [x] **Step 4: Chạy toàn bộ test suite để xác nhận pass (GREEN)**
 
 Run: `flutter test --no-pub`
 Expected: PASS toàn bộ (cả 50 test cũ lẫn các test mới của `room_remote_gateway_test.dart`).
@@ -202,20 +202,20 @@ git commit -m "feat(study_community): wire RoomRepository realtime sync and sess
 - Consumes: `RoomRepository.createRoomAsync(CreateRoomInput)` từ Task 2.
 - Produces: `CreateRoomScreen` gọi `await widget.repository.createRoomAsync(...)`, khóa nút khi đang gửi, nếu lỗi thì mở khóa `_submitted = false` và hiện `SnackBar` `'Không thể tạo phòng. Vui lòng thử lại.'`.
 
-- [ ] **Step 1: Viết failing widget test cho trường hợp lỗi mạng khi tạo phòng trong `test/study_community/create_room_test.dart`**
+- [x] **Step 1: Viết failing widget test cho trường hợp lỗi mạng khi tạo phòng trong `test/study_community/create_room_test.dart`**
 
 Thêm test `Recovers button state and shows SnackBar when remote room creation fails, then succeeds on retry` sử dụng `RoomRepository(remoteGateway: failingOnceGateway, activeUserId: tv3PreviewUserId)`: lần bấm `Tạo phòng` đầu tiên ném lỗi → hiện `'Không thể tạo phòng. Vui lòng thử lại.'`, vẫn ở `CreateRoomScreen`; lần bấm thứ hai thành công → điều hướng sang `RoomDetailScreen`.
 
-- [ ] **Step 2: Chạy test để xác nhận fail (RED)**
+- [x] **Step 2: Chạy test để xác nhận fail (RED)**
 
 Run: `flutter test --no-pub test/study_community/create_room_test.dart`
 Expected: FAIL vì `CreateRoomScreen` hiện gọi `repository.createRoom(...)` đồng bộ (ném `UnsupportedError` khi có `remoteGateway` và không bắt lỗi hiện SnackBar).
 
-- [ ] **Step 3: Cập nhật `_createRoom()` trong `lib/features/study_community/presentation/create_room_screen.dart`**
+- [x] **Step 3: Cập nhật `_createRoom()` trong `lib/features/study_community/presentation/create_room_screen.dart`**
 
 Chuyển `_createRoom()` sang `Future<void> _createRoom() async`, gọi `await repository.createRoomAsync(CreateRoomInput(...))` trong `try / catch`, kiểm tra `if (!mounted) return;`, nếu lỗi đặt `setState(() => _submitted = false)` và hiển thị `SnackBar` `'Không thể tạo phòng. Vui lòng thử lại.'`.
 
-- [ ] **Step 4: Chạy test để xác nhận pass (GREEN)**
+- [x] **Step 4: Chạy test để xác nhận pass (GREEN)**
 
 Run: `flutter test --no-pub test/study_community/create_room_test.dart`
 Expected: PASS tất cả test trong `create_room_test.dart`.
@@ -242,7 +242,7 @@ git commit -m "feat(study_community): make CreateRoomScreen async with error rec
 - Consumes: Thiết kế mục §4.4 trong `2026-11-30-tv3-firebase-gateway-design.md`.
 - Produces: File rules JSON đồng bộ với `origin/tv2` (hỗ trợ đọc `/rooms`, `/roomMembers`, tiền tố `room_`, `now`, `description` tùy chọn, chủ phòng đổi `roomName`, xóa `roomNotices` với `!newData.exists()`), hướng dẫn gắn `FirebaseDatabaseRoomGateway` ở `integration/README.md` và cập nhật biên bản bàn giao ở `docs/members/tv3/README.md`.
 
-- [ ] **Step 1: Mở rộng test kiểm tra cấu trúc rules trong `test/study_community/contract_test.dart`**
+- [x] **Step 1: Mở rộng test kiểm tra cấu trúc rules trong `test/study_community/contract_test.dart`**
 
 Thêm các kiểm tra cụ thể vào test `study_community.rules.json`:
 - `rules['rooms']['.read'] == 'auth != null'`
@@ -251,16 +251,16 @@ Thêm các kiểm tra cụ thể vào test `study_community.rules.json`:
 - `rules['roomMembers']['.read'] == 'auth != null'`
 - `rules['roomNotices'][r'$roomId']['.validate']` chứa `!newData.exists()` và `now`
 
-- [ ] **Step 2: Chạy test để xác nhận fail (RED)**
+- [x] **Step 2: Chạy test để xác nhận fail (RED)**
 
 Run: `flutter test --no-pub test/study_community/contract_test.dart`
 Expected: FAIL vì `study_community.rules.json` cũ chưa có `.read` cấp tập hợp, `beginsWith('room_')`, `roomName/.write` và `now`.
 
-- [ ] **Step 3: Cập nhật `study_community.rules.json`, `integration/README.md` và `docs/members/tv3/README.md`**
+- [x] **Step 3: Cập nhật `study_community.rules.json`, `integration/README.md` và `docs/members/tv3/README.md`**
 
 Cập nhật rules fragment theo đúng thiết kế §4.4, bổ sung mẫu triển khai `FirebaseDatabaseRoomGateway` dùng `FirebaseDatabase` vào `lib/features/study_community/integration/README.md`, cập nhật mục tiến độ & bàn giao ngày 30/11/2026 trong `docs/members/tv3/README.md`.
 
-- [ ] **Step 4: Chạy trọn bộ lệnh kiểm chứng CI của TV3 (GREEN)**
+- [x] **Step 4: Chạy trọn bộ lệnh kiểm chứng CI của TV3 (GREEN)**
 
 Run:
 ```powershell

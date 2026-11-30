@@ -56,5 +56,25 @@ void main() {
     expect(rules.containsKey('roomMembers'), isTrue);
     expect(rules.containsKey('roomNotices'), isTrue);
     expect(rules.length, 3);
+
+    final rooms = rules['rooms'] as Map<String, dynamic>;
+    expect(rooms['.read'], 'auth != null');
+    final roomNode = rooms[r'$roomId'] as Map<String, dynamic>;
+    expect(roomNode['.write'] as String, contains("beginsWith('room_')"));
+    expect((roomNode['roomName'] as Map<String, dynamic>)['.write'], isNotNull);
+
+    final roomMembers = rules['roomMembers'] as Map<String, dynamic>;
+    expect(roomMembers['.read'], 'auth != null');
+    expect(
+      (roomMembers[r'$roomId'] as Map<String, dynamic>)['.read'],
+      'auth != null',
+    );
+
+    final roomNoticeNode =
+        (rules['roomNotices'] as Map<String, dynamic>)[r'$roomId']
+            as Map<String, dynamic>;
+    final noticeValidate = roomNoticeNode['.validate'] as String;
+    expect(noticeValidate, contains('!newData.exists()'));
+    expect(noticeValidate, contains('now'));
   });
 }
