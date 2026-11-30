@@ -66,8 +66,7 @@ async function run() {
     await send(a, schedule);
     await open(c);
     await c.getByRole('button',{name:/Trong lúc bạn vắng/}).click();
-    await messageVisible(c,'Mốc thời gian được nhắc');
-    await c.getByRole('button',{name:/Chốt lịch nộp bài lúc 19h/}).click();
+    await c.getByRole('button',{name:/Mốc thời gian được nhắc.*Chốt lịch nộp bài lúc 19h/}).click();
     await messageVisible(c,'Tin nhắn gốc');
     await click(c,'Đóng');
     await click(c,'Đã xem tóm tắt');
@@ -84,7 +83,7 @@ async function run() {
     await send(c, textQuestion);
     await messageVisible(a, textQuestion);
     await a.getByRole('button',{name:'Hỏi về đoạn · LIFO',exact:true}).click();
-    await a.getByText(textQuestion,{exact:true}).last().waitFor();
+    await a.getByRole('alertdialog').getByRole('group',{name:textQuestion,exact:true}).waitFor();
     await click(a,'Trả lời câu hỏi');
     await send(a,'LIFO là vào sau, ra trước.');
     await actionOnLast(c,'Chốt làm đáp án cho câu hỏi');
@@ -103,7 +102,7 @@ async function run() {
     await messageVisible(a,imageQuestion);
     await a.getByRole('button',{name:'Hỏi ngay trên ảnh · so-do.png'}).click();
     await a.getByRole('button',{name:/Mở câu hỏi tại điểm/}).waitFor();
-    await a.getByText(imageQuestion,{exact:true}).last().waitFor();
+    await a.getByRole('alertdialog').getByRole('group',{name:imageQuestion,exact:true}).waitFor();
     console.log('PASS · text selection, image marker, linked reply and missed chat digest');
   } catch (error) {
     for (const page of pages) console.error((await page.locator('body').ariaSnapshot()).slice(-1700));
