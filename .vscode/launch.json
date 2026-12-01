@@ -3,11 +3,15 @@
   "configurations": [
     {
       "name": "TV2 · Mở Study Chat trong trình duyệt",
-      "type": "msedge",
+      "type": "node",
       "request": "launch",
-      "url": "http://127.0.0.1:8765",
-      "webRoot": "${workspaceFolder}",
-      "preLaunchTask": "TV2 · Web và Firebase Emulator"
+      "program": "${workspaceFolder}/tools/vscode_preview.cjs",
+      "preLaunchTask": "TV2 · Web và Firebase Emulator",
+      "serverReadyAction": {
+        "pattern": "TV2 BROWSER READY (https?://\\S+)",
+        "uriFormat": "%s",
+        "action": "openExternally"
+      }
     }
   ]
 }
