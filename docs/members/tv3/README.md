@@ -107,3 +107,12 @@ Ghi PR/Issue, chức năng hoàn thành, lệnh kiểm tra và kết quả thậ
   - `flutter test --no-pub`: `74 tests passed` (gồm `test/app/`, `test/study_community/` và `test/realtime_chat/`, exit code 0).
   - `npx --yes firebase-tools@15.37.0 emulators:exec --only auth,database --project demo-classroom-tv2 "node --test test/emulator/chat.test.mjs"`: `10 tests passed, 0 failed` (xác nhận đọc `/roomMembers/{roomId}`, ghi atomic `/rooms` + `/roomMembers`, ghim và chủ phòng bỏ ghim `/roomNotices/{roomId}`, exit code 0).
 - **Giới hạn hiện tại:** Đăng nhập/Đăng ký (`SessionForm`), danh bạ `Bạn học` (`ChatDirectory`), và `PublicProfile` vẫn dùng bản tạm từ `origin/tv2` do `origin/tv1` chưa đẩy module `auth_contacts`.
+
+### 01/12/2026 (đợt 2) — Đồng bộ cập nhật mới nhất từ `origin/tv2` (`c4e8da3`)
+- **Phạm vi:** Gộp thêm các cải tiến mới từ `origin/tv2` (`1c640df..c4e8da3`) vào `integration/sync-tv2-latest` xuất phát từ `origin/develop`: tìm kiếm & điều hướng tin nhắn trong chat (`chat_navigation.dart`), `chat_composer.dart`, `message_actions.dart`, 12 ảnh reaction trong `assets/reactions/`, `profile_editor.dart`, nâng cấp `ContactsPage` + `inviteUid` (nối Tab 3 `Bạn học` và nút badge lời mời kết bạn trong `AppShell`), cùng bộ Rules mở rộng (`profilePhotos`, `chatPrefs/marked`, `messages` query `kind`/`limitToFirst`, 12 reaction).
+- **Kiểm chứng đã chạy:**
+  - `flutter pub get --enforce-lockfile`: thành công (exit code 0).
+  - `dart format --output=none --set-exit-if-changed lib test`: `Formatted 70 files (0 changed)` (exit code 0).
+  - `flutter analyze --no-pub`: `No issues found!` (exit code 0).
+  - `flutter test --no-pub`: `74 tests passed` (exit code 0).
+  - `npx --yes firebase-tools@15.37.0 emulators:exec --only auth,database --project demo-classroom-tv2 "node --test test/emulator/chat.test.mjs"`: `10 tests passed, 0 failed` (exit code 0).

@@ -1,9 +1,177 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../features/realtime_chat/data/chat_repository.dart';
 import '../features/realtime_chat/domain/chat.dart';
 import '../features/realtime_chat/presentation/chat_widgets.dart';
 import 'chat_directory.dart';
+
+String? inviteUid(String text) {
+  final value = text.trim();
+  final pastedCode = RegExp(
+    r'(?:^|\s)Mã Study Chat:\s*([a-zA-Z0-9_-]{1,128})(?=\s|$)',
+  ).firstMatch(value)?.group(1);
+  final uri = Uri.tryParse(value);
+  final uid =
+      pastedCode ??
+      (uri?.hasScheme == true ? uri!.queryParameters['invite'] : value);
+  if (uid == null) return null;
+  return RegExp(r'^[a-zA-Z0-9_-]{1,128}$').hasMatch(uid) ? uid : null;
+}
+
+Future<void> showInvite(BuildContext context, String uid) {
+  final base = Uri.base;
+  final local = const ['localhost', '127.0.0.1', '::1'].contains(base.host);
+  final link = !local && ['http', 'https'].contains(base.scheme)
+      ? base.replace(queryParameters: {'invite': uid}, fragment: '').toString()
+      : null;
+  return showDialog<void>(
+    context: context,
+    builder: (dialog) => AlertDialog(
+      title: const Text('Mời kết bạn'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Sao chép lời mời rồi dán vào Zalo, Messenger hoặc email để gửi cho bạn bè.',
+            ),
+            const SizedBox(height: 8),
+            Text(
+              link == null
+                  ? 'Người nhận dán lời mời tại Bạn học → Tìm bạn → Mở mã hoặc liên kết mời.'
+                  : 'Người nhận có thể mở hồ sơ từ liên kết hoặc dán lời mời trong Study Chat.',
+            ),
+            if (local) ...[
+              const SizedBox(height: 8),
+              Text(
+                'Bản F5 hỗ trợ thử giữa hai tài khoản demo trên máy này.',
+                style: Theme.of(dialog).textTheme.bodySmall,
+              ),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(dialog),
+          child: const Text('Đóng'),
+        ),
+        FilledButton.icon(
+          onPressed: () => _copyInvitation(
+            dialog,
+            'Kết bạn với mình trên Study Chat nhé!\nMã Study Chat: $uid\n'
+            '${link != null ? 'Mở hồ sơ của mình: $link\n' : ''}'
+            'Trong Study Chat, vào Bạn học → Tìm bạn → Mở mã hoặc liên kết mời và dán tin nhắn này.',
+          ),
+          icon: const Icon(Icons.copy_outlined),
+          label: const Text('Sao chép lời mời'),
+        ),
+      ],
+    ),
+  );
+}
+
+Future<void> _copyInvitation(BuildContext context, String value) =>
+    socialAction(context, () async {
+      await Clipboard.setData(ClipboardData(text: value));
+      if (!context.mounted) return;
+      final messenger = ScaffoldMessenger.of(context);
+      Navigator.pop(context);
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('Đã sao chép lời mời. Dán vào nơi bạn muốn gửi.'),
+        ),
+      );
+    });
+
+class _OpenInvitation extends StatefulWidget {
+  const _OpenInvitation(this.repo);
+  final ChatRepository repo;
+
+  @override
+  State<_OpenInvitation> createState() => _OpenInvitationState();
+}
+
+class _OpenInvitationState extends State<_OpenInvitation> {
+  final input = TextEditingController();
+  String? error;
+  bool checking = false;
+
+  @override
+  void dispose() {
+    input.dispose();
+    super.dispose();
+  }
+
+  Future<void> open() async {
+    if (checking) return;
+    final submitted = input.text;
+    final id = inviteUid(submitted);
+    if (id == null || id == widget.repo.uid) {
+      setState(
+        () => error = id == null
+            ? 'Dán mã, liên kết hoặc nội dung lời mời.'
+            : 'Đây là mã mời của bạn.',
+      );
+      return;
+    }
+    setState(() {
+      checking = true;
+      error = null;
+    });
+    try {
+      final profile = await widget.repo.rest.request(
+        widget.repo.uid,
+        'GET',
+        'profiles/$id',
+      );
+      if (!mounted || input.text != submitted) return;
+      if (fields(profile).isEmpty) {
+        setState(() => error = 'Không tìm thấy hồ sơ cho mã này.');
+        return;
+      }
+      Navigator.pop(context, id);
+    } catch (e) {
+      if (mounted && input.text == submitted) {
+        setState(() => error = readableError(e));
+      }
+    } finally {
+      if (mounted) setState(() => checking = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Mở mã hoặc liên kết mời'),
+    content: TextField(
+      controller: input,
+      autofocus: true,
+      minLines: 1,
+      maxLines: 4,
+      maxLength: 1000,
+      decoration: InputDecoration(
+        labelText: 'Mã, liên kết hoặc lời mời',
+        errorText: error,
+        errorMaxLines: 3,
+      ),
+      onChanged: (_) {
+        if (error != null) setState(() => error = null);
+      },
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Hủy'),
+      ),
+      FilledButton(
+        onPressed: checking ? null : open,
+        child: Text(checking ? 'Đang tìm…' : 'Mở hồ sơ'),
+      ),
+    ],
+  );
+}
 
 Future<void> socialAction(
   BuildContext context,
@@ -102,14 +270,16 @@ class _ContactButtonState extends State<ContactButton> {
 }
 
 class ContactsPage extends StatefulWidget {
-  const ContactsPage(this.repo, {super.key});
+  const ContactsPage(this.repo, {super.key, this.initialTab = 0});
   final ChatRepository repo;
+  final int initialTab;
   @override
   State<ContactsPage> createState() => _ContactsPageState();
 }
 
 class _ContactsPageState extends State<ContactsPage> {
-  int tab = 0;
+  late int tab = widget.initialTab;
+  bool outgoing = false;
   late final links = widget.repo.value('contacts/${widget.repo.uid}');
   late final directory = widget.repo.value('profiles');
   @override
@@ -128,29 +298,37 @@ class _ContactsPageState extends State<ContactsPage> {
         ),
       ),
       if (tab == 0)
-        Align(
-          alignment: Alignment.centerRight,
-          child: TextButton.icon(
-            icon: const Icon(Icons.link),
-            label: const Text('Mở mã hoặc link mời'),
-            onPressed: () async {
-              final input = await askText(
-                context,
-                'Dán mã hoặc liên kết mời',
-                350,
-              );
-              if (input == null || input.isEmpty || !context.mounted) return;
-              final id =
-                  Uri.tryParse(input)?.queryParameters['invite'] ?? input;
-              if (!RegExp(r'^[a-zA-Z0-9_-]{1,128}$').hasMatch(id)) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Mã mời không hợp lệ.')),
+        Wrap(
+          alignment: WrapAlignment.center,
+          children: [
+            TextButton.icon(
+              icon: const Icon(Icons.person_add_alt_outlined),
+              label: const Text('Mời kết bạn'),
+              onPressed: () => showInvite(context, widget.repo.uid),
+            ),
+            TextButton.icon(
+              icon: const Icon(Icons.link),
+              label: const Text('Mở mã hoặc liên kết mời'),
+              onPressed: () async {
+                final id = await showDialog<String>(
+                  context: context,
+                  builder: (_) => _OpenInvitation(widget.repo),
                 );
-                return;
-              }
-              await Navigator.pushNamed(context, '/profile', arguments: id);
-            },
-          ),
+                if (id != null && context.mounted) {
+                  await Navigator.pushNamed(context, '/profile', arguments: id);
+                }
+              },
+            ),
+          ],
+        ),
+      if (tab == 2)
+        SegmentedButton<bool>(
+          segments: const [
+            ButtonSegment(value: false, label: Text('Đã nhận')),
+            ButtonSegment(value: true, label: Text('Đã gửi')),
+          ],
+          selected: {outgoing},
+          onSelectionChanged: (value) => setState(() => outgoing = value.first),
         ),
       Expanded(
         child: tab == 0
@@ -163,38 +341,71 @@ class _ContactsPageState extends State<ContactsPage> {
                     if (s.hasError || p.hasError) {
                       return StatePanel(readableError(s.error ?? p.error));
                     }
+                    if (s.connectionState == ConnectionState.waiting ||
+                        p.connectionState == ConnectionState.waiting) {
+                      return const Center(child: CircularProgressIndicator());
+                    }
                     final items = fields(s.data).entries.where(
                       (e) => tab == 1
                           ? e.value == 'friends'
-                          : e.value != 'friends',
+                          : e.value == (outgoing ? 'sent' : 'received'),
                     );
                     if (items.isEmpty) {
                       return StatePanel(
-                        tab == 1 ? 'Chưa có bạn bè.' : 'Chưa có lời mời.',
+                        tab == 1
+                            ? 'Chưa có bạn bè.'
+                            : outgoing
+                            ? 'Bạn chưa gửi lời mời nào.'
+                            : 'Bạn chưa nhận lời mời nào.',
                       );
                     }
                     return ListView(
                       children: [
                         for (final e in items)
-                          ListTile(
-                            leading: const Icon(Icons.person),
-                            title: Text(
-                              fields(fields(p.data)[e.key])['displayName']
-                                      as String? ??
-                                  'Bạn học',
-                            ),
-                            subtitle: Text(
-                              e.value == 'friends'
-                                  ? 'Bạn bè'
-                                  : e.value == 'sent'
-                                  ? 'Đã gửi lời mời'
-                                  : 'Đã gửi lời mời cho bạn',
-                            ),
-                            onTap: () => Navigator.pushNamed(
-                              context,
-                              '/profile',
-                              arguments: e.key,
-                            ),
+                          Column(
+                            key: ValueKey(e.key),
+                            children: [
+                              ListTile(
+                                leading: ChatAvatar(
+                                  fields(fields(p.data)[e.key])['displayName']
+                                          as String? ??
+                                      'Bạn học',
+                                  repo: widget.repo,
+                                  uid: e.key,
+                                ),
+                                title: Text(
+                                  fields(fields(p.data)[e.key])['displayName']
+                                          as String? ??
+                                      'Bạn học',
+                                ),
+                                subtitle: Text(
+                                  e.value == 'friends'
+                                      ? 'Bạn bè'
+                                      : e.value == 'sent'
+                                      ? 'Đã gửi lời mời'
+                                      : 'Đã gửi lời mời cho bạn',
+                                ),
+                                onTap: () => Navigator.pushNamed(
+                                  context,
+                                  '/profile',
+                                  arguments: e.key,
+                                ),
+                                trailing: tab == 1
+                                    ? IconButton(
+                                        tooltip: 'Nhắn tin',
+                                        icon: const Icon(
+                                          Icons.chat_bubble_outline,
+                                        ),
+                                        onPressed: () => Navigator.pushNamed(
+                                          context,
+                                          '/chat',
+                                          arguments: ChatArgs.direct(e.key),
+                                        ),
+                                      )
+                                    : null,
+                              ),
+                              if (tab == 2) ContactButton(widget.repo, e.key),
+                            ],
                           ),
                       ],
                     );

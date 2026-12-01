@@ -36,6 +36,18 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                 ),
               ),
               IconButton.filledTonal(
+                tooltip: 'Hội thoại đã lưu trữ',
+                onPressed: () => setState(() {
+                  archived = !archived;
+                  pinned = false;
+                  filter = null;
+                }),
+                icon: Icon(
+                  archived ? Icons.inventory_2 : Icons.inventory_2_outlined,
+                ),
+              ),
+              const SizedBox(width: 8),
+              IconButton.filledTonal(
                 tooltip: 'Trò chuyện mới',
                 onPressed: widget.onNew,
                 icon: const Icon(Icons.edit_square),
@@ -125,7 +137,9 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                   .toList();
               if (items.isEmpty) {
                 return StatePanel(
-                  s.data!.isEmpty
+                  archived
+                      ? 'Không có hội thoại đã lưu trữ phù hợp.'
+                      : s.data!.isEmpty
                       ? 'Chưa có hội thoại. Chọn một bạn học để gửi tin đầu tiên.'
                       : 'Không tìm thấy hội thoại phù hợp.',
                   action: s.data!.isEmpty
@@ -160,12 +174,30 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                         group: r.type == ChatType.group,
                         online: r.online,
                         avatar: r.avatar,
+                        repo: widget.repo,
+                        uid: r.peerUid,
                       ),
-                      title: Text(
-                        r.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      title: Row(
+                        children: [
+                          if (r.pinned) ...[
+                            const Icon(
+                              Icons.push_pin,
+                              size: 16,
+                              semanticLabel: 'Đã ghim hội thoại',
+                            ),
+                            const SizedBox(width: 6),
+                          ],
+                          Flexible(
+                            child: Text(
+                              r.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                       subtitle: Text(
                         r.last.isEmpty ? 'Chưa có tin nhắn' : r.last,
@@ -211,6 +243,28 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                                     ? (r.pinned ? null : true)
                                     : (r.archived ? null : true),
                               );
+                              if (action == 'archived' &&
+                                  !r.archived &&
+                                  context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: const Text(
+                                      'Đã lưu trữ hội thoại.',
+                                    ),
+                                    action: SnackBarAction(
+                                      label: 'Mở lưu trữ',
+                                      onPressed: () {
+                                        if (!mounted) return;
+                                        setState(() {
+                                          archived = true;
+                                          pinned = false;
+                                          filter = null;
+                                        });
+                                      },
+                                    ),
+                                  ),
+                                );
+                              }
                             }
                           } catch (e) {
                             if (context.mounted) {
