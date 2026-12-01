@@ -142,20 +142,15 @@ extension GroupTools on ChatRepository {
             .toList();
     final personal = value('chatReminders/$uid')
         .map((raw) => fields(raw).values.expand(decode).toList());
-    final shared = value('rooms')
-        .map((raw) => fields(raw).keys.toSet())
+    final shared = _roomConversations
+        .map((rooms) => rooms.map((room) => room.id).toSet())
         .distinct((a, b) => a.length == b.length && a.containsAll(b))
         .switchMap(
           (ids) => _combine([
             for (final id in ids)
-              value('roomMembers/$id/$uid').switchMap((membership) {
-                if (membership == null) {
-                  return Stream.value(const <ChatReminder>[]);
-                }
-                return value('roomReminders/$id')
-                    .map(decode)
-                    .onErrorReturn(const <ChatReminder>[]);
-              }),
+              value('roomReminders/$id')
+                  .map(decode)
+                  .onErrorReturn(const <ChatReminder>[]),
           ]).map((groups) => groups.expand((rows) => rows).toList()),
         );
     return Rx.combineLatest2(personal, shared, (a, b) => [...a, ...b]);

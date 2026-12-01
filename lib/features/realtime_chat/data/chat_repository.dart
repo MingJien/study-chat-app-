@@ -591,6 +591,8 @@ class ChatRepository implements ChatApi {
 
   late final Stream<List<ChatSummary>> _conversations = _watchInbox()
       .shareReplay(maxSize: 1);
+  late final Stream<List<ChatSummary>> _roomConversations = _rooms()
+      .shareReplay(maxSize: 1);
   Stream<List<ChatSummary>> _watchInbox() {
     return connection.switchMap((connected) {
       if (!connected) return Stream.fromFuture(cache.summaries(uid));
@@ -599,7 +601,7 @@ class ChatRepository implements ChatApi {
       );
       return Rx.combineLatest2(
         direct,
-        _rooms(),
+        _roomConversations,
         (d, g) => ([...d, ...g]..removeWhere((r) => r.time < 0))
           ..sort((a, b) {
             if (a.pinned != b.pinned) return a.pinned ? -1 : 1;

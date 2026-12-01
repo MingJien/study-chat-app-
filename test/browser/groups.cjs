@@ -38,7 +38,9 @@ async function run(){
     await click(a,'Thêm thành viên');
     await a.getByRole('checkbox',{name:'Lan Chi',exact:true}).click();
     await click(a,'Thêm (1)');await messageVisible(a,'2 thành viên');
-    await c.bringToFront();await c.getByRole('button',{name:new RegExp(room)}).first().waitFor();
+    await c.bringToFront();await c.getByRole('tab',{name:'Phòng học'}).click();
+    await fill(c,'Tìm phòng học',room);
+    await c.getByRole('button',{name:new RegExp(room+'.*Đã tham gia')}).waitFor();
     await a.context().grantPermissions(['clipboard-read','clipboard-write']);
     await click(a,'Sao chép liên kết nhóm');
     const link=await a.evaluate(()=>navigator.clipboard.readText());
@@ -79,6 +81,7 @@ async function run(){
     await menu(a,'Xóa lịch sử trò chuyện');await click(a,'Xóa lịch sử');
     await messageVisible(a,'Chưa có tin nhắn. Hãy bắt đầu cuộc thảo luận.');
     await c.bringToFront();
+    await c.getByRole('tab',{name:'Tin nhắn'}).click();
     await c.getByRole('button',{name:new RegExp(retained)}).click();
     await messageVisible(c,retained);
     console.log('PASS · room board, realtime poll, shared and private reminders, invite link, friends, roles and sticker long press');
