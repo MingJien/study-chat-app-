@@ -8,7 +8,8 @@ const name = (page, value) => page.getByLabel(value, {exact:true})
 async function click(page, value) {
   await page.bringToFront();
   const escaped = value.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
-  const controls = page.getByRole('button',{name:new RegExp('^'+escaped+'(?:\\s+'+escaped+')?$')});
+  const named = {name:new RegExp('^'+escaped+'(?:\\s+'+escaped+')?$')};
+  const controls = page.getByRole('button',named).or(page.getByRole('menuitem',named));
   if (await controls.count()) {
     await controls.first().click();
     return;
@@ -46,7 +47,9 @@ function messageRow(page, content) {
 async function actionOnLast(page, action, content){
   await page.bringToFront();
   const row = messageRow(page, content);
-  await row.hover();
+  // The Flutter semantics group exposes the row's bounds but leaves pointer
+  // handling to the canvas underneath it.
+  await row.hover({force:true});
   if (action === 'Trả lời') {
     await row.getByRole('button',{name:'Trả lời',exact:true}).click();
     return;
@@ -70,8 +73,8 @@ async function run(){
     await messageVisible(b,question);
     const questionRow = messageRow(b, question);
     const reaction = questionRow.getByRole('button', {name: 'Thả cảm xúc'});
-    await questionRow.hover();
-    await reaction.hover();
+    await questionRow.hover({force:true});
+    await reaction.hover({force:true});
     await b.getByRole('button', {name: /Haha/}).click();
     await messageVisible(a, '😂 1');
     await actionOnLast(b,'Đánh dấu tin nhắn',question);
@@ -120,7 +123,33 @@ async function run(){
     const downloaded=[];
     for await(const chunk of await download.createReadStream()) downloaded.push(chunk);
     assert.deepEqual(Buffer.concat(downloaded),bytes);
-    console.log('PASS: quick accounts, question, reply, accepted answer, revision, recall and file round trip across browsers');
+
+    const room = 'Chia sẻ học liệu '+stamp;
+    const back = () => a.getByRole('button',{name:/^Back(?: Back)?$/}).click();
+    await back();
+    await a.getByRole('tab',{name:'Phòng học'}).click();
+    await click(a,'Tạo phòng');await fill(a,'',room);await click(a,'Lưu');
+    await a.getByRole('button',{name:new RegExp(room)}).first().waitFor();
+    await openChat(a,'Hải Bình');
+    const attachment = messageRow(a,filename);
+    await attachment.hover({force:true});
+    await attachment.getByRole('button',{name:'Chuyển tiếp',exact:true}).click();
+    await a.getByRole('checkbox',{name:room,exact:true}).click();
+    await click(a,'Gửi tới 1 hội thoại');
+    await messageVisible(a,'Đã chuyển tiếp 1 tin nhắn');
+    await back();
+    await a.getByRole('tab',{name:'Phòng học'}).click();
+    await a.getByRole('button',{name:new RegExp(room)}).first().click();
+    await messageVisible(a,filename);
+    const forwarded = a.waitForEvent('download');
+    await click(a,'Tải tệp');
+    const forwardedBytes=[];
+    for await(const chunk of await (await forwarded).createReadStream()) forwardedBytes.push(chunk);
+    assert.deepEqual(Buffer.concat(forwardedBytes),bytes);
+    await actionOnLast(a,'Chọn nhiều tin nhắn',filename);
+    await click(a,'Xóa tin đã chọn ở phía tôi');await click(a,'Xóa');
+    await messageRow(a,filename).waitFor({state:'detached'});
+    console.log('PASS: reactions, private marks, replies, study tools, recall, forwarding with attachment, and local deletion');
   }finally{await browser.close();}
 }
 module.exports={click,fill,messageVisible,actionOnLast,messageRow};
