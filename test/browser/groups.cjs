@@ -63,7 +63,8 @@ async function run(){
     await click(a,'Quản lý vai trò của Lan Chi');await click(a,'Chuyển quyền trưởng nhóm');
     await click(a,'Chuyển quyền');
     await a.getByRole('button',{name:/Lan Chi.*Trưởng nhóm/}).waitFor();
-    await back(a);await menu(a,'Rời nhóm');await click(a,'Rời nhóm');
+    await back(a);await menu(a,'Rời nhóm');
+    await a.getByRole('alertdialog').getByRole('button',{name:'Rời nhóm',exact:true}).click();
     await a.getByRole('tab',{name:'Bạn học'}).click();await fill(a,'Tìm sinh viên','Lan Chi');
     await click(a,'Nhắn tin với Lan Chi');
     await click(a,'Thêm vào tin nhắn');await click(a,'Bộ sticker');
@@ -74,7 +75,8 @@ async function run(){
     await a.getByRole('alertdialog').getByText('Xóa sticker?',{exact:true}).waitFor();
     await click(a,'Xóa sticker');await sticker.waitFor({state:'hidden'});
     await a.keyboard.press('Escape');
-    await menu(a,'Hủy kết bạn');await click(a,'Hủy kết bạn');
+    await menu(a,'Hủy kết bạn');
+    await a.getByRole('alertdialog').getByRole('button',{name:'Hủy kết bạn',exact:true}).click();
     const retained='Tin chỉ xóa phía mình '+stamp;
     await fill(a,'Nhập tin nhắn…',retained);await click(a,'Gửi tin nhắn');
     await messageVisible(a,retained);
