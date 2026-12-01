@@ -4,6 +4,7 @@ export 'data/room_repository.dart';
 export 'data/theme_controller.dart';
 export 'domain/study_community_contract.dart';
 export 'domain/study_room_models.dart';
+export 'integration/firebase_database_room_gateway.dart';
 export 'presentation/community_placeholder.dart';
 export 'presentation/create_room_screen.dart';
 export 'presentation/home_screen.dart';
