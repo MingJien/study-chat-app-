@@ -121,7 +121,8 @@ class _OpenInvitationState extends State<_OpenInvitation> {
 
   Future<void> open() async {
     if (checking) return;
-    final id = inviteUid(input.text);
+    final submitted = input.text;
+    final id = inviteUid(submitted);
     if (id == null || id == widget.repo.uid) {
       setState(
         () => error = id == null
@@ -140,14 +141,16 @@ class _OpenInvitationState extends State<_OpenInvitation> {
         'GET',
         'profiles/$id',
       );
-      if (!mounted) return;
+      if (!mounted || input.text != submitted) return;
       if (fields(profile).isEmpty) {
         setState(() => error = 'Không tìm thấy hồ sơ cho mã này.');
         return;
       }
       Navigator.pop(context, id);
     } catch (e) {
-      if (mounted) setState(() => error = readableError(e));
+      if (mounted && input.text == submitted) {
+        setState(() => error = readableError(e));
+      }
     } finally {
       if (mounted) setState(() => checking = false);
     }
@@ -159,7 +162,6 @@ class _OpenInvitationState extends State<_OpenInvitation> {
     content: TextField(
       controller: input,
       autofocus: true,
-      readOnly: checking,
       minLines: 1,
       maxLines: 4,
       maxLength: 1000,
