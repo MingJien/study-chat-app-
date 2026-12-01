@@ -463,6 +463,23 @@ class ChatRepository implements ChatApi {
     ]..sort(ChatMessage.compare);
   }
 
+  Future<ChatPageData> historyBefore(String cid, ChatMessage cursor) async {
+    _check(network: true);
+    final snapshot = await db
+        .ref('messages/$cid')
+        .orderByChild('createdAt')
+        .endBefore(cursor.createdAt, key: cursor.id)
+        .limitToLast(30)
+        .get();
+    final rows =
+        snapshot.children
+            .map((entry) => ChatMessage.decode(entry.key!, entry.value))
+            .nonNulls
+            .toList()
+          ..sort(ChatMessage.compare);
+    return ChatPageData(rows, cached: false, mayHaveOlder: rows.length == 30);
+  }
+
   Future<List<ChatMessage>> studyQuestions(
     String cid,
     Map<String, dynamic> prefs,

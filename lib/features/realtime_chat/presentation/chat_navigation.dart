@@ -132,10 +132,11 @@ extension _ChatNavigation on _ChatScreenState {
   }
 
   Widget messageList(
-    List<ChatMessage> rows,
+    ({List<ChatMessage> rows, bool hasOlder}) window,
     bool eager,
     Widget Function(int) buildRow,
   ) {
+    final rows = window.rows;
     const padding = EdgeInsets.fromLTRB(16, 16, 16, 76);
     // A bounded window is rendered in full when locating a message so the
     // scroll target exists even when its row starts outside the viewport.
@@ -150,10 +151,77 @@ extension _ChatNavigation on _ChatScreenState {
     }
     return ListView.builder(
       controller: scroll,
+      reverse: true,
       padding: const EdgeInsets.all(16),
-      itemCount: rows.length,
-      itemBuilder: (_, i) => buildRow(i),
+      itemCount: rows.length + (window.hasOlder ? 1 : 0),
+      findChildIndexCallback: (key) {
+        final i = rows.indexWhere((row) => ValueKey(row.id) == key);
+        return i == -1 ? null : rows.length - i - 1;
+      },
+      itemBuilder: (_, i) => i == rows.length
+          ? Center(
+              child: TextButton.icon(
+                onPressed: loadingOlder
+                    ? null
+                    : () => perform(() => loadOlder(rows.first)),
+                icon: const Icon(Icons.history_rounded),
+                label: Text(
+                  loadingOlder ? 'Đang tải tin cũ…' : 'Xem tin cũ hơn',
+                ),
+              ),
+            )
+          : buildRow(rows.length - i - 1),
     );
+  }
+
+  void onTimelineScroll() {
+    saveReadPoint();
+    if (focusedMessage != null ||
+        history != null ||
+        !scroll.hasClients ||
+        !scroll.position.hasContentDimensions ||
+        (scroll.position.extentBefore >= 200) == showJump) {
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted ||
+          focusedMessage != null ||
+          history != null ||
+          !scroll.hasClients ||
+          !scroll.position.hasContentDimensions) {
+        return;
+      }
+      final show = scroll.position.extentBefore >= 200;
+      if (show != showJump) refresh(() => showJump = show);
+    });
+  }
+
+  Future<void> loadOlder(ChatMessage firstVisible) async {
+    if (loadingOlder || oldestReached) return;
+    refresh(() => loadingOlder = true);
+    try {
+      var cursor = olderCursor ?? firstVisible;
+      for (var i = 0; i < 3; i++) {
+        final page = await repo.historyBefore(chat.id, cursor);
+        if (!mounted) return;
+        final clearedAt = currentPrefs['clearedAt'] as int? ?? 0;
+        final reachedEnd =
+            !page.mayHaveOlder ||
+            (page.messages.firstOrNull?.createdAt ?? 0) <= clearedAt;
+        final visible = repo.visible(page.messages, currentPrefs);
+        refresh(() {
+          olderCursor = page.messages.firstOrNull ?? cursor;
+          oldestReached = reachedEnd;
+          for (final message in visible) {
+            olderMessages[message.id] = message;
+          }
+        });
+        if (visible.isNotEmpty || reachedEnd) break;
+        cursor = olderCursor!;
+      }
+    } finally {
+      if (mounted) refresh(() => loadingOlder = false);
+    }
   }
 
   Future<void> jumpToOriginal(String id, List<ChatMessage> messages) async {

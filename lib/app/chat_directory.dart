@@ -364,7 +364,7 @@ class _PublicProfileState extends State<PublicProfile> {
                   ),
                   TextButton.icon(
                     icon: const Icon(Icons.link),
-                    label: const Text('Mã và liên kết kết bạn'),
+                    label: const Text('Mời kết bạn'),
                     onPressed: () => showInvite(context, widget.uid),
                   ),
                 ] else

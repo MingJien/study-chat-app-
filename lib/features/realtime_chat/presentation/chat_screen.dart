@@ -5,7 +5,14 @@ import 'dart:ui' show PointerDeviceKind;
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show Clipboard, ClipboardData;
+import 'package:flutter/services.dart'
+    show
+        Clipboard,
+        ClipboardData,
+        HardwareKeyboard,
+        KeyDownEvent,
+        LogicalKeyboardKey;
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../app/chat_directory.dart' show askText;
 
@@ -21,6 +28,7 @@ part 'anchored_questions.dart';
 part 'chat_catch_up.dart';
 part 'chat_navigation.dart';
 part 'message_actions.dart';
+part 'chat_composer.dart';
 
 class ChatScreen extends StatefulWidget {
   const ChatScreen(this.repo, this.chat, {super.key});
@@ -31,7 +39,12 @@ class ChatScreen extends StatefulWidget {
 }
 
 class _ChatScreenState extends State<ChatScreen> {
+  static final drafts = _LocalChatDrafts();
   final input = TextEditingController(), scroll = ScrollController();
+  late final String draftKey =
+      'study-chat-draft/${Uri.encodeComponent(repo.uid)}/${Uri.encodeComponent(chat.id)}';
+  String savedInput = '';
+  bool draftEdited = false;
   late Stream<ChatPageData> feed;
   late final Stream<Object?>? notice;
   late final Stream<ChatPresence>? presence;
@@ -52,6 +65,9 @@ class _ChatScreenState extends State<ChatScreen> {
   final focusRow = GlobalKey();
   List<ChatMessage> matches = [], liveMessages = [];
   List<ChatMessage>? history;
+  final olderMessages = <String, ChatMessage>{};
+  ChatMessage? olderCursor;
+  bool loadingOlder = false, oldestReached = false;
   Map<String, dynamic> currentPrefs = {};
   final inputFocus = FocusNode();
   final selectedMessages = <String, ChatMessage>{};
@@ -74,12 +90,14 @@ class _ChatScreenState extends State<ChatScreen> {
   @override
   void initState() {
     super.initState();
+    input.addListener(saveDraft);
+    unawaited(restoreDraft());
     lifecycle = AppLifecycleListener(
       onStateChange: (_) {
         if (mounted) setState(() {});
       },
     );
-    scroll.addListener(saveReadPoint);
+    scroll.addListener(onTimelineScroll);
     connection = repo.connection.listen((_) {
       if (mounted) setState(() {});
     }, onError: (Object _) {});
@@ -114,7 +132,7 @@ class _ChatScreenState extends State<ChatScreen> {
       returnToLatest();
       return;
     }
-    if (scroll.hasClients) scroll.jumpTo(scroll.position.maxScrollExtent);
+    if (scroll.hasClients) scroll.jumpTo(scroll.position.minScrollExtent);
     if (showJump) setState(() => showJump = false);
   }
 
@@ -147,7 +165,7 @@ class _ChatScreenState extends State<ChatScreen> {
         sent ||
         lastId == null ||
         !scroll.hasClients ||
-        scroll.position.extentAfter < 96;
+        scroll.position.extentBefore < 96;
     lastId = next;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -160,7 +178,7 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   Future<void> send() async {
-    if (sending) return;
+    if (sending || !repo.online || input.text.trim().isEmpty) return;
     final content = input.text;
     try {
       validateContent(content);
@@ -181,8 +199,15 @@ class _ChatScreenState extends State<ChatScreen> {
         replyTo: replying?.id,
         anchor: draftAnchor,
       );
-      if (!mounted) return;
-      input.clear();
+      if (!mounted) {
+        unawaited(
+          drafts
+              .write(draftKey, '', matching: content)
+              .catchError((Object _) {}),
+        );
+        return;
+      }
+      if (input.text == content) input.clear();
       if (!searching && (focusedMessage != null || history != null)) {
         returnToLatest();
       }
@@ -330,9 +355,25 @@ class _ChatScreenState extends State<ChatScreen> {
                 builder: (context, s) {
                   final data = s.data;
                   final cached = data != null && (data.cached || !repo.online);
-                  liveMessages = data?.messages ?? [];
+                  final recent = data?.messages ?? const <ChatMessage>[];
+                  if (!cached && olderCursor != null && recent.isNotEmpty) {
+                    for (final message in liveMessages) {
+                      if (ChatMessage.compare(message, recent.first) < 0) {
+                        olderMessages[message.id] = message;
+                      }
+                    }
+                  }
+                  liveMessages = recent;
+                  final continuous = cached || olderMessages.isEmpty
+                      ? recent
+                      : (repo.visible([
+                          ...olderMessages.values,
+                          ...recent.where(
+                            (message) => !olderMessages.containsKey(message.id),
+                          ),
+                        ], prefs)..sort(ChatMessage.compare));
                   final timeline = history == null
-                      ? liveMessages
+                      ? continuous
                       : repo.visible(history!, prefs);
                   trackReading(
                     data,
@@ -419,9 +460,17 @@ class _ChatScreenState extends State<ChatScreen> {
                                 builder: (_) {
                                   arrived(liveMessages);
                                   final focused = focusedMessage != null;
+                                  final window = (
+                                    rows: timeline,
+                                    hasOlder:
+                                        !cached &&
+                                        !oldestReached &&
+                                        (data.mayHaveOlder ||
+                                            olderCursor != null),
+                                  );
                                   return Stack(
                                     children: [
-                                      messageList(timeline, focused, (i) {
+                                      messageList(window, focused, (i) {
                                         final m = timeline[i];
                                         final own = m.senderId == repo.uid;
                                         final stream = profiles.putIfAbsent(
@@ -680,6 +729,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                           ],
                                         );
                                         return Semantics(
+                                          key: ValueKey(m.id),
                                           container: true,
                                           explicitChildNodes: true,
                                           label: 'Tin nhắn ${m.content}',
@@ -785,6 +835,7 @@ class _ChatScreenState extends State<ChatScreen> {
                               ? replyMention(replying!)
                               : null,
                           trailing: IconButton(
+                            tooltip: 'Bỏ trích dẫn hoặc câu hỏi',
                             icon: const Icon(Icons.close),
                             onPressed: () => setState(() {
                               replying = null;
@@ -833,37 +884,30 @@ class _ChatScreenState extends State<ChatScreen> {
                                 ],
                               ),
                               Expanded(
-                                child: TextField(
-                                  controller: input,
-                                  focusNode: inputFocus,
-                                  readOnly: !enabled,
-                                  minLines: 1,
-                                  maxLines: 3,
-                                  maxLength: 500,
-                                  decoration: InputDecoration(
-                                    hintText: cached
-                                        ? 'Đang ngoại tuyến'
-                                        : 'Nhập tin nhắn…',
-                                    counterText: '',
-                                    contentPadding: const EdgeInsets.symmetric(
-                                      horizontal: 16,
-                                      vertical: 12,
-                                    ),
-                                  ),
+                                child: composerField(
+                                  data != null && !s.hasError,
+                                  enabled,
+                                  cached,
                                 ),
                               ),
                               const SizedBox(width: 8),
-                              IconButton.filled(
-                                tooltip: 'Gửi tin nhắn',
-                                onPressed: enabled ? send : null,
-                                icon: sending
-                                    ? const SizedBox.square(
-                                        dimension: 20,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                        ),
-                                      )
-                                    : const Icon(Icons.send_rounded),
+                              ValueListenableBuilder(
+                                valueListenable: input,
+                                builder: (_, value, _) => IconButton.filled(
+                                  tooltip: 'Gửi tin nhắn',
+                                  onPressed:
+                                      enabled && value.text.trim().isNotEmpty
+                                      ? send
+                                      : null,
+                                  icon: sending
+                                      ? const SizedBox.square(
+                                          dimension: 20,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                          ),
+                                        )
+                                      : const Icon(Icons.send_rounded),
+                                ),
                               ),
                             ],
                           ),

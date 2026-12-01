@@ -7,7 +7,7 @@ const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAEElEQVR
 const back = page => page.getByRole('button', {name: /^Back(?: Back)?$/}).first().click();
 
 async function send(page, text) {
-  await page.getByRole('button',{name:'Gửi tin nhắn',exact:true,disabled:false}).waitFor();
+  await page.getByRole('button',{name:'Thêm vào tin nhắn',exact:true,disabled:false}).waitFor();
   await fill(page,'Nhập tin nhắn…',text);
   await click(page,'Gửi tin nhắn');
   await messageVisible(page,text);
@@ -71,6 +71,15 @@ async function run() {
     await click(a,'Tin khớp mới hơn');
     await messageVisible(a,'1/2 kết quả');
     await click(a,'Thoát tìm kiếm');
+    const older = a.getByRole('button',{name:'Xem tin cũ hơn',exact:true});
+    await a.mouse.move(470,380);
+    for (let i=0;i<16 && !await older.isVisible();i++) {
+      await a.mouse.wheel(0,-1100);
+      await a.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    }
+    await older.click();
+    await a.mouse.wheel(0,-1100);
+    await messageVisible(a,old);
     await click(a,'Công cụ hội thoại');
     await click(a,'Biệt danh đối phương / phòng');
     await fill(a,'',nickname);
@@ -86,6 +95,8 @@ async function run() {
     await a.keyboard.press('Backspace');
     await click(a,'Lưu');
     await a.getByRole('heading',{name:/Lan Chi/}).waitFor();
+    const draft = 'Bản nháp '+suffix;
+    await fill(a,'Nhập tin nhắn…',draft);
 
     await back(a);
     await click(a,'Tài khoản');
@@ -94,6 +105,18 @@ async function run() {
     await a.getByRole('tab',{name:'Tin nhắn'}).click();
     await a.getByRole('button',{name:/Lan Chi/}).first().click();
     await messageVisible(a,'Tin trả lời '+suffix);
+    const composer = a.getByRole('textbox',{name:'Nhập tin nhắn…',exact:true});
+    for(let i=0;i<16 && await composer.inputValue()!==draft;i++) {
+      await a.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    }
+    assert.equal(await composer.inputValue(),draft);
+    await composer.click();
+    await a.keyboard.press('End');
+    await a.keyboard.press('Shift+Enter');
+    await a.keyboard.insertText('Dòng thứ hai');
+    await a.keyboard.press('Enter');
+    await a.getByRole('group',{name:new RegExp('Tin nhắn '+draft+'\\s+Dòng thứ hai')}).waitFor();
+    await a.getByRole('button',{name:'Gửi tin nhắn',exact:true,disabled:true}).waitFor();
     await back(a);
     await click(a,'Tài khoản');
     await click(a,'Hồ sơ của tôi');
@@ -108,7 +131,9 @@ async function run() {
     await a.getByRole('img',{name:'Ảnh đại diện Minh An'}).waitFor();
 
     await a.context().grantPermissions(['clipboard-read','clipboard-write']);
-    await click(a,'Mã và liên kết kết bạn');
+    await click(a,'Mời kết bạn');
+    const inviteDialog = a.getByRole('alertdialog');
+    assert.equal(await inviteDialog.getByRole('button',{name:/Sao chép/}).count(),1);
     await click(a,'Sao chép lời mời');
     const invitation = await a.evaluate(() => navigator.clipboard.readText());
     assert.match(invitation, /Mã Study Chat: [a-zA-Z0-9_-]+/);
@@ -133,7 +158,7 @@ async function run() {
     await click(a,'Chấp nhận kết bạn');
     await a.getByRole('button',{name:'Chấp nhận kết bạn',exact:true}).waitFor({state:'hidden'});
     await c.getByRole('button',{name:'Rút lời mời',exact:true}).waitFor({state:'hidden'});
-    console.log('PASS · search, reply jump, nickname reset, sign-in history, profile photo and copied friend invitation');
+    console.log('PASS · history pagination, search, reply jump, restored drafts, Enter and Shift+Enter, profile photo and one-action invitation');
   } catch (error) {
     for (const page of pages) console.error((await page.locator('body').ariaSnapshot()).slice(-1800));
     throw error;

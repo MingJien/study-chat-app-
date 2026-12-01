@@ -92,7 +92,7 @@ extension _CatchUpTools on _ChatScreenState {
         !canMarkRead ||
         !scroll.hasClients ||
         !scroll.position.hasContentDimensions ||
-        scroll.position.extentAfter >= 96) {
+        scroll.position.extentBefore >= 96) {
       return;
     }
     final point = ChatReadPoint.message(candidate);

@@ -22,31 +22,34 @@ String? inviteUid(String text) {
 Future<void> showInvite(BuildContext context, String uid) {
   final base = Uri.base;
   final local = const ['localhost', '127.0.0.1', '::1'].contains(base.host);
-  final link = ['http', 'https'].contains(base.scheme)
+  final link = !local && ['http', 'https'].contains(base.scheme)
       ? base.replace(queryParameters: {'invite': uid}, fragment: '').toString()
       : null;
   return showDialog<void>(
     context: context,
     builder: (dialog) => AlertDialog(
-      title: const Text('Mã mời của tôi'),
+      title: const Text('Mời kết bạn'),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            SelectableText(uid),
-            const SizedBox(height: 12),
             const Text(
-              'Sao chép lời mời rồi dán vào tin nhắn Zalo, Messenger hoặc email để gửi cho bạn của bạn.',
+              'Sao chép lời mời rồi dán vào Zalo, Messenger hoặc email để gửi cho bạn bè.',
             ),
             const SizedBox(height: 8),
-            const Text(
-              'Người nhận vào Bạn học → Tìm bạn → Mở mã hoặc liên kết mời, dán lời mời rồi bấm Gửi lời mời kết bạn trên hồ sơ của bạn.',
+            Text(
+              link == null
+                  ? 'Người nhận dán lời mời tại Bạn học → Tìm bạn → Mở mã hoặc liên kết mời.'
+                  : 'Người nhận có thể mở hồ sơ từ liên kết hoặc dán lời mời trong Study Chat.',
             ),
-            if (local)
-              const Text(
-                'Bản F5 dùng Firebase Emulator trên máy này. Hai tài khoản demo có thể thử với nhau trên cùng máy.',
+            if (local) ...[
+              const SizedBox(height: 8),
+              Text(
+                'Bản F5 hỗ trợ thử giữa hai tài khoản demo trên máy này.',
+                style: Theme.of(dialog).textTheme.bodySmall,
               ),
+            ],
           ],
         ),
       ),
@@ -55,30 +58,12 @@ Future<void> showInvite(BuildContext context, String uid) {
           onPressed: () => Navigator.pop(dialog),
           child: const Text('Đóng'),
         ),
-        TextButton(
-          onPressed: () => copyInvitation(
-            dialog,
-            uid,
-            'Đã sao chép mã. Dán mã vào tin nhắn bạn muốn gửi.',
-          ),
-          child: const Text('Sao chép mã'),
-        ),
-        if (link != null)
-          TextButton(
-            onPressed: () => copyInvitation(
-              dialog,
-              link,
-              'Đã sao chép liên kết. Dán liên kết vào tin nhắn bạn muốn gửi.',
-            ),
-            child: const Text('Sao chép liên kết'),
-          ),
         FilledButton.icon(
-          onPressed: () => copyInvitation(
+          onPressed: () => _copyInvitation(
             dialog,
             'Kết bạn với mình trên Study Chat nhé!\nMã Study Chat: $uid\n'
-                '${link != null && !local ? 'Mở hồ sơ của mình: $link\n' : ''}'
-                'Trong Study Chat, vào Bạn học → Tìm bạn → Mở mã hoặc liên kết mời và dán tin nhắn này.',
-            'Đã sao chép lời mời. Mở ứng dụng bạn dùng và dán để gửi.',
+            '${link != null ? 'Mở hồ sơ của mình: $link\n' : ''}'
+            'Trong Study Chat, vào Bạn học → Tìm bạn → Mở mã hoặc liên kết mời và dán tin nhắn này.',
           ),
           icon: const Icon(Icons.copy_outlined),
           label: const Text('Sao chép lời mời'),
@@ -88,17 +73,18 @@ Future<void> showInvite(BuildContext context, String uid) {
   );
 }
 
-Future<void> copyInvitation(
-  BuildContext context,
-  String value,
-  String feedback,
-) => socialAction(context, () async {
-  await Clipboard.setData(ClipboardData(text: value));
-  if (!context.mounted) return;
-  final messenger = ScaffoldMessenger.of(context);
-  Navigator.pop(context);
-  messenger.showSnackBar(SnackBar(content: Text(feedback)));
-});
+Future<void> _copyInvitation(BuildContext context, String value) =>
+    socialAction(context, () async {
+      await Clipboard.setData(ClipboardData(text: value));
+      if (!context.mounted) return;
+      final messenger = ScaffoldMessenger.of(context);
+      Navigator.pop(context);
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('Đã sao chép lời mời. Dán vào nơi bạn muốn gửi.'),
+        ),
+      );
+    });
 
 class _OpenInvitation extends StatefulWidget {
   const _OpenInvitation(this.repo);
@@ -317,7 +303,7 @@ class _ContactsPageState extends State<ContactsPage> {
           children: [
             TextButton.icon(
               icon: const Icon(Icons.person_add_alt_outlined),
-              label: const Text('Mã mời của tôi'),
+              label: const Text('Mời kết bạn'),
               onPressed: () => showInvite(context, widget.repo.uid),
             ),
             TextButton.icon(
