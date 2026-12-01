@@ -359,10 +359,10 @@ class ChatRepository implements ChatApi {
     ChatMessage? cursor;
     for (var page = 0; page <= 4; page++) {
       _check(network: true);
-      Query query = db
-          .ref('messages/$cid')
-          .orderByChild('createdAt')
-          .startAfter(point.time, key: point.id);
+      Query query = db.ref('messages/$cid').orderByChild('createdAt');
+      if (point.id.isNotEmpty) {
+        query = query.startAfter(point.time, key: point.id);
+      }
       if (cursor != null) {
         query = query.endBefore(cursor.createdAt, key: cursor.id);
       }
