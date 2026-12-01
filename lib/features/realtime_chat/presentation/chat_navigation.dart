@@ -1,0 +1,279 @@
+part of 'chat_screen.dart';
+
+extension _ChatNavigation on _ChatScreenState {
+  void openSearch() {
+    refresh(() => searching = true);
+    searchFocus.requestFocus();
+  }
+
+  void closeSearch() {
+    searchDelay?.cancel();
+    searchRevision++;
+    searchInput.clear();
+    refresh(() {
+      searching = false;
+      searchLoading = false;
+      searchError = null;
+      matches = [];
+    });
+    returnToLatest();
+  }
+
+  Widget searchField() => TextField(
+    controller: searchInput,
+    focusNode: searchFocus,
+    autofocus: true,
+    maxLength: 100,
+    textInputAction: TextInputAction.search,
+    decoration: InputDecoration(
+      hintText: 'Tìm trong cuộc trò chuyện',
+      counterText: '',
+      suffixIcon: IconButton(
+        tooltip: 'Thoát tìm kiếm',
+        onPressed: closeSearch,
+        icon: const Icon(Icons.close),
+      ),
+    ),
+    onChanged: queueSearch,
+  );
+
+  Widget searchControls() => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 12),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(
+            searchError ??
+                (searchLoading
+                    ? 'Đang tìm…'
+                    : searchInput.text.trim().isEmpty
+                    ? 'Nhập chữ cần tìm'
+                    : matches.isEmpty
+                    ? 'Không tìm thấy tin nhắn'
+                    : '${matchIndex + 1}/${matches.length}${matches.length == 100 ? '+' : ''} kết quả'),
+            maxLines: 2,
+          ),
+        ),
+        IconButton(
+          tooltip: 'Tin khớp cũ hơn',
+          onPressed: !searchLoading && matchIndex + 1 < matches.length
+              ? () => perform(() => selectMatch(matchIndex + 1))
+              : null,
+          icon: const Icon(Icons.keyboard_arrow_up),
+        ),
+        IconButton(
+          tooltip: 'Tin khớp mới hơn',
+          onPressed: !searchLoading && matchIndex > 0
+              ? () => perform(() => selectMatch(matchIndex - 1))
+              : null,
+          icon: const Icon(Icons.keyboard_arrow_down),
+        ),
+      ],
+    ),
+  );
+
+  void queueSearch(String value) {
+    searchDelay?.cancel();
+    final revision = ++searchRevision;
+    focusRevision++;
+    final term = value.trim();
+    final local = liveMessages.reversed
+        .where((m) => !m.recalled && searchRanges(m.content, term).isNotEmpty)
+        .toList();
+    refresh(() {
+      searchError = null;
+      searchLoading = term.isNotEmpty && repo.online;
+      matches = term.isEmpty ? [] : local;
+      matchIndex = 0;
+    });
+    if (term.isEmpty) {
+      returnToLatest();
+      return;
+    }
+    if (local.isNotEmpty) {
+      unawaited(focusMessage(local.first));
+    } else {
+      refresh(() {
+        history = null;
+        focusedMessage = null;
+      });
+    }
+    if (!repo.online) return;
+    searchDelay = Timer(const Duration(milliseconds: 240), () async {
+      try {
+        final rows = await repo.search(
+          chat.id,
+          term,
+          cancelled: () => !mounted || revision != searchRevision,
+        );
+        if (!mounted || revision != searchRevision) return;
+        refresh(() {
+          matches = rows;
+          matchIndex = 0;
+          searchLoading = false;
+        });
+        if (rows.isNotEmpty && rows.first.id != focusedMessage) {
+          await selectMatch(0);
+        }
+      } catch (e) {
+        if (!mounted || revision != searchRevision) return;
+        refresh(() {
+          searchLoading = false;
+          searchError = readableError(e);
+        });
+      }
+    });
+  }
+
+  Future<void> selectMatch(int index) async {
+    final entry = matches[index];
+    refresh(() => matchIndex = index);
+    await focusMessage(entry);
+  }
+
+  Widget messageList(
+    ({List<ChatMessage> rows, bool hasOlder}) window,
+    bool eager,
+    Widget Function(int) buildRow,
+  ) {
+    final rows = window.rows;
+    const padding = EdgeInsets.fromLTRB(16, 16, 16, 76);
+    // A bounded window is rendered in full when locating a message so the
+    // scroll target exists even when its row starts outside the viewport.
+    if (eager) {
+      return SingleChildScrollView(
+        controller: scroll,
+        padding: padding,
+        child: Column(
+          children: [for (var i = 0; i < rows.length; i++) buildRow(i)],
+        ),
+      );
+    }
+    return ListView.builder(
+      controller: scroll,
+      reverse: true,
+      padding: const EdgeInsets.all(16),
+      itemCount: rows.length + (window.hasOlder ? 1 : 0),
+      findChildIndexCallback: (key) {
+        final i = rows.indexWhere((row) => ValueKey(row.id) == key);
+        return i == -1 ? null : rows.length - i - 1;
+      },
+      itemBuilder: (_, i) => i == rows.length
+          ? Center(
+              child: TextButton.icon(
+                onPressed: loadingOlder
+                    ? null
+                    : () => perform(() => loadOlder(rows.first)),
+                icon: const Icon(Icons.history_rounded),
+                label: Text(
+                  loadingOlder ? 'Đang tải tin cũ…' : 'Xem tin cũ hơn',
+                ),
+              ),
+            )
+          : buildRow(rows.length - i - 1),
+    );
+  }
+
+  void onTimelineScroll() {
+    saveReadPoint();
+    if (focusedMessage != null ||
+        history != null ||
+        !scroll.hasClients ||
+        !scroll.position.hasContentDimensions ||
+        (scroll.position.extentBefore >= 200) == showJump) {
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted ||
+          focusedMessage != null ||
+          history != null ||
+          !scroll.hasClients ||
+          !scroll.position.hasContentDimensions) {
+        return;
+      }
+      final show = scroll.position.extentBefore >= 200;
+      if (show != showJump) refresh(() => showJump = show);
+    });
+  }
+
+  Future<void> loadOlder(ChatMessage firstVisible) async {
+    if (loadingOlder || oldestReached) return;
+    refresh(() => loadingOlder = true);
+    try {
+      var cursor = olderCursor ?? firstVisible;
+      for (var i = 0; i < 3; i++) {
+        final page = await repo.historyBefore(chat.id, cursor);
+        if (!mounted) return;
+        final clearedAt = currentPrefs['clearedAt'] as int? ?? 0;
+        final reachedEnd =
+            !page.mayHaveOlder ||
+            (page.messages.firstOrNull?.createdAt ?? 0) <= clearedAt;
+        final visible = repo.visible(page.messages, currentPrefs);
+        refresh(() {
+          olderCursor = page.messages.firstOrNull ?? cursor;
+          oldestReached = reachedEnd;
+          for (final message in visible) {
+            olderMessages[message.id] = message;
+          }
+        });
+        if (visible.isNotEmpty || reachedEnd) break;
+        cursor = olderCursor!;
+      }
+    } finally {
+      if (mounted) refresh(() => loadingOlder = false);
+    }
+  }
+
+  Future<void> jumpToOriginal(String id, List<ChatMessage> messages) async {
+    final original = await replyTarget(id, messages);
+    if (original == null) {
+      throw const ChatFailure('Tin gốc hiện không có trong lịch sử của bạn.');
+    }
+    if (mounted) await focusMessage(original);
+  }
+
+  Future<void> focusMessage(ChatMessage target) async {
+    final revision = ++focusRevision;
+    final latest = liveMessages.any((row) => row.id == target.id);
+    final loaded = latest ? null : await repo.historyAround(chat.id, target);
+    if (!mounted || revision != focusRevision) return;
+    if (loaded != null &&
+        !repo.visible(loaded, currentPrefs).any((m) => m.id == target.id)) {
+      throw const ChatFailure('Tin này hiện không có trong lịch sử của bạn.');
+    }
+    refresh(() {
+      history = loaded;
+      focusedMessage = target.id;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final row = focusRow.currentContext;
+      if (mounted && revision == focusRevision && row != null) {
+        Scrollable.ensureVisible(row, alignment: .32);
+      }
+    });
+  }
+
+  void returnToLatest() {
+    focusRevision++;
+    refresh(() {
+      history = null;
+      focusedMessage = null;
+      showJump = false;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && scroll.hasClients && focusedMessage == null) jump();
+    });
+  }
+}
+
+List<(int, int)> searchRanges(String text, String term) {
+  if (term.isEmpty) return const [];
+  return [
+    for (final match in RegExp(
+      RegExp.escape(term),
+      caseSensitive: false,
+      unicode: true,
+    ).allMatches(text))
+      (match.start, match.end),
+  ];
+}

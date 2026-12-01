@@ -1,0 +1,674 @@
+part of 'chat_screen.dart';
+
+class _QuestionText extends StatefulWidget {
+  const _QuestionText(
+    this.text, {
+    this.style,
+    this.marks = const [],
+    this.onAsk,
+    this.askOnSelection = false,
+    this.searchTerm = '',
+  });
+  final String text;
+  final TextStyle? style;
+  final Iterable<QuestionAnchor> marks;
+  final ValueChanged<QuestionAnchor>? onAsk;
+  final bool askOnSelection;
+  final String searchTerm;
+
+  @override
+  State<_QuestionText> createState() => _QuestionTextState();
+}
+
+class _QuestionTextState extends State<_QuestionText> {
+  final selection = SelectionListenerNotifier();
+  QuestionAnchor? selected;
+  QuestionAnchor? offered;
+  Timer? selectionDelay;
+  bool selecting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    selection.addListener(updateSelection);
+  }
+
+  void updateSelection() {
+    if (!selection.registered) return;
+    final range = selection.selection.range;
+    QuestionAnchor? anchor;
+    if (range != null) {
+      final start = range.startOffset, end = range.endOffset;
+      final candidate = QuestionAnchor.text(
+        start < end ? start : end,
+        start < end ? end : start,
+      );
+      if (candidate.excerpt(widget.text)?.trim().isNotEmpty == true) {
+        anchor = candidate;
+      }
+    }
+    if (anchor == selected) return;
+    if (widget.askOnSelection) {
+      selected = anchor;
+      if (anchor == null) offered = null;
+      if (!selecting) offerSelection();
+    } else {
+      setState(() => selected = anchor);
+    }
+  }
+
+  void offerSelection() {
+    selectionDelay?.cancel();
+    selectionDelay = Timer(const Duration(milliseconds: 180), () {
+      final anchor = selected;
+      if (!mounted || selecting || anchor == null || anchor == offered) return;
+      offered = anchor;
+      widget.onAsk?.call(anchor);
+    });
+  }
+
+  @override
+  void dispose() {
+    selectionDelay?.cancel();
+    selection.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final text = widget.text;
+    final marks = widget.marks.where((a) => a.excerpt(text) != null).toList();
+    final hits = searchRanges(text, widget.searchTerm);
+    final edges = {
+      0,
+      text.length,
+      for (final a in marks) ...[a.first, a.second],
+      for (final (start, end) in hits) ...[start, end],
+    }.toList()..sort();
+    final background = Theme.of(context).colorScheme.tertiaryContainer;
+    final markedText = Theme.of(context).colorScheme.onTertiaryContainer;
+    final paragraph = Text.rich(
+      TextSpan(
+        children: [
+          for (var i = 1; i < edges.length; i++)
+            TextSpan(
+              text: text.substring(edges[i - 1], edges[i]),
+              style: hits.any((h) => h.$1 <= edges[i - 1] && h.$2 >= edges[i])
+                  ? TextStyle(
+                      backgroundColor: Theme.of(context).colorScheme.primary,
+                      color: Theme.of(context).colorScheme.onPrimary,
+                    )
+                  : marks.any(
+                      (mark) =>
+                          mark.first <= edges[i - 1] && mark.second >= edges[i],
+                    )
+                  ? TextStyle(
+                      backgroundColor: background,
+                      color: markedText,
+                      decoration: TextDecoration.underline,
+                    )
+                  : null,
+            ),
+        ],
+      ),
+      style: widget.style,
+      semanticsLabel: text,
+    );
+    if (widget.onAsk == null) return paragraph;
+    if (widget.askOnSelection) {
+      return Listener(
+        onPointerDown: (_) {
+          selecting = true;
+          selectionDelay?.cancel();
+        },
+        onPointerUp: (_) {
+          selecting = false;
+          offerSelection();
+        },
+        onPointerCancel: (_) {
+          selecting = false;
+          selectionDelay?.cancel();
+        },
+        child: SelectionArea(
+          child: SelectionListener(
+            selectionNotifier: selection,
+            child: Semantics(container: true, child: paragraph),
+          ),
+        ),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SelectionArea(
+          contextMenuBuilder: (context, region) =>
+              AdaptiveTextSelectionToolbar.buttonItems(
+                anchors: region.contextMenuAnchors,
+                buttonItems: [
+                  if (selected case final anchor?)
+                    ContextMenuButtonItem(
+                      label: 'Hỏi về đoạn này',
+                      onPressed: () {
+                        region.hideToolbar();
+                        widget.onAsk?.call(anchor);
+                      },
+                    ),
+                  ...region.contextMenuButtonItems,
+                ],
+              ),
+          child: SelectionListener(
+            selectionNotifier: selection,
+            child: paragraph,
+          ),
+        ),
+        if (selected case final anchor?)
+          TextButton.icon(
+            onPressed: () => widget.onAsk!(anchor),
+            icon: const Icon(Icons.add_comment_outlined, size: 17),
+            label: const Text('Hỏi về đoạn này'),
+          ),
+      ],
+    );
+  }
+}
+
+class _MarkedImage extends StatefulWidget {
+  const _MarkedImage(
+    this.bytes, {
+    required this.name,
+    required this.marks,
+    required this.onMark,
+    this.onPick,
+  });
+  final Uint8List bytes;
+  final String name;
+  final Map<String, QuestionAnchor> marks;
+  final ValueChanged<String> onMark;
+  final ValueChanged<QuestionAnchor>? onPick;
+
+  @override
+  State<_MarkedImage> createState() => _MarkedImageState();
+}
+
+class _MarkedImageState extends State<_MarkedImage> {
+  late final provider = ResizeImage(
+    MemoryImage(widget.bytes),
+    width: 800,
+    height: 800,
+    policy: ResizeImagePolicy.fit,
+    allowUpscaling: false,
+  );
+  late final ImageStreamListener listener;
+  late final ImageStream stream;
+  Size? pixels;
+  bool failed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    stream = provider.resolve(ImageConfiguration.empty);
+    listener = ImageStreamListener(
+      (info, _) {
+        final size = Size(
+          info.image.width.toDouble(),
+          info.image.height.toDouble(),
+        );
+        info.dispose();
+        if (mounted && pixels != size) setState(() => pixels = size);
+      },
+      onError: (error, stack) {
+        if (mounted) setState(() => failed = true);
+      },
+    );
+    stream.addListener(listener);
+  }
+
+  @override
+  void dispose() {
+    stream.removeListener(listener);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (_, box) {
+      if (failed) return const Text('Không đọc được ảnh.');
+      if (pixels == null) {
+        return const Center(child: CircularProgressIndicator());
+      }
+      final frame = applyBoxFit(
+        BoxFit.contain,
+        pixels!,
+        Size(box.maxWidth, 350),
+      ).destination;
+      return Center(
+        child: SizedBox.fromSize(
+          size: frame,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Positioned.fill(
+                child: GestureDetector(
+                  onTapUp: widget.onPick == null
+                      ? null
+                      : (tap) {
+                          final p = tap.localPosition;
+                          widget.onPick!(
+                            QuestionAnchor.image(
+                              (p.dx / frame.width * 10000).round().clamp(
+                                0,
+                                10000,
+                              ),
+                              (p.dy / frame.height * 10000).round().clamp(
+                                0,
+                                10000,
+                              ),
+                            ),
+                          );
+                        },
+                  child: Image(
+                    image: provider,
+                    fit: BoxFit.fill,
+                    semanticLabel: widget.name,
+                  ),
+                ),
+              ),
+              for (final (i, item) in widget.marks.entries.indexed)
+                Positioned(
+                  left: item.value.first / 10000 * frame.width - 22,
+                  top: item.value.second / 10000 * frame.height - 22,
+                  child: IconButton.filled(
+                    constraints: const BoxConstraints.tightFor(
+                      width: 44,
+                      height: 44,
+                    ),
+                    tooltip: item.key == ''
+                        ? 'Điểm đang chọn'
+                        : 'Mở câu hỏi tại điểm ${i + 1}',
+                    onPressed: () => widget.onMark(item.key),
+                    icon: Icon(
+                      item.key == '' ? Icons.add_location : Icons.location_on,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}
+
+Map<String, QuestionAnchor> questionMarks(
+  Map<String, dynamic> raw,
+  Map<String, dynamic> preferences,
+) => {
+  for (final e in raw.entries)
+    if (!fields(preferences['hidden']).containsKey(e.key))
+      e.key: ?QuestionAnchor.decode(e.value),
+};
+
+String anchorPrompt(ChatMessage source, QuestionAnchor anchor) => anchor.isImage
+    ? 'Hỏi ngay trên ảnh · ${source.content}'
+    : 'Hỏi về đoạn · ${anchor.excerpt(source.content) ?? ''}';
+
+String replyLabel(
+  ChatMessage message,
+  ChatMessage? source,
+  Map<String, dynamic> preferences,
+) {
+  final anchor = message.anchor;
+  if (anchor == null && message.kind == 'question' && source?.kind == 'file') {
+    return 'Hỏi về tệp · ${source!.content}';
+  }
+  if (anchor == null) return '↳ ${source?.content ?? 'Trả lời tin nhắn trước'}';
+  if (source != null && !source.recalled) return anchorPrompt(source, anchor);
+  if (source?.recalled == true ||
+      fields(preferences['hidden']).containsKey(message.replyTo)) {
+    return 'Nguồn câu hỏi không còn hiển thị';
+  }
+  return anchor.isImage ? 'Hỏi ngay trên ảnh' : 'Hỏi về một đoạn chữ';
+}
+
+extension _AnchoredQuestions on _ChatScreenState {
+  void startAnchoredQuestion(
+    ChatMessage source,
+    QuestionAnchor anchor, {
+    bool focusInput = true,
+  }) {
+    if (!mounted || sending || !repo.online || selectedMessages.isNotEmpty) {
+      return;
+    }
+    refresh(() {
+      replying = source;
+      draftAnchor = anchor;
+      question = true;
+      retryId = null;
+      error = null;
+    });
+    if (focusInput) inputFocus.requestFocus();
+  }
+
+  Future<void> openAnchorSource(ChatMessage question) async {
+    final source = await replyTarget(
+      question.replyTo!,
+      await repo.getCachedMessages(chat.id),
+    );
+    if (source == null || source.recalled) {
+      throw const ChatFailure('Nguồn câu hỏi không còn hiển thị.');
+    }
+    await focusMessage(source);
+    if (!mounted) return;
+    if (question.anchor!.isImage) {
+      await openImageQuestions(source, selectedId: question.id);
+    } else {
+      await openTextQuestions(source, selectedId: question.id);
+    }
+  }
+
+  Future<void> openImageQuestions(
+    ChatMessage source, {
+    bool picking = false,
+    String? selectedId,
+  }) async {
+    final packet = await repo.rest.request(
+      repo.uid,
+      'GET',
+      'attachments/${chat.id}/${source.id}',
+    );
+    if (packet is! String) throw const ChatFailure('Ảnh đã được thu hồi.');
+    final bytes = base64Decode(packet);
+    if (!mounted) return;
+    await showQuestionSource(
+      source,
+      image: bytes,
+      picking: picking,
+      selectedId: selectedId,
+    );
+  }
+
+  Future<void> openTextQuestions(ChatMessage source, {String? selectedId}) =>
+      showQuestionSource(source, selectedId: selectedId);
+
+  Future<void> showQuestionSource(
+    ChatMessage source, {
+    Uint8List? image,
+    bool picking = false,
+    String? selectedId,
+  }) async {
+    final sourceStream = repo.online
+        ? repo.value('messages/${chat.id}/${source.id}')
+        : null;
+    final anchorStream = repo.online
+        ? repo.value('interactions/${chat.id}/${source.id}/anchors')
+        : null;
+    final result = await showDialog<QuestionAnchor>(
+      context: context,
+      useRootNavigator: false,
+      builder: (dialog) {
+        var pickMode = picking;
+        QuestionAnchor? picked;
+        String? focused = selectedId;
+        return StatefulBuilder(
+          builder: (context, update) => StreamBuilder(
+            stream: sourceStream,
+            builder: (_, current) => StreamBuilder(
+              stream: preferences,
+              builder: (_, pref) {
+                final settings = fields(pref.data);
+                final live = current.connectionState == ConnectionState.active
+                    ? ChatMessage.decode(source.id, current.data)
+                    : source;
+                if (current.hasError ||
+                    live == null ||
+                    live.recalled ||
+                    repo.visible([live], settings).isEmpty) {
+                  return AlertDialog(
+                    title: const Text('Nguồn câu hỏi không còn hiển thị'),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(dialog),
+                        child: const Text('Đóng'),
+                      ),
+                    ],
+                  );
+                }
+                return StreamBuilder(
+                  stream: anchorStream,
+                  builder: (_, snapshot) {
+                    final marks = questionMarks(
+                      fields(snapshot.data),
+                      settings,
+                    );
+                    final highlight = marks[focused];
+                    final highlights = highlight == null
+                        ? marks.values
+                        : [highlight];
+                    return AlertDialog(
+                      title: Text(
+                        image != null ? live.content : 'Câu hỏi tại đoạn chữ',
+                      ),
+                      content: SizedBox(
+                        width: 540,
+                        child: SingleChildScrollView(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (pickMode)
+                                const Padding(
+                                  padding: EdgeInsets.only(bottom: 12),
+                                  child: Text(
+                                    'Chạm vào vị trí trên ảnh bạn muốn hỏi.',
+                                  ),
+                                ),
+                              if (image == null)
+                                _QuestionText(
+                                  live.content,
+                                  marks: highlights,
+                                  onAsk: repo.online
+                                      ? (value) => Navigator.pop(dialog, value)
+                                      : null,
+                                )
+                              else
+                                _MarkedImage(
+                                  image,
+                                  name: live.content,
+                                  marks: pickMode
+                                      ? {if (picked != null) '': picked!}
+                                      : marks,
+                                  onMark: (id) {
+                                    if (id.isNotEmpty) {
+                                      update(() => focused = id);
+                                    }
+                                  },
+                                  onPick: pickMode
+                                      ? (value) => update(() => picked = value)
+                                      : null,
+                                ),
+                              if (!pickMode)
+                                for (final (i, e) in marks.entries.indexed)
+                                  ListTile(
+                                    selected: focused == e.key,
+                                    leading: const Icon(
+                                      Icons.question_answer_outlined,
+                                    ),
+                                    title: Text(
+                                      e.value.excerpt(live.content) ??
+                                          'Câu hỏi tại điểm ${i + 1}',
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    onTap: () => update(() => focused = e.key),
+                                  ),
+                              if (!pickMode && marks.containsKey(focused))
+                                _MarkedQuestion(
+                                  repo,
+                                  chat.id,
+                                  focused!,
+                                  settings,
+                                  key: ValueKey(focused),
+                                  onReply: (target) {
+                                    Navigator.pop(dialog);
+                                    refresh(() {
+                                      replying = target;
+                                      draftAnchor = null;
+                                      question = false;
+                                      retryId = null;
+                                    });
+                                    inputFocus.requestFocus();
+                                  },
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(dialog),
+                          child: const Text('Đóng'),
+                        ),
+                        if (image != null && repo.online)
+                          FilledButton(
+                            onPressed: pickMode && picked == null
+                                ? null
+                                : () {
+                                    if (pickMode) {
+                                      Navigator.pop(dialog, picked);
+                                    } else {
+                                      update(() => pickMode = true);
+                                    }
+                                  },
+                            child: Text(
+                              pickMode
+                                  ? 'Hỏi tại điểm này'
+                                  : 'Hỏi ngay trên ảnh',
+                            ),
+                          ),
+                      ],
+                    );
+                  },
+                );
+              },
+            ),
+          ),
+        );
+      },
+    );
+    if (result != null && mounted) startAnchoredQuestion(source, result);
+  }
+}
+
+class _MarkedQuestion extends StatefulWidget {
+  const _MarkedQuestion(
+    this.repo,
+    this.cid,
+    this.mid,
+    this.preferences, {
+    required this.onReply,
+    super.key,
+  });
+  final ChatRepository repo;
+  final String cid, mid;
+  final Map<String, dynamic> preferences;
+  final ValueChanged<ChatMessage> onReply;
+
+  @override
+  State<_MarkedQuestion> createState() => _MarkedQuestionState();
+}
+
+class _MarkedQuestionState extends State<_MarkedQuestion> {
+  late final question = widget.repo.value(
+    'messages/${widget.cid}/${widget.mid}',
+  );
+  late final info = widget.repo.value(
+    'interactions/${widget.cid}/${widget.mid}',
+  );
+  String? answerId;
+  Stream<Object?>? answer;
+
+  @override
+  Widget build(BuildContext context) => StreamBuilder(
+    stream: question,
+    builder: (_, q) {
+      final item = ChatMessage.decode(widget.mid, q.data);
+      if (q.connectionState == ConnectionState.waiting) {
+        return const LinearProgressIndicator();
+      }
+      if (item == null ||
+          item.recalled ||
+          widget.repo.visible([item], widget.preferences).isEmpty) {
+        return const Text('Câu hỏi không còn hiển thị.');
+      }
+      return StreamBuilder(
+        stream: info,
+        builder: (_, snapshot) {
+          final meta = fields(snapshot.data);
+          final accepted = meta['answer'] as String?;
+          if (answerId != accepted) {
+            answerId = accepted;
+            answer = accepted == null
+                ? null
+                : widget.repo.value('messages/${widget.cid}/$accepted');
+          }
+          final followers = fields(meta['followers']);
+          final following = followers[widget.repo.uid] == true;
+          return Card(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    item.content,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  if (answer != null)
+                    StreamBuilder(
+                      stream: answer,
+                      builder: (_, snap) {
+                        final reply = ChatMessage.decode(accepted!, snap.data);
+                        return reply != null &&
+                                !reply.recalled &&
+                                widget.repo.visible([
+                                  reply,
+                                ], widget.preferences).isNotEmpty
+                            ? Text('Lời giải đã chốt · ${reply.content}')
+                            : const SizedBox.shrink();
+                      },
+                    ),
+                  Wrap(
+                    children: [
+                      TextButton(
+                        onPressed: () => widget.onReply(item),
+                        child: const Text('Trả lời câu hỏi'),
+                      ),
+                      if (item.senderId != widget.repo.uid)
+                        TextButton(
+                          onPressed: () async {
+                            try {
+                              await widget.repo.followQuestion(
+                                widget.cid,
+                                item.id,
+                                !following,
+                              );
+                            } catch (e) {
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(content: Text(readableError(e))),
+                                );
+                              }
+                            }
+                          },
+                          child: Text(following ? 'Đang theo dõi' : 'Thắc mắc'),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      );
+    },
+  );
+}

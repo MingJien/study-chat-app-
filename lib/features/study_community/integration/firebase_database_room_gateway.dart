@@ -1,0 +1,73 @@
+import 'package:firebase_database/firebase_database.dart';
+
+import '../data/room_remote_gateway.dart';
+
+/// Firebase Realtime Database implementation of [RoomRemoteGateway] used when
+/// TV3 `study_community` is integrated with `firebase_database`.
+class FirebaseDatabaseRoomGateway implements RoomRemoteGateway {
+  FirebaseDatabaseRoomGateway(this._db);
+
+  final FirebaseDatabase _db;
+
+  @override
+  Object get serverTimestamp => ServerValue.timestamp;
+
+  @override
+  String generateRoomId() {
+    final key = _db.ref('rooms').push().key;
+    if (key == null || key.isEmpty) {
+      throw StateError('Firebase push() did not return a room key.');
+    }
+    return 'room_$key';
+  }
+
+  Map<String, Object?> _childrenToMap(DataSnapshot snapshot) {
+    final value = snapshot.value;
+    if (value is! Map) return const <String, Object?>{};
+    return {
+      for (final entry in value.entries)
+        if (entry.key != null) entry.key.toString(): entry.value,
+    };
+  }
+
+  @override
+  Stream<Map<String, Object?>> watchRoomsMap() =>
+      _db.ref('rooms').onValue.map((event) => _childrenToMap(event.snapshot));
+
+  @override
+  Stream<Map<String, Object?>> watchRoomMembersMap(String roomId) => _db
+      .ref('roomMembers/$roomId')
+      .onValue
+      .map((event) => _childrenToMap(event.snapshot));
+
+  @override
+  Stream<Map<String, Object?>?> watchOwnRoomMemberMap(
+    String roomId,
+    String uid,
+  ) => _db
+      .ref('roomMembers/$roomId/$uid')
+      .onValue
+      .map(
+        (event) =>
+            event.snapshot.exists ? _childrenToMap(event.snapshot) : null,
+      );
+
+  @override
+  Stream<Map<String, Object?>?> watchRoomNoticeMap(String roomId) => _db
+      .ref('roomNotices/$roomId')
+      .onValue
+      .map(
+        (event) =>
+            event.snapshot.exists ? _childrenToMap(event.snapshot) : null,
+      );
+
+  @override
+  Stream<Map<String, Object?>> watchProfilesMap() => _db
+      .ref('profiles')
+      .onValue
+      .map((event) => _childrenToMap(event.snapshot));
+
+  @override
+  Future<void> updateMultiPath(Map<String, Object?> updates) =>
+      _db.ref().update(updates);
+}
