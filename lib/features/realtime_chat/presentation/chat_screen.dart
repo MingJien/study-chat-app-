@@ -35,6 +35,7 @@ class _ChatScreenState extends State<ChatScreen> {
   late Stream<ChatPageData> feed;
   late final Stream<Object?>? notice;
   late final Stream<ChatPresence>? presence;
+  late final StreamSubscription<bool> connection;
   final profiles = <String, Stream<Object?>>{};
   final replySources = <String, Stream<ChatMessage?>>{};
   late final details = repo.value('interactions/${chat.id}');
@@ -79,6 +80,9 @@ class _ChatScreenState extends State<ChatScreen> {
       },
     );
     scroll.addListener(saveReadPoint);
+    connection = repo.connection.listen((_) {
+      if (mounted) setState(() {});
+    }, onError: (Object _) {});
     feed = repo.watchMessages(chat.id, chat.type);
     conversationName = repo.value(
       chat.peerUid == null
@@ -99,6 +103,7 @@ class _ChatScreenState extends State<ChatScreen> {
     searchFocus.dispose();
     inputFocus.dispose();
     lifecycle.dispose();
+    unawaited(connection.cancel());
     scroll.dispose();
     super.dispose();
   }
@@ -324,7 +329,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 stream: feed,
                 builder: (context, s) {
                   final data = s.data;
-                  final cached = data?.cached ?? false;
+                  final cached = data != null && (data.cached || !repo.online);
                   liveMessages = data?.messages ?? [];
                   final timeline = history == null
                       ? liveMessages

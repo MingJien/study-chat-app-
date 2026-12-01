@@ -73,12 +73,24 @@ async function waitForSessions(user, count) {
 }
 async function connect(page, enabled) {
   await page.bringToFront();
-  await page.evaluate(enabled=>{
+  await page.evaluate(async enabled=>{
     const api=window.firebase_database;
     const app=window.firebase_core.getApp();
     // FlutterFire passes an explicit null database URL for its default instance.
     const db=api.getDatabase(app,null);
-    (enabled?api.goOnline:api.goOffline)(db);
+    await new Promise((resolve,reject)=>{
+      const timer=setTimeout(()=>{
+        cancel();
+        reject(new Error('Firebase connection did not change to '+enabled));
+      },12000);
+      const cancel=api.onValue(api.ref(db,'.info/connected'),snapshot=>{
+        if(snapshot.val()!==enabled) return;
+        clearTimeout(timer);
+        queueMicrotask(()=>cancel());
+        resolve();
+      });
+      (enabled?api.goOnline:api.goOffline)(db);
+    });
   },enabled);
 }
 async function run() {

@@ -205,11 +205,20 @@ class ChatRepository implements ChatApi {
         Rx.combineLatest2(
           _recent(conversationId, 30),
           value('chatPrefs/$uid/$conversationId'),
-          (rows, p) => visible(rows, fields(p)),
-        ).asyncMap((rows) async {
+          (rows, p) => ChatPageData(
+            visible(rows, fields(p)),
+            cached: false,
+            mayHaveOlder: rows.length == 30,
+          ),
+        ).asyncMap((page) async {
           _check();
-          await cache.saveMessages(uid, conversationId, rows, snapshot: true);
-          return ChatPageData(rows, cached: false);
+          await cache.saveMessages(
+            uid,
+            conversationId,
+            page.messages,
+            snapshot: true,
+          );
+          return page;
         });
     return connection.switchMap((connected) {
       if (!connected) {

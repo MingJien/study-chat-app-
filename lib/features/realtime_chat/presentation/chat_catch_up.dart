@@ -27,7 +27,7 @@ extension _CatchUpTools on _ChatScreenState {
               start.isBefore(ChatReadPoint.message(message)),
         )
         .toList();
-    updateUnreadCount(data.messages, start, unread.length);
+    updateUnreadCount(data, start, unread.length);
     if (wasAway) {
       if (!showCatchUp && unread.isNotEmpty) {
         catchUpStart = start;
@@ -54,13 +54,16 @@ extension _CatchUpTools on _ChatScreenState {
   }
 
   void updateUnreadCount(
-    List<ChatMessage> rows,
+    ChatPageData page,
     ChatReadPoint start,
     int recentCount,
   ) {
+    final rows = page.messages;
     final first = rows.firstOrNull;
     final needsHistory =
-        first != null && start.isBefore(ChatReadPoint.message(first));
+        page.mayHaveOlder &&
+        first != null &&
+        start.isBefore(ChatReadPoint.message(first));
     final key = needsHistory
         ? (start.time, start.id, first.id, rows.last.id, recentCount)
         : null;
