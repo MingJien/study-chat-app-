@@ -97,3 +97,13 @@ Ghi PR/Issue, chức năng hoàn thành, lệnh kiểm tra và kết quả thậ
   - `flutter analyze --no-pub`: `No issues found!` (exit code 0).
   - `flutter test --no-pub`: `61 tests passed` (`1` test ở `test/app/app_smoke_test.dart` + `60` tests ở `test/study_community/`, gồm 10 test mới ở `room_remote_gateway_test.dart` và 1 widget test lỗi mạng ở `create_room_test.dart`, exit code 0).
 - **Giới hạn hiện tại:** Chưa thêm trực tiếp `firebase_database` vào `pubspec.yaml` trên nhánh `tv3` theo đúng quy ước sở hữu file; adapter `FirebaseDatabaseRoomGateway` sẽ được gắn trên nhánh tích hợp chung cùng `origin/tv2` và `origin/tv1`.
+
+### 01/12/2026 — Ghép tích hợp TV3 + TV2 & Firebase Emulator (nhánh `integration/tv3-tv2-firebase`)
+- **Phạm vi:** Hợp nhất `tv3` (`bf13c35`), `integration/tv3-app-shell` (`5fec8c3`) và `origin/tv2` (`1c640df`) lên nhánh `integration/tv3-tv2-firebase`; triển khai `FirebaseDatabaseRoomGateway` nối thật `RoomRepository` với Firebase RTDB; hợp nhất `AppTheme`, `AppRouter`, `AppShell` và `StudyChatApp` (Tab 0 `HomeScreen` nhận `recentConversations` từ `ChatRepository.watchConversations`, Tab 1 `RoomsScreen`/`CreateRoomScreen`/`RoomDetailScreen`/`RoomMembersScreen` mở thật `ChatScreen` nhóm & 1-1 của TV2, Tab 2 `ConversationsScreen` TV2, Tab 3 `Bạn học` + `SessionForm`/`PublicProfile` tạm từ TV2 chờ TV1, Tab 4 `SettingsScreen` + `ThemeController` lưu `shared_preferences`); hợp nhất `firebase/database.rules.json` và mở rộng test Emulator `test/emulator/chat.test.mjs`.
+- **Kiểm chứng đã chạy:**
+  - `flutter pub get --enforce-lockfile`: thành công (exit code 0).
+  - `dart format --output=none --set-exit-if-changed lib test`: `Formatted 66 files (0 changed)` (exit code 0).
+  - `flutter analyze --no-pub`: `No issues found!` (exit code 0).
+  - `flutter test --no-pub`: `74 tests passed` (gồm `test/app/`, `test/study_community/` và `test/realtime_chat/`, exit code 0).
+  - `npx --yes firebase-tools@15.37.0 emulators:exec --only auth,database --project demo-classroom-tv2 "node --test test/emulator/chat.test.mjs"`: `10 tests passed, 0 failed` (xác nhận đọc `/roomMembers/{roomId}`, ghi atomic `/rooms` + `/roomMembers`, ghim và chủ phòng bỏ ghim `/roomNotices/{roomId}`, exit code 0).
+- **Giới hạn hiện tại:** Đăng nhập/Đăng ký (`SessionForm`), danh bạ `Bạn học` (`ChatDirectory`), và `PublicProfile` vẫn dùng bản tạm từ `origin/tv2` do `origin/tv1` chưa đẩy module `auth_contacts`.

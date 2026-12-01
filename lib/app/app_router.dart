@@ -2,113 +2,297 @@ import 'package:flutter/material.dart';
 
 import '../core/navigation/app_route_args.dart';
 import '../features/auth_contacts/auth_contacts.dart';
+import '../features/realtime_chat/presentation/chat_widgets.dart';
+import '../features/realtime_chat/presentation/conversations_placeholder.dart';
 import '../features/realtime_chat/realtime_chat.dart';
 import '../features/study_community/study_community.dart';
 import 'app_session_controller.dart';
 import 'app_shell.dart';
+import 'chat_directory.dart';
 
-abstract final class AppRouter {
-  static Route<dynamic> onGenerateRoute(
-    RouteSettings settings, {
-    required RoomRepository repository,
-    required ThemeController themeController,
-    required AppSessionController sessionController,
+String resolveProfileUid(Object? args, {required String fallbackUid}) {
+  if (args is ProfileRouteArgs && args.uid.trim().isNotEmpty) {
+    return args.uid.trim();
+  }
+  if (args is String && args.trim().isNotEmpty) {
+    return args.trim();
+  }
+  return fallbackUid;
+}
+
+String? _extractPeerUidFromDirectId(
+  String conversationId,
+  String currentUserId,
+) {
+  if (!conversationId.startsWith('dm_')) return null;
+  final raw = conversationId.substring(3);
+  final parts = raw.split('|');
+  if (parts.length != 2) return null;
+  String decode(String token) =>
+      token.replaceAll('%7C', '|').replaceAll('%25', '%');
+  final first = decode(parts[0]);
+  final second = decode(parts[1]);
+  if (first == currentUserId && second.isNotEmpty) return second;
+  if (second == currentUserId && first.isNotEmpty) return first;
+  return null;
+}
+
+ChatArgs? resolveChatArgsForTv2(
+  Object? args, {
+  required String currentUserId,
+  Map<String, ChatSummary> knownSummaries = const {},
+}) {
+  if (args is ChatArgs) return args;
+  if (args is! ChatRouteArgs) return null;
+
+  switch (args.type) {
+    case ChatRouteType.direct:
+      final peer = args.peerUid?.trim();
+      if (peer != null && peer.isNotEmpty) {
+        return ChatArgs.direct(peer);
+      }
+      final conversationId = args.conversationId;
+      if (conversationId != null) {
+        final summary = knownSummaries[conversationId];
+        if (summary != null) return ChatArgs.existing(summary);
+        final inferredPeer = _extractPeerUidFromDirectId(
+          conversationId,
+          currentUserId,
+        );
+        if (inferredPeer != null) return ChatArgs.direct(inferredPeer);
+      }
+      return null;
+    case ChatRouteType.group:
+      final conversationId = args.roomId ?? args.conversationId;
+      if (conversationId == null || conversationId.trim().isEmpty) return null;
+      final summary = knownSummaries[conversationId];
+      if (summary != null) return ChatArgs.existing(summary);
+      return ChatArgs.room(conversationId.trim());
+  }
+}
+
+class AppRouter {
+  const AppRouter({
+    required this.repository,
+    required this.themeController,
+    this.sessionController,
+    this.chatRepository,
+    this.currentUserIdOverride,
+    this.onSignOut,
+    this.knownSummariesLookup,
+  });
+
+  final RoomRepository repository;
+  final ThemeController themeController;
+  final AppSessionController? sessionController;
+  final ChatRepository? chatRepository;
+  final String? currentUserIdOverride;
+  final Future<void> Function()? onSignOut;
+  final Map<String, ChatSummary> Function()? knownSummariesLookup;
+
+  String get _currentUserId {
+    final chatRepo = chatRepository;
+    if (chatRepo != null) return chatRepo.uid;
+    final override = currentUserIdOverride;
+    if (override != null && override.isNotEmpty) return override;
+    return sessionController?.currentUserId ?? tv3PreviewUserId;
+  }
+
+  Future<void> _signOut() async {
+    final customSignOut = onSignOut;
+    if (customSignOut != null) {
+      await customSignOut();
+      return;
+    }
+    sessionController?.signOut();
+  }
+
+  Future<void> openDiscussion(
+    BuildContext context, {
+    required String roomId,
+    required String type,
   }) {
+    return Navigator.of(context).pushNamed<void>(
+      AppRoutes.chat,
+      arguments: ChatRouteArgs.group(roomId: roomId),
+    );
+  }
+
+  Future<void> openProfile(BuildContext context, {required String uid}) {
+    return Navigator.of(
+      context,
+    ).pushNamed<void>(AppRoutes.profile, arguments: ProfileRouteArgs(uid: uid));
+  }
+
+  Future<void> openDirectMessage(
+    BuildContext context, {
+    required String peerUid,
+  }) {
+    return Navigator.of(context).pushNamed<void>(
+      AppRoutes.chat,
+      arguments: ChatRouteArgs.direct(peerUid: peerUid),
+    );
+  }
+
+  Route<dynamic> onGenerateRoute(RouteSettings settings) {
+    final liveChatRepo = chatRepository;
+    if (liveChatRepo != null) {
+      return _onGenerateLiveRoute(settings, liveChatRepo);
+    }
+    return _onGeneratePreviewRoute(settings);
+  }
+
+  Route<dynamic> _onGenerateLiveRoute(
+    RouteSettings settings,
+    ChatRepository repo,
+  ) {
     final routeName = settings.name ?? AppRoutes.root;
+    final args = settings.arguments;
+    final uid = repo.uid;
 
-    // Auth guard: block protected routes when no active user session exists.
-    if (AppRoutes.isProtected(routeName) &&
-        !sessionController.isAuthenticated) {
-      return MaterialPageRoute<void>(
-        settings: const RouteSettings(name: AppRoutes.login),
-        builder: (context) => _PreviewAuthScreen(
-          isRegister: false,
-          sessionController: sessionController,
-        ),
-      );
-    }
-
-    final currentUserId = sessionController.currentUserId ?? tv3PreviewUserId;
-
-    Future<void> openDiscussion(
-      BuildContext context, {
-      required String roomId,
-      required String type,
-    }) {
-      return Navigator.of(context).pushNamed<void>(
-        AppRoutes.chat,
-        arguments: ChatRouteArgs.group(roomId: roomId),
-      );
-    }
-
-    Future<void> openProfile(BuildContext context, {required String uid}) {
-      return Navigator.of(context).pushNamed<void>(
-        AppRoutes.profile,
-        arguments: ProfileRouteArgs(uid: uid),
-      );
-    }
-
-    Future<void> openDirectMessage(
-      BuildContext context, {
-      required String peerUid,
-    }) {
-      return Navigator.of(context).pushNamed<void>(
-        AppRoutes.chat,
-        arguments: ChatRouteArgs.direct(peerUid: peerUid),
-      );
-    }
+    Widget buildShell(int initialIndex) => AppShell(
+      repository: repository,
+      themeController: themeController,
+      chatRepository: repo,
+      currentUserIdOverride: uid,
+      onSignOut: _signOut,
+      initialIndex: initialIndex,
+    );
 
     return switch (routeName) {
-      AppRoutes.login => MaterialPageRoute<void>(
-        settings: settings,
-        builder: (context) => _PreviewAuthScreen(
-          isRegister: false,
-          sessionController: sessionController,
-        ),
-      ),
-      AppRoutes.register => MaterialPageRoute<void>(
-        settings: settings,
-        builder: (context) => _PreviewAuthScreen(
-          isRegister: true,
-          sessionController: sessionController,
-        ),
-      ),
       AppRoutes.root || AppRoutes.home => MaterialPageRoute<void>(
         settings: settings,
-        builder: (context) => AppShell(
-          repository: repository,
-          themeController: themeController,
-          sessionController: sessionController,
-        ),
+        builder: (_) => buildShell(0),
       ),
       AppRoutes.rooms => MaterialPageRoute<void>(
         settings: settings,
-        builder: (context) => RoomsScreen(
+        builder: (_) => buildShell(1),
+      ),
+      AppRoutes.chats => MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => buildShell(2),
+      ),
+      AppRoutes.contacts => MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => buildShell(3),
+      ),
+      AppRoutes.settings => MaterialPageRoute<void>(
+        settings: settings,
+        builder: (context) => SettingsScreen(
+          themeController: themeController,
+          currentUserId: uid,
+          currentUserProfile: repository.profileOf(uid),
           repository: repository,
-          currentUserId: currentUserId,
-          onOpenDiscussion: ({required roomId, required type}) =>
-              openDiscussion(context, roomId: roomId, type: type),
           onOpenProfile: ({required uid}) => openProfile(context, uid: uid),
-          onOpenDirectMessage: ({required peerUid}) =>
-              openDirectMessage(context, peerUid: peerUid),
+          onSignOut: _signOut,
         ),
       ),
       AppRoutes.roomDetail => MaterialPageRoute<void>(
         settings: settings,
         builder: (context) {
-          final args = settings.arguments;
-          final roomId = args is RoomDetailRouteArgs ? args.roomId : null;
-          final room = roomId == null ? null : repository.roomOf(roomId);
+          final roomId = args is RoomDetailRouteArgs ? args.roomId : '';
+          final room = repository.roomOf(roomId);
           if (room == null) {
-            return Scaffold(
-              appBar: AppBar(title: const Text('Chi tiết phòng')),
-              body: const Center(child: Text('Không tìm thấy phòng học.')),
+            return const Scaffold(
+              body: Center(child: Text('Không tìm thấy phòng học.')),
             );
           }
           return RoomDetailScreen(
             room: room,
             repository: repository,
-            currentUserId: currentUserId,
+            currentUserId: uid,
+            onOpenDiscussion: ({required roomId, required type}) =>
+                openDiscussion(context, roomId: roomId, type: type),
+            onOpenProfile: ({required uid}) => openProfile(context, uid: uid),
+            onOpenDirectMessage: ({required peerUid}) =>
+                openDirectMessage(context, peerUid: peerUid),
+          );
+        },
+      ),
+      AppRoutes.profile => MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) =>
+            PublicProfile(repo, resolveProfileUid(args, fallbackUid: uid)),
+      ),
+      AppRoutes.chat => MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) {
+          final chatArgs = resolveChatArgsForTv2(
+            args,
+            currentUserId: uid,
+            knownSummaries: knownSummariesLookup?.call() ?? const {},
+          );
+          if (chatArgs == null) {
+            return const Scaffold(
+              body: StatePanel('Thiếu thông tin cuộc trò chuyện.'),
+            );
+          }
+          if (chatArgs.summary != null) {
+            return ChatScreen(repo, chatArgs.summary!);
+          }
+          return _OpenChat(repo, chatArgs);
+        },
+      ),
+      _ => MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) =>
+            const Scaffold(body: StatePanel('Đường dẫn không hợp lệ.')),
+      ),
+    };
+  }
+
+  Route<dynamic> _onGeneratePreviewRoute(RouteSettings settings) {
+    final session = sessionController;
+    final rawName = settings.name ?? AppRoutes.root;
+    final authenticated = session?.isAuthenticated ?? true;
+    final routeName = (!authenticated && AppRoutes.isProtected(rawName))
+        ? AppRoutes.login
+        : rawName;
+    final uid = _currentUserId;
+
+    Widget buildShell(int initialIndex) => AppShell(
+      repository: repository,
+      themeController: themeController,
+      sessionController: session,
+      currentUserIdOverride: uid,
+      onSignOut: _signOut,
+      initialIndex: initialIndex,
+    );
+
+    return switch (routeName) {
+      AppRoutes.login => MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) =>
+            _PreviewAuthScreen(isRegister: false, sessionController: session),
+      ),
+      AppRoutes.register => MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) =>
+            _PreviewAuthScreen(isRegister: true, sessionController: session),
+      ),
+      AppRoutes.root || AppRoutes.home => MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => buildShell(0),
+      ),
+      AppRoutes.rooms => MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => buildShell(1),
+      ),
+      AppRoutes.roomDetail => MaterialPageRoute<void>(
+        settings: settings,
+        builder: (context) {
+          final args = settings.arguments;
+          final roomId = args is RoomDetailRouteArgs ? args.roomId : '';
+          final room = repository.roomOf(roomId);
+          if (room == null) {
+            return const Scaffold(
+              body: Center(child: Text('Không tìm thấy phòng học.')),
+            );
+          }
+          return RoomDetailScreen(
+            room: room,
+            repository: repository,
+            currentUserId: uid,
             onOpenDiscussion: ({required roomId, required type}) =>
                 openDiscussion(context, roomId: roomId, type: type),
             onOpenProfile: ({required uid}) => openProfile(context, uid: uid),
@@ -121,23 +305,23 @@ abstract final class AppRouter {
         settings: settings,
         builder: (context) => SettingsScreen(
           themeController: themeController,
-          currentUserId: currentUserId,
-          currentUserProfile: repository.profileOf(currentUserId),
+          currentUserId: uid,
+          currentUserProfile: repository.profileOf(uid),
           repository: repository,
           onOpenProfile: ({required uid}) => openProfile(context, uid: uid),
-          onSignOut: sessionController.signOut,
+          onSignOut: _signOut,
         ),
       ),
       AppRoutes.chats => MaterialPageRoute<void>(
         settings: settings,
-        builder: (context) => Scaffold(
+        builder: (_) => Scaffold(
           appBar: AppBar(title: const Text('Tin nhắn')),
           body: const ConversationsPlaceholder(),
         ),
       ),
       AppRoutes.chat => MaterialPageRoute<void>(
         settings: settings,
-        builder: (context) {
+        builder: (_) {
           final args = settings.arguments;
           return _ChatRoutePlaceholderScreen(
             args: args is ChatRouteArgs ? args : null,
@@ -146,40 +330,86 @@ abstract final class AppRouter {
       ),
       AppRoutes.contacts => MaterialPageRoute<void>(
         settings: settings,
-        builder: (context) => Scaffold(
+        builder: (_) => Scaffold(
           appBar: AppBar(title: const Text('Bạn học')),
           body: const ContactsPlaceholder(),
         ),
       ),
       AppRoutes.profile => MaterialPageRoute<void>(
         settings: settings,
-        builder: (context) {
-          final args = settings.arguments;
-          return _ProfileRoutePlaceholderScreen(
-            uid: args is ProfileRouteArgs ? args.uid : currentUserId,
-          );
-        },
+        builder: (_) => _ProfileRoutePlaceholderScreen(
+          uid: resolveProfileUid(settings.arguments, fallbackUid: uid),
+        ),
       ),
       _ => MaterialPageRoute<void>(
         settings: settings,
-        builder: (context) => AppShell(
-          repository: repository,
-          themeController: themeController,
-          sessionController: sessionController,
-        ),
+        builder: (_) => buildShell(0),
       ),
     };
   }
 }
 
+class _OpenChat extends StatefulWidget {
+  const _OpenChat(this.repo, this.args);
+
+  final ChatRepository repo;
+  final ChatArgs args;
+
+  @override
+  State<_OpenChat> createState() => _OpenChatState();
+}
+
+class _OpenChatState extends State<_OpenChat> {
+  late Future<ChatSummary> chat = open();
+
+  Future<ChatSummary> open() async {
+    final repo = widget.repo;
+    final peer = widget.args.peerUid;
+    if (peer != null) {
+      final id = await repo.openDirectConversation(peer);
+      final profile = fields(
+        await repo.rest.request(repo.uid, 'GET', 'profiles/$peer'),
+      );
+      return ChatSummary(
+        id: id,
+        title: profile['displayName'] as String? ?? peer,
+        peerUid: peer,
+        avatar: profile['avatarId'] as String? ?? '',
+      );
+    }
+    final id = widget.args.roomId;
+    if (id == null || !id.startsWith('room_')) {
+      throw const ChatFailure('Mã phòng không hợp lệ.');
+    }
+    final room = fields(await repo.rest.request(repo.uid, 'GET', 'rooms/$id'));
+    return ChatSummary(id: id, title: room['roomName'] as String? ?? id);
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder(
+    future: chat,
+    builder: (_, s) => s.hasData
+        ? ChatScreen(widget.repo, s.requireData)
+        : Scaffold(
+            appBar: AppBar(),
+            body: s.hasError
+                ? StatePanel(
+                    readableError(s.error),
+                    action: TextButton(
+                      onPressed: () => setState(() => chat = open()),
+                      child: const Text('Thử lại'),
+                    ),
+                  )
+                : const Center(child: CircularProgressIndicator()),
+          ),
+  );
+}
+
 class _PreviewAuthScreen extends StatelessWidget {
-  const _PreviewAuthScreen({
-    required this.isRegister,
-    required this.sessionController,
-  });
+  const _PreviewAuthScreen({required this.isRegister, this.sessionController});
 
   final bool isRegister;
-  final AppSessionController sessionController;
+  final AppSessionController? sessionController;
 
   @override
   Widget build(BuildContext context) {
@@ -201,7 +431,7 @@ class _PreviewAuthScreen extends StatelessWidget {
                 const SizedBox(height: 16),
                 FilledButton(
                   onPressed: () {
-                    sessionController.signIn(tv3PreviewUserId);
+                    sessionController?.signIn(tv3PreviewUserId);
                     Navigator.of(
                       context,
                     ).pushNamedAndRemoveUntil(AppRoutes.home, (route) => false);
