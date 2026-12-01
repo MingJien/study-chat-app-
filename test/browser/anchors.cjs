@@ -61,6 +61,7 @@ async function run() {
     await send(a, source);
     await open(c);
     await messageVisible(c, source);
+    await c.getByRole('button',{name:'1 tin chưa đọc',exact:true}).click();
     await readPoint(room);
     await c.getByRole('button',{name:/^Back(?: Back)?$/}).click();
     await send(a, schedule);
