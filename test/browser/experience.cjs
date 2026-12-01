@@ -78,7 +78,10 @@ async function run() {
       await a.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
     }
     await older.click();
-    await a.mouse.wheel(0,-1100);
+    for (let i=0;i<16 && !await a.getByRole('group',{name:'Tin nhắn '+old,exact:true}).isVisible();i++) {
+      await a.mouse.wheel(0,-900);
+      await a.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    }
     await messageVisible(a,old);
     await click(a,'Công cụ hội thoại');
     await click(a,'Biệt danh đối phương / phòng');

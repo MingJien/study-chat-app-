@@ -92,7 +92,7 @@ extension _ChatComposer on _ChatScreenState {
         maxLines: 3,
         maxLength: 500,
         decoration: InputDecoration(
-          hintText: cached ? 'Soạn nháp khi ngoại tuyến…' : 'Nhập tin nhắn…',
+          labelText: cached ? 'Soạn nháp khi ngoại tuyến…' : 'Nhập tin nhắn…',
           counterText: '',
           contentPadding: const EdgeInsets.symmetric(
             horizontal: 16,

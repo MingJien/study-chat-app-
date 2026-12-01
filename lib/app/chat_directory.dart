@@ -116,7 +116,7 @@ class _ChatDirectoryState extends State<ChatDirectory> {
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
           child: TextField(
             decoration: InputDecoration(
-              hintText: widget.rooms ? 'Tìm phòng học' : 'Tìm sinh viên',
+              labelText: widget.rooms ? 'Tìm phòng học' : 'Tìm sinh viên',
               prefixIcon: const Icon(Icons.search),
             ),
             onChanged: (v) => setState(() => search = v.trim().toLowerCase()),

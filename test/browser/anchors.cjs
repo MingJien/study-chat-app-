@@ -118,7 +118,7 @@ async function run() {
     const newForC = newest(c);
     if (await newForC.count()) await newForC.click();
     await messageVisible(c,'de-bai.txt');
-    await actionOnLast(c,'Hỏi về tệp này');
+    await actionOnLast(c,'Hỏi về tệp này','de-bai.txt');
     const fileQuestion = 'Phần nào trong tệp cần làm trước?';
     await send(c,fileQuestion);
     await a.bringToFront();
