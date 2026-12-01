@@ -33,6 +33,46 @@ class _ReactionIcon extends StatelessWidget {
   }
 }
 
+class _MessageCaption extends StatelessWidget {
+  const _MessageCaption(this.icon, this.text, {this.semanticsLabel});
+
+  final IconData icon;
+  final String text;
+  final String? semanticsLabel;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Icon(icon, size: 16),
+      const SizedBox(width: 5),
+      Flexible(
+        child: Text(
+          text,
+          semanticsLabel: semanticsLabel,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+        ),
+      ),
+    ],
+  );
+}
+
+class _MessageQuote extends StatelessWidget {
+  const _MessageQuote(this.label);
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => label.startsWith('↳ ')
+      ? _MessageCaption(
+          Icons.format_quote_rounded,
+          label.substring(2),
+          semanticsLabel: label,
+        )
+      : Text(label, maxLines: 2, overflow: TextOverflow.ellipsis);
+}
+
 class _ReactionCount extends StatelessWidget {
   const _ReactionCount(this.emoji, this.count);
 

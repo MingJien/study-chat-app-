@@ -61,7 +61,7 @@ class _ChatScreenState extends State<ChatScreen> {
   QuestionAnchor? draftAnchor;
   bool question = false;
   bool sending = false, showJump = false;
-  String? error, lastId, retryId, retryText;
+  String? error, lastId, retryId, retryText, scrollToSentId;
   ChatRepository get repo => widget.repo;
   ChatSummary get chat => widget.chat;
   @override
@@ -109,12 +109,18 @@ class _ChatScreenState extends State<ChatScreen> {
 
   void arrived(List<ChatMessage> rows) {
     final next = rows.lastOrNull?.id;
-    if (next == null || next == lastId) return;
+    final sent =
+        !searching &&
+        scrollToSentId != null &&
+        rows.any((row) => row.id == scrollToSentId);
+    if (next == null || (next == lastId && !sent)) return;
     if (focusedMessage != null || history != null) {
       lastId = next;
       return;
     }
+    if (sent) scrollToSentId = null;
     final near =
+        sent ||
         lastId == null ||
         !scroll.hasClients ||
         scroll.position.extentAfter < 96;
@@ -141,6 +147,7 @@ class _ChatScreenState extends State<ChatScreen> {
       setState(() {
         sending = true;
         error = null;
+        scrollToSentId = searching ? null : retryId;
       });
       await repo.sendMessage(
         chat.id,
@@ -152,14 +159,21 @@ class _ChatScreenState extends State<ChatScreen> {
       );
       if (!mounted) return;
       input.clear();
-      if (!searching && focusedMessage != null) returnToLatest();
+      if (!searching && (focusedMessage != null || history != null)) {
+        returnToLatest();
+      }
       replying = null;
       draftAnchor = null;
       question = false;
       retryId = null;
       retryText = null;
     } catch (e) {
-      if (mounted) setState(() => error = readableError(e));
+      if (mounted) {
+        setState(() {
+          scrollToSentId = null;
+          error = readableError(e);
+        });
+      }
     } finally {
       if (mounted) setState(() => sending = false);
     }
@@ -403,6 +417,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                         final followers = fields(
                                           info['followers'],
                                         );
+                                        final answered = info['answer'] != null;
                                         final following =
                                             followers[repo.uid] == true;
                                         final target = timeline
@@ -457,22 +472,25 @@ class _ChatScreenState extends State<ChatScreen> {
                                                           timeline,
                                                         ),
                                                 ),
-                                                child: Text(
+                                                child: _MessageQuote(
                                                   replyLabel(m, target, prefs),
-                                                  maxLines: 2,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
                                                 ),
                                               ),
                                             if (m.kind == 'question')
-                                              Text(
-                                                info['answer'] == null
-                                                    ? '❓ Câu hỏi đang mở'
-                                                    : '✅ Đã chốt đáp án',
+                                              _MessageCaption(
+                                                answered
+                                                    ? Icons.check_circle_outline
+                                                    : Icons.help_outline,
+                                                answered
+                                                    ? 'Đã chốt đáp án'
+                                                    : 'Câu hỏi đang mở',
                                               ),
                                             if (info['pinned'] == true &&
                                                 !m.recalled)
-                                              const Text('📌 Đã ghim'),
+                                              const _MessageCaption(
+                                                Icons.push_pin_outlined,
+                                                'Đã ghim',
+                                              ),
                                             if (fields(prefs['marked'])[m.id] ==
                                                     true &&
                                                 !m.recalled)
@@ -716,12 +734,17 @@ class _ChatScreenState extends State<ChatScreen> {
                           (replying != null || question))
                         ListTile(
                           dense: true,
+                          leading: Icon(
+                            replying == null
+                                ? Icons.help_outline
+                                : Icons.format_quote_rounded,
+                          ),
                           title: Text(
                             draftAnchor != null
                                 ? anchorPrompt(replying!, draftAnchor!)
                                 : replying != null
-                                ? '↳ ${replying!.content}'
-                                : '❓ Đặt câu hỏi cho sổ đáp án',
+                                ? replying!.content
+                                : 'Đặt câu hỏi cho sổ đáp án',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
