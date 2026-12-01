@@ -71,9 +71,7 @@ async function run() {
     await click(c,'Đóng');
     await click(c,'Đã xem tóm tắt');
 
-    const row = c.getByRole('group',{name:new RegExp('LIFO nghĩa là')}).first();
-    await row.getByRole('button',{name:'Tùy chọn tin nhắn'}).click();
-    await click(c,'Chọn đoạn chữ để hỏi');
+    await actionOnLast(c,'Chọn đoạn chữ để hỏi',source);
     const paragraph = c.getByText(source,{exact:true}).last();
     const rect = await paragraph.boundingBox();
     assert.ok(rect);
@@ -86,7 +84,7 @@ async function run() {
     await a.getByRole('alertdialog').getByRole('group',{name:textQuestion,exact:true}).waitFor();
     await click(a,'Trả lời câu hỏi');
     await send(a,'LIFO là vào sau, ra trước.');
-    await actionOnLast(c,'Chốt làm đáp án cho câu hỏi');
+    await actionOnLast(c,'Chốt làm đáp án cho câu hỏi','LIFO là vào sau, ra trước.');
 
     const chooser = a.waitForEvent('filechooser');
     await click(a,'Thêm vào tin nhắn');

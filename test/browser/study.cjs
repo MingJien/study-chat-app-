@@ -37,9 +37,21 @@ async function openChat(page,peer){
   await fill(page,'Tìm sinh viên',peer);
   await click(page,'Nhắn tin với '+peer);
 }
-async function actionOnLast(page, action){
+function messageRow(page, content) {
+  const rows = page.getByRole('group', {name: /^Tin nhắn /});
+  return content === undefined
+    ? rows.last()
+    : page.getByRole('group', {name: 'Tin nhắn '+content, exact: true}).last();
+}
+async function actionOnLast(page, action, content){
   await page.bringToFront();
-  await page.getByRole('button',{name:'Tùy chọn tin nhắn'}).last().click();
+  const row = messageRow(page, content);
+  await row.hover();
+  if (action === 'Trả lời') {
+    await row.getByRole('button',{name:'Trả lời',exact:true}).click();
+    return;
+  }
+  await row.getByRole('button',{name:'Tùy chọn tin nhắn'}).click();
   await click(page,action);
 }
 async function run(){
@@ -56,10 +68,21 @@ async function run(){
     await click(a,'Thêm vào tin nhắn');await click(a,'Đặt câu hỏi học tập');
     await fill(a,'Nhập tin nhắn…',question);await click(a,'Gửi tin nhắn');
     await messageVisible(b,question);
-    await actionOnLast(b,'Trả lời');
+    const questionRow = messageRow(b, question);
+    const reaction = questionRow.getByRole('button', {name: 'Thả cảm xúc'});
+    await questionRow.hover();
+    await reaction.hover();
+    await b.getByRole('button', {name: /Haha/}).click();
+    await messageVisible(a, '😂 1');
+    await actionOnLast(b,'Đánh dấu tin nhắn',question);
+    await click(b,'Công cụ hội thoại');await click(b,'Tin nhắn đã đánh dấu');
+    await b.getByRole('button',{name:new RegExp(stamp)}).last().waitFor();
+    await click(b,'Đóng danh sách');
+    await actionOnLast(b,'Trả lời',question);
+    assert.equal(await b.getByText('@Minh An', {exact:true}).count(), 0);
     await fill(b,'Nhập tin nhắn…',answer);await click(b,'Gửi tin nhắn');
     await messageVisible(a,answer);
-    await actionOnLast(a,'Chốt làm đáp án cho câu hỏi');
+    await actionOnLast(a,'Chốt làm đáp án cho câu hỏi',answer);
     await click(a,'Công cụ hội thoại');await click(a,'Sổ đáp án');
     await a.getByRole('button',{name:new RegExp(stamp)}).first().waitFor();
     await click(a,'Đóng danh sách');
@@ -80,7 +103,7 @@ async function run(){
     }
     assert.ok(found,'Deck should contain the accepted answer');
     await click(a,'Hoàn tất');
-    await actionOnLast(b,'Thu hồi với mọi người');
+    await actionOnLast(b,'Thu hồi với mọi người',answer);
     await click(b,'Thu hồi');await messageVisible(a,'Tin nhắn đã thu hồi');
     assert.equal(await a.getByText(answer,{exact:true}).count(),0);
     const filename='de-cuong-'+stamp+'.txt';
@@ -100,5 +123,5 @@ async function run(){
     console.log('PASS: quick accounts, question, reply, accepted answer, revision, recall and file round trip across browsers');
   }finally{await browser.close();}
 }
-module.exports={click,fill,messageVisible,actionOnLast};
+module.exports={click,fill,messageVisible,actionOnLast,messageRow};
 if(require.main===module) run().catch(err=>{console.error(err);process.exitCode=1;});

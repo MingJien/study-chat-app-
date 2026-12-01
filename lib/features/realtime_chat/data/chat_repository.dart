@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_database/firebase_database.dart';
@@ -250,6 +251,81 @@ class ChatRepository implements ChatApi {
 
   Future<void> preference(String cid, String field, Object? data) =>
       write('chatPrefs/$uid/$cid/$field', data);
+
+  Future<void> hideMessages(String cid, Iterable<ChatMessage> messages) async {
+    _check(network: true);
+    await rest.request(uid, 'PATCH', 'chatPrefs/$uid/$cid', {
+      for (final message in messages) ...{
+        'hidden/${message.id}': true,
+        'marked/${message.id}': null,
+      },
+    });
+  }
+
+  Future<void> forwardMessages(
+    String source,
+    List<ChatMessage> selected,
+    Set<String> destinations,
+  ) async {
+    _check(network: true);
+    if (selected.isEmpty ||
+        selected.length > 10 ||
+        destinations.isEmpty ||
+        destinations.length > 5 ||
+        destinations.contains(source)) {
+      throw const ChatFailure('Chọn tối đa 10 tin và 5 hội thoại khác.');
+    }
+    final prefs = fields(
+      await rest.request(uid, 'GET', 'chatPrefs/$uid/$source'),
+    );
+    final updates = <String, Object>{};
+    var attachmentBytes = 0;
+    for (final item in selected.toList()..sort(ChatMessage.compare)) {
+      final message = ChatMessage.decode(
+        item.id,
+        await rest.request(uid, 'GET', 'messages/$source/${item.id}'),
+      );
+      if (message == null ||
+          message.recalled ||
+          visible([message], prefs).isEmpty) {
+        throw const ChatFailure('Một tin đã chọn không còn hiển thị.');
+      }
+      final hasAttachment = message.kind == 'image' || message.kind == 'file';
+      final attachment = hasAttachment
+          ? await rest.request(uid, 'GET', 'attachments/$source/${item.id}')
+          : null;
+      if (hasAttachment && attachment is! String) {
+        throw const ChatFailure('Tệp đính kèm không còn tải được.');
+      }
+      if (attachment is String) {
+        attachmentBytes += attachment.length * destinations.length;
+        if (attachmentBytes > 8 * 1024 * 1024) {
+          throw const ChatFailure(
+            'Tệp chuyển tiếp quá lớn. Hãy chọn ít tin hoặc hội thoại hơn.',
+          );
+        }
+      }
+      for (final destination in destinations) {
+        final id = newMessageId(destination);
+        updates['messages/$destination/$id'] = {
+          'senderId': uid,
+          'content': message.content,
+          'createdAt': ServerValue.timestamp,
+          if (hasAttachment || message.kind == 'sticker') 'kind': message.kind,
+        };
+        if (attachment is String) {
+          updates['attachments/$destination/$id'] = attachment;
+        }
+      }
+    }
+    if (utf8.encode(jsonEncode(updates)).length > 8 * 1024 * 1024) {
+      throw const ChatFailure(
+        'Tệp chuyển tiếp quá lớn. Hãy chọn ít tin hoặc hội thoại hơn.',
+      );
+    }
+    _check(network: true);
+    await rest.request(uid, 'PATCH', '', updates);
+  }
 
   Stream<ChatReadPoint?> watchReadPoint(String cid) =>
       value('chatRead/$uid/$cid').map(ChatReadPoint.decode);

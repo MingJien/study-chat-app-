@@ -56,7 +56,7 @@ async function run() {
     await click(a,'Nhắn tin với Lan Chi');
     await send(a,old);
     await send(a,latest);
-    await actionOnLast(a,'Trả lời');
+    await actionOnLast(a,'Trả lời',latest);
     await addHistory(suffix);
     await messageVisible(a,'Lịch sử '+suffix+' 32');
     await send(a,'Tin trả lời '+suffix);

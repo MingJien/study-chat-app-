@@ -35,7 +35,7 @@ class FollowedQuestionsPage extends StatelessWidget {
             .toList();
         if (rows.isEmpty) {
           return const StatePanel(
-            'Chọn “Mình cũng đang bí” dưới một câu hỏi để theo dõi lời giải.',
+            'Chọn “Thắc mắc” dưới một câu hỏi để theo dõi lời giải.',
           );
         }
         return ListView(

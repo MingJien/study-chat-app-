@@ -94,6 +94,8 @@ test('TV2 · Firebase Auth, RTDB và quyền theo hội thoại',async t=>{
     const card='interactions/'+id+'/q';
     await ok(request(a,'PUT',card+'/pinned',true));
     await ok(request(b,'PUT',card+'/reactions/'+b.localId,'💡'));
+    await ok(request(b,'PUT',card+'/reactions/'+b.localId,'😂'));
+    await denied(request(b,'PUT',card+'/reactions/'+b.localId,'not an emoji'));
     await denied(request(b,'PUT',card+'/answer','answer'));
     await ok(request(a,'PUT',card+'/answer','answer'));
     await denied(request(c,'GET','interactions/'+id));
@@ -101,7 +103,13 @@ test('TV2 · Firebase Auth, RTDB và quyền theo hội thoại',async t=>{
     await ok(request(a,'PATCH','',{[path+'file']:{...msg(a,'notes.txt'),kind:'file'},[file]:'YWJj'}));
     assert.equal(await ok(request(b,'GET',file)),'YWJj');
     await denied(request(c,'GET',file));
-    await ok(request(a,'PUT','chatPrefs/'+a.localId+'/'+id+'/hidden/file',true));
+    const prefs='chatPrefs/'+a.localId+'/'+id;
+    await ok(request(a,'PUT',prefs+'/marked/file',true));
+    await denied(request(b,'GET',prefs+'/marked'));
+    await denied(request(b,'PUT',prefs+'/marked/q',true));
+    await denied(request(a,'PUT',prefs+'/marked/q','true'));
+    await ok(request(a,'PATCH',prefs,{'hidden/file':true,'marked/file':null}));
+    assert.deepEqual(await ok(request(a,'GET',prefs)),{hidden:{file:true}});
     await denied(request(b,'GET','chatPrefs/'+a.localId));
     const m=await ok(request(a,'GET',path+'file'));
     const tombstone={senderId:a.localId,createdAt:m.createdAt,content:'Tin nhắn đã thu hồi',recalled:true};

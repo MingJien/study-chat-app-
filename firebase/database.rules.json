@@ -174,7 +174,7 @@
           "reactions": {
             "$uid": {
               ".write": "auth != null && (((root.child('directChats').child($cid).child('first').val() == auth.uid || root.child('directChats').child($cid).child('second').val() == auth.uid)) || ($cid.beginsWith('room_') && root.child('roomMembers').child($cid).child(auth.uid).exists())) && root.child('messages').child($cid).child($mid).exists() && !root.child('messages').child($cid).child($mid).child('recalled').exists() && auth.uid == $uid",
-              ".validate": "newData.val() == '❤️' || newData.val() == '👍' || newData.val() == '💡' || newData.val() == '🎉'"
+              ".validate": "newData.val() == '👍' || newData.val() == '❤️' || newData.val() == '😂' || newData.val() == '😮' || newData.val() == '😢' || newData.val() == '😡' || newData.val() == '👏' || newData.val() == '🔥' || newData.val() == '🎉' || newData.val() == '💡' || newData.val() == '🙌' || newData.val() == '🤔'"
             }
           },
           "pinned": {
@@ -236,6 +236,11 @@
             ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 50"
           },
           "hidden": {
+            "$mid": {
+              ".validate": "newData.val() == true"
+            }
+          },
+          "marked": {
             "$mid": {
               ".validate": "newData.val() == true"
             }

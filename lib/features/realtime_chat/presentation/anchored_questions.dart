@@ -607,9 +607,7 @@ class _MarkedQuestionState extends State<_MarkedQuestion> {
                               }
                             }
                           },
-                          child: Text(
-                            following ? 'Đang theo dõi' : 'Mình cũng đang bí',
-                          ),
+                          child: Text(following ? 'Đang theo dõi' : 'Thắc mắc'),
                         ),
                     ],
                   ),

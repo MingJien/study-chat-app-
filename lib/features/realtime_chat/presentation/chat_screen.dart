@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
+import 'dart:ui' show PointerDeviceKind;
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 
 import '../../../app/chat_directory.dart' show askText;
 
@@ -18,6 +20,7 @@ part 'chat_tools.dart';
 part 'anchored_questions.dart';
 part 'chat_catch_up.dart';
 part 'chat_navigation.dart';
+part 'message_actions.dart';
 
 class ChatScreen extends StatefulWidget {
   const ChatScreen(this.repo, this.chat, {super.key});
@@ -33,6 +36,7 @@ class _ChatScreenState extends State<ChatScreen> {
   late final Stream<Object?>? notice;
   late final Stream<ChatPresence>? presence;
   final profiles = <String, Stream<Object?>>{};
+  final replySources = <String, Stream<ChatMessage?>>{};
   late final details = repo.value('interactions/${chat.id}');
   late final preferences = repo.value('chatPrefs/${repo.uid}/${chat.id}');
   late final readPoint = repo.watchReadPoint(chat.id);
@@ -49,6 +53,7 @@ class _ChatScreenState extends State<ChatScreen> {
   List<ChatMessage>? history;
   Map<String, dynamic> currentPrefs = {};
   final inputFocus = FocusNode();
+  final selectedMessages = <String, ChatMessage>{};
   ChatReadPoint? catchUpStart, lastRead, requestedRead;
   bool wasAway = true, showCatchUp = false;
   ChatMessage? readCandidate;
@@ -193,6 +198,7 @@ class _ChatScreenState extends State<ChatScreen> {
                     for (final (key, label) in [
                       ('catchup', 'Tóm tắt đoạn chat'),
                       ('pins', 'Tin nhắn đã ghim'),
+                      ('marked', 'Tin nhắn đã đánh dấu'),
                       ('study', 'Sổ đáp án'),
                       ('following', 'Câu mình đang theo dõi'),
                       ('review', 'Thẻ tự ôn'),
@@ -402,14 +408,45 @@ class _ChatScreenState extends State<ChatScreen> {
                                         final target = timeline
                                             .where((row) => row.id == m.replyTo)
                                             .firstOrNull;
-                                        return Column(
-                                          key: m.id == focusedMessage
-                                              ? focusRow
-                                              : ValueKey(m.id),
+                                        final olderTarget =
+                                            target == null && !cached
+                                            ? watchVisibleReplySource(
+                                                m.replyTo,
+                                                prefs,
+                                              )
+                                            : null;
+                                        final reactions = fields(
+                                          info['reactions'],
+                                        );
+                                        final selecting =
+                                            selectedMessages.isNotEmpty;
+                                        final bubble = Column(
                                           crossAxisAlignment: own
                                               ? CrossAxisAlignment.end
                                               : CrossAxisAlignment.start,
                                           children: [
+                                            if (chat.type == ChatType.group &&
+                                                !cached &&
+                                                (target != null ||
+                                                    olderTarget != null))
+                                              Padding(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      horizontal: 12,
+                                                    ),
+                                                child: StreamBuilder(
+                                                  stream: olderTarget,
+                                                  initialData: target,
+                                                  builder: (_, snapshot) {
+                                                    final source =
+                                                        target ?? snapshot.data;
+                                                    return source == null ||
+                                                            source.recalled
+                                                        ? const SizedBox.shrink()
+                                                        : replyMention(source);
+                                                  },
+                                                ),
+                                              ),
                                             if (m.replyTo != null)
                                               TextButton(
                                                 onPressed: () => perform(
@@ -436,6 +473,15 @@ class _ChatScreenState extends State<ChatScreen> {
                                             if (info['pinned'] == true &&
                                                 !m.recalled)
                                               const Text('📌 Đã ghim'),
+                                            if (fields(prefs['marked'])[m.id] ==
+                                                    true &&
+                                                !m.recalled)
+                                              const Icon(
+                                                Icons.star_rounded,
+                                                size: 18,
+                                                semanticLabel:
+                                                    'Đã đánh dấu riêng',
+                                              ),
                                             if (!cached &&
                                                 m.kind == 'image' &&
                                                 !m.recalled)
@@ -540,12 +586,12 @@ class _ChatScreenState extends State<ChatScreen> {
                                                       label: Text(
                                                         following
                                                             ? 'Đang theo dõi'
-                                                            : 'Mình cũng đang bí',
+                                                            : 'Thắc mắc',
                                                       ),
                                                     ),
                                                   if (followers.isNotEmpty)
                                                     Text(
-                                                      '${followers.length} bạn cùng vướng',
+                                                      '${followers.length} bạn cũng thắc mắc',
                                                     ),
                                                 ],
                                               ),
@@ -554,11 +600,11 @@ class _ChatScreenState extends State<ChatScreen> {
                                                   WrapCrossAlignment.center,
                                               children: [
                                                 if (!m.recalled)
-                                                  for (final emoji in fields(
-                                                    info['reactions'],
-                                                  ).values.toSet())
+                                                  for (final emoji
+                                                      in reactions.values
+                                                          .toSet())
                                                     Text(
-                                                      '$emoji ${fields(info['reactions']).values.where((e) => e == emoji).length} ',
+                                                      '$emoji ${reactions.values.where((e) => e == emoji).length} ',
                                                     ),
                                                 if (!cached &&
                                                     !m.recalled &&
@@ -577,24 +623,67 @@ class _ChatScreenState extends State<ChatScreen> {
                                                           : 'Tải tệp',
                                                     ),
                                                   ),
-                                                IconButton(
-                                                  tooltip: 'Tùy chọn tin nhắn',
-                                                  icon: const Icon(
-                                                    Icons.more_horiz,
-                                                  ),
-                                                  onPressed: cached
-                                                      ? null
-                                                      : () => perform(
-                                                          () => messageTools(
-                                                            m,
-                                                            info,
-                                                            timeline,
-                                                          ),
-                                                        ),
-                                                ),
                                               ],
                                             ),
                                           ],
+                                        );
+                                        return Semantics(
+                                          container: true,
+                                          explicitChildNodes: true,
+                                          label: 'Tin nhắn ${m.content}',
+                                          child: _MessageActions(
+                                            key: m.id == focusedMessage
+                                                ? focusRow
+                                                : ValueKey(m.id),
+                                            own: own,
+                                            enabled: enabled,
+                                            recalled: m.recalled,
+                                            onReply: () => startReply(m),
+                                            onForward: () => perform(
+                                              () => forwardSelected([m]),
+                                            ),
+                                            onReact: (emoji) => perform(
+                                              () => repo.write(
+                                                'interactions/${chat.id}/${m.id}/reactions/${repo.uid}',
+                                                reactions[repo.uid] == emoji
+                                                    ? null
+                                                    : emoji,
+                                              ),
+                                            ),
+                                            myReaction:
+                                                reactions[repo.uid] as String?,
+                                            menu: olderTarget == null
+                                                ? messageMenu(m, info, target)
+                                                : StreamBuilder(
+                                                    stream: olderTarget,
+                                                    builder: (_, snapshot) =>
+                                                        messageMenu(
+                                                          m,
+                                                          info,
+                                                          snapshot.data,
+                                                        ),
+                                                  ),
+                                            selection: selecting
+                                                ? Checkbox(
+                                                    semanticLabel:
+                                                        'Chọn tin nhắn ${m.content}',
+                                                    value: selectedMessages
+                                                        .containsKey(m.id),
+                                                    onChanged: (checked) =>
+                                                        setState(() {
+                                                          if (checked == true) {
+                                                            selectedMessages[m
+                                                                    .id] =
+                                                                m;
+                                                          } else {
+                                                            selectedMessages
+                                                                .remove(m.id);
+                                                          }
+                                                        }),
+                                                  )
+                                                : null,
+                                            child: bubble,
+                                          ),
                                         );
                                       }),
                                       if (showJump ||
@@ -616,7 +705,8 @@ class _ChatScreenState extends State<ChatScreen> {
                                 },
                               ),
                       ),
-                      if (replying != null || question)
+                      if (selectedMessages.isEmpty &&
+                          (replying != null || question))
                         ListTile(
                           dense: true,
                           title: Text(
@@ -628,6 +718,10 @@ class _ChatScreenState extends State<ChatScreen> {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
+                          subtitle:
+                              chat.type == ChatType.group && replying != null
+                              ? replyMention(replying!)
+                              : null,
                           trailing: IconButton(
                             icon: const Icon(Icons.close),
                             onPressed: () => setState(() {
@@ -645,69 +739,73 @@ class _ChatScreenState extends State<ChatScreen> {
                             style: TextStyle(color: colors.error),
                           ),
                         ),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          children: [
-                            PopupMenuButton<String>(
-                              enabled: enabled,
-                              tooltip: 'Thêm vào tin nhắn',
-                              icon: const Icon(Icons.add_circle_outline),
-                              onSelected: (v) => perform(() => composeTool(v)),
-                              itemBuilder: (_) => const [
-                                PopupMenuItem(
-                                  value: 'question',
-                                  child: Text('Đặt câu hỏi học tập'),
-                                ),
-                                PopupMenuItem(
-                                  value: 'stickers',
-                                  child: Text('Bộ sticker'),
-                                ),
-                                PopupMenuItem(
-                                  value: 'file',
-                                  child: Text(
-                                    'Gửi tệp hoặc ảnh · tối đa 1 MiB',
+                      if (selectedMessages.isNotEmpty)
+                        selectionControls(enabled)
+                      else
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              PopupMenuButton<String>(
+                                enabled: enabled,
+                                tooltip: 'Thêm vào tin nhắn',
+                                icon: const Icon(Icons.add_circle_outline),
+                                onSelected: (v) =>
+                                    perform(() => composeTool(v)),
+                                itemBuilder: (_) => const [
+                                  PopupMenuItem(
+                                    value: 'question',
+                                    child: Text('Đặt câu hỏi học tập'),
                                   ),
-                                ),
-                              ],
-                            ),
-                            Expanded(
-                              child: TextField(
-                                controller: input,
-                                focusNode: inputFocus,
-                                readOnly: !enabled,
-                                minLines: 1,
-                                maxLines: 3,
-                                maxLength: 500,
-                                decoration: InputDecoration(
-                                  hintText: cached
-                                      ? 'Đang ngoại tuyến'
-                                      : 'Nhập tin nhắn…',
-                                  counterText: '',
-                                  contentPadding: const EdgeInsets.symmetric(
-                                    horizontal: 16,
-                                    vertical: 12,
+                                  PopupMenuItem(
+                                    value: 'stickers',
+                                    child: Text('Bộ sticker'),
+                                  ),
+                                  PopupMenuItem(
+                                    value: 'file',
+                                    child: Text(
+                                      'Gửi tệp hoặc ảnh · tối đa 1 MiB',
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              Expanded(
+                                child: TextField(
+                                  controller: input,
+                                  focusNode: inputFocus,
+                                  readOnly: !enabled,
+                                  minLines: 1,
+                                  maxLines: 3,
+                                  maxLength: 500,
+                                  decoration: InputDecoration(
+                                    hintText: cached
+                                        ? 'Đang ngoại tuyến'
+                                        : 'Nhập tin nhắn…',
+                                    counterText: '',
+                                    contentPadding: const EdgeInsets.symmetric(
+                                      horizontal: 16,
+                                      vertical: 12,
+                                    ),
                                   ),
                                 ),
                               ),
-                            ),
-                            const SizedBox(width: 8),
-                            IconButton.filled(
-                              tooltip: 'Gửi tin nhắn',
-                              onPressed: enabled ? send : null,
-                              icon: sending
-                                  ? const SizedBox.square(
-                                      dimension: 20,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                      ),
-                                    )
-                                  : const Icon(Icons.send_rounded),
-                            ),
-                          ],
+                              const SizedBox(width: 8),
+                              IconButton.filled(
+                                tooltip: 'Gửi tin nhắn',
+                                onPressed: enabled ? send : null,
+                                icon: sending
+                                    ? const SizedBox.square(
+                                        dimension: 20,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
+                                      )
+                                    : const Icon(Icons.send_rounded),
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
                     ],
                   );
                 },
