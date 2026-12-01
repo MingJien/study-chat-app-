@@ -81,10 +81,14 @@ class _AppShellState extends State<AppShell> {
     final chatRepo = widget.chatRepository;
     if (chatRepo != null) {
       _contactRequestsStream = chatRepo.value('contacts/${chatRepo.uid}');
+      final joinRoom = roomInviteId(Uri.base.queryParameters['joinRoom'] ?? '');
       final invite = inviteUid(Uri.base.queryParameters['invite'] ?? '');
-      if (invite != null && invite != chatRepo.uid) {
+      if (joinRoom != null || (invite != null && invite != chatRepo.uid)) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) {
+          if (!mounted) return;
+          if (joinRoom != null) {
+            Navigator.of(context).pushNamed('/join-room', arguments: joinRoom);
+          } else if (invite != null) {
             Navigator.of(context).pushNamed(
               AppRoutes.profile,
               arguments: ProfileRouteArgs(uid: invite),

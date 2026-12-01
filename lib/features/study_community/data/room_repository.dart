@@ -42,6 +42,7 @@ class RoomRepository extends ChangeNotifier implements StudyCommunityContract {
   StreamSubscription<Map<String, Object?>>? _roomsSub;
   StreamSubscription<Map<String, Object?>>? _profilesSub;
   final _memberSubs = <String, StreamSubscription<Map<String, Object?>>>{};
+  final _ownMemberSubs = <String, StreamSubscription<Map<String, Object?>?>>{};
   final _noticeSubs = <String, StreamSubscription<Map<String, Object?>?>>{};
   Completer<void>? _pendingInitialLoad;
   bool _disposed = false;
@@ -85,6 +86,11 @@ class RoomRepository extends ChangeNotifier implements StudyCommunityContract {
       unawaited(sub.cancel());
     }
     _memberSubs.clear();
+
+    for (final sub in _ownMemberSubs.values) {
+      unawaited(sub.cancel());
+    }
+    _ownMemberSubs.clear();
 
     for (final sub in _noticeSubs.values) {
       unawaited(sub.cancel());
@@ -154,36 +160,74 @@ class RoomRepository extends ChangeNotifier implements StudyCommunityContract {
     }
   }
 
-  void _ensureMemberSubscription(String roomId) {
+  void _ensureOwnMemberSubscription(String roomId) {
     final gateway = _remoteGateway;
+    final uid = _activeUserId;
     if (gateway == null ||
+        uid == null ||
         _roomsSub == null ||
-        _memberSubs.containsKey(roomId)) {
+        _ownMemberSubs.containsKey(roomId)) {
       return;
     }
 
-    _memberSubs[roomId] = gateway
-        .watchRoomMembersMap(roomId)
+    _ownMemberSubs[roomId] = gateway
+        .watchOwnRoomMemberMap(roomId, uid)
         .listen(
-          (rawMembers) {
-            final parsed = <String, RoomMember>{};
-            for (final entry in rawMembers.entries) {
-              final member = parseRoomMemberMap(entry.key, entry.value);
-              if (member != null) {
-                parsed[member.uid] = member;
-              }
+          (rawMember) {
+            final parsed = parseRoomMemberMap(uid, rawMember);
+            if (parsed == null) {
+              _membersByRoom[roomId]?.remove(uid);
+            } else {
+              _membersByRoom.putIfAbsent(roomId, () => {})[uid] = parsed;
             }
-            _membersByRoom[roomId] = parsed;
+            _syncMemberSubscriptionForRoom(roomId);
             _syncNoticeSubscriptionForRoom(roomId);
             _safeNotifyListeners();
           },
           onError: (Object _) {
-            final sub = _memberSubs.remove(roomId);
+            final sub = _ownMemberSubs.remove(roomId);
             if (sub != null) {
               unawaited(sub.cancel());
             }
           },
         );
+  }
+
+  void _syncMemberSubscriptionForRoom(String roomId) {
+    final gateway = _remoteGateway;
+    if (gateway == null) return;
+
+    if (_canReadNotice(roomId)) {
+      if (_roomsSub == null || _memberSubs.containsKey(roomId)) return;
+      _memberSubs[roomId] = gateway
+          .watchRoomMembersMap(roomId)
+          .listen(
+            (rawMembers) {
+              final parsed = <String, RoomMember>{};
+              for (final entry in rawMembers.entries) {
+                final member = parseRoomMemberMap(entry.key, entry.value);
+                if (member != null) {
+                  parsed[member.uid] = member;
+                }
+              }
+              _membersByRoom[roomId] = parsed;
+              _syncMemberSubscriptionForRoom(roomId);
+              _syncNoticeSubscriptionForRoom(roomId);
+              _safeNotifyListeners();
+            },
+            onError: (Object _) {
+              final sub = _memberSubs.remove(roomId);
+              if (sub != null) {
+                unawaited(sub.cancel());
+              }
+            },
+          );
+    } else {
+      final sub = _memberSubs.remove(roomId);
+      if (sub != null) {
+        unawaited(sub.cancel());
+      }
+    }
   }
 
   void _applyRoomsSnapshot(Map<String, Object?> rawRooms) {
@@ -205,6 +249,14 @@ class RoomRepository extends ChangeNotifier implements StudyCommunityContract {
       ..addAll(parsed);
 
     final activeIds = {for (final room in _rooms) room.roomId};
+    final staleOwnMemberIds = _ownMemberSubs.keys
+        .where((id) => !activeIds.contains(id))
+        .toList();
+    for (final staleId in staleOwnMemberIds) {
+      final sub = _ownMemberSubs.remove(staleId);
+      if (sub != null) unawaited(sub.cancel());
+    }
+
     final staleMemberIds = _memberSubs.keys
         .where((id) => !activeIds.contains(id))
         .toList();
@@ -224,7 +276,8 @@ class RoomRepository extends ChangeNotifier implements StudyCommunityContract {
     }
 
     for (final room in _rooms) {
-      _ensureMemberSubscription(room.roomId);
+      _ensureOwnMemberSubscription(room.roomId);
+      _syncMemberSubscriptionForRoom(room.roomId);
       _syncNoticeSubscriptionForRoom(room.roomId);
     }
   }
@@ -287,6 +340,7 @@ class RoomRepository extends ChangeNotifier implements StudyCommunityContract {
       role: role,
     );
     if (gateway != null) {
+      _syncMemberSubscriptionForRoom(roomId);
       _syncNoticeSubscriptionForRoom(roomId);
     }
     _safeNotifyListeners();
@@ -309,6 +363,7 @@ class RoomRepository extends ChangeNotifier implements StudyCommunityContract {
 
     final removed = _membersByRoom[roomId]?.remove(uid) != null;
     if (gateway != null) {
+      _syncMemberSubscriptionForRoom(roomId);
       _syncNoticeSubscriptionForRoom(roomId);
     }
     if (removed) {
@@ -688,7 +743,8 @@ class RoomRepository extends ChangeNotifier implements StudyCommunityContract {
       role: RoomRole.owner,
     );
     _loadStatus = RoomsLoadStatus.loaded;
-    _ensureMemberSubscription(roomId);
+    _ensureOwnMemberSubscription(roomId);
+    _syncMemberSubscriptionForRoom(roomId);
     _syncNoticeSubscriptionForRoom(roomId);
     _safeNotifyListeners();
     return roomOf(roomId) ?? optimistic;

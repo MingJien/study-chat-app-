@@ -41,6 +41,18 @@ class FirebaseDatabaseRoomGateway implements RoomRemoteGateway {
       .map((event) => _childrenToMap(event.snapshot));
 
   @override
+  Stream<Map<String, Object?>?> watchOwnRoomMemberMap(
+    String roomId,
+    String uid,
+  ) => _db
+      .ref('roomMembers/$roomId/$uid')
+      .onValue
+      .map(
+        (event) =>
+            event.snapshot.exists ? _childrenToMap(event.snapshot) : null,
+      );
+
+  @override
   Stream<Map<String, Object?>?> watchRoomNoticeMap(String roomId) => _db
       .ref('roomNotices/$roomId')
       .onValue

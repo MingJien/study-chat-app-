@@ -103,12 +103,38 @@ class _ChatDirectoryState extends State<ChatDirectory> {
                       ?.copyWith(fontWeight: FontWeight.bold),
                 ),
               ),
-              if (widget.rooms)
+              if (widget.rooms) ...[
+                IconButton(
+                  tooltip: 'Mở lời mời nhóm',
+                  icon: const Icon(Icons.link),
+                  onPressed: busy
+                      ? null
+                      : () => run(() async {
+                          final input = await askText(
+                            context,
+                            'Dán liên kết hoặc mã nhóm',
+                            500,
+                          );
+                          if (input == null || !context.mounted) return;
+                          final id = roomInviteId(input);
+                          if (id == null) {
+                            throw const ChatFailure(
+                              'Liên kết hoặc mã nhóm không hợp lệ.',
+                            );
+                          }
+                          await Navigator.pushNamed(
+                            context,
+                            '/join-room',
+                            arguments: id,
+                          );
+                        }),
+                ),
                 IconButton.filledTonal(
                   tooltip: 'Tạo phòng',
                   onPressed: busy ? null : () => run(createRoom),
                   icon: const Icon(Icons.add),
                 ),
+              ],
             ],
           ),
         ),
@@ -204,15 +230,7 @@ class _ChatDirectoryState extends State<ChatDirectory> {
                             ? null
                             : () => run(() async {
                                 if (!joined) {
-                                  await repo.rest.request(
-                                    repo.uid,
-                                    'PUT',
-                                    memberPath,
-                                    {
-                                      'uid': repo.uid,
-                                      'role': owner ? 'owner' : 'member',
-                                    },
-                                  );
+                                  await repo.joinRoom(id);
                                 }
                                 if (context.mounted) {
                                   await Navigator.pushNamed(
@@ -242,11 +260,14 @@ class _ChatDirectoryState extends State<ChatDirectory> {
                                     return;
                                   }
                                   if (v == 'leave') {
-                                    await repo.rest.request(
-                                      repo.uid,
-                                      'DELETE',
-                                      memberPath,
-                                    );
+                                    if (await confirmChatAction(
+                                      context,
+                                      'Rời nhóm?',
+                                      'Bạn có thể tham gia lại qua danh sách phòng hoặc liên kết nhóm.',
+                                      'Rời nhóm',
+                                    )) {
+                                      await repo.leaveRoom(id);
+                                    }
                                     return;
                                   }
                                   if (v == 'unpin') {

@@ -221,6 +221,12 @@ class _ToggleFailGateway implements RoomRemoteGateway {
       Stream.value(const <String, Object?>{});
 
   @override
+  Stream<Map<String, Object?>?> watchOwnRoomMemberMap(
+    String roomId,
+    String uid,
+  ) => Stream.value(null);
+
+  @override
   Stream<Map<String, Object?>?> watchRoomNoticeMap(String roomId) =>
       Stream.value(null);
 

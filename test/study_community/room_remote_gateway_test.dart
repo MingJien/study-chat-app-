@@ -38,6 +38,8 @@ class FakeRoomRemoteGateway implements RoomRemoteGateway {
   final _profilesControllers = <StreamController<Map<String, Object?>>>{};
   final _memberControllers =
       <String, Set<StreamController<Map<String, Object?>>>>{};
+  final _ownMemberControllers =
+      <String, Set<StreamController<Map<String, Object?>?>>>{};
   final _noticeControllers =
       <String, Set<StreamController<Map<String, Object?>?>>>{};
 
@@ -53,6 +55,8 @@ class FakeRoomRemoteGateway implements RoomRemoteGateway {
   int get activeProfilesListeners => _profilesControllers.length;
   int activeMemberListenersFor(String roomId) =>
       _memberControllers[roomId]?.length ?? 0;
+  int activeOwnMemberListenersFor(String roomId, String uid) =>
+      _ownMemberControllers['$roomId/$uid']?.length ?? 0;
   int activeNoticeListenersFor(String roomId) =>
       _noticeControllers[roomId]?.length ?? 0;
 
@@ -60,6 +64,7 @@ class FakeRoomRemoteGateway implements RoomRemoteGateway {
       activeRoomsListeners +
       activeProfilesListeners +
       _memberControllers.values.fold<int>(0, (sum, s) => sum + s.length) +
+      _ownMemberControllers.values.fold<int>(0, (sum, s) => sum + s.length) +
       _noticeControllers.values.fold<int>(0, (sum, s) => sum + s.length);
 
   @override
@@ -80,6 +85,11 @@ class FakeRoomRemoteGateway implements RoomRemoteGateway {
     for (final e in (_members[roomId] ?? const {}).entries)
       e.key: Map<String, Object?>.of(e.value),
   };
+
+  Map<String, Object?>? _snapshotOwnMember(String roomId, String uid) {
+    final m = _members[roomId]?[uid];
+    return m == null ? null : Map<String, Object?>.of(m);
+  }
 
   Map<String, Object?>? _snapshotNotice(String roomId) {
     final n = _notices[roomId];
@@ -137,6 +147,33 @@ class FakeRoomRemoteGateway implements RoomRemoteGateway {
         _memberControllers[roomId]?.remove(controller);
         if (_memberControllers[roomId]?.isEmpty ?? false) {
           _memberControllers.remove(roomId);
+        }
+        if (!controller.isClosed) await controller.close();
+      },
+    );
+    return controller.stream;
+  }
+
+  @override
+  Stream<Map<String, Object?>?> watchOwnRoomMemberMap(
+    String roomId,
+    String uid,
+  ) {
+    final key = '$roomId/$uid';
+    late final StreamController<Map<String, Object?>?> controller;
+    controller = StreamController<Map<String, Object?>?>(
+      onListen: () {
+        _ownMemberControllers.putIfAbsent(key, () => {}).add(controller);
+        scheduleMicrotask(() {
+          if (!controller.isClosed) {
+            controller.add(_snapshotOwnMember(roomId, uid));
+          }
+        });
+      },
+      onCancel: () async {
+        _ownMemberControllers[key]?.remove(controller);
+        if (_ownMemberControllers[key]?.isEmpty ?? false) {
+          _ownMemberControllers.remove(key);
         }
         if (!controller.isClosed) await controller.close();
       },
@@ -278,6 +315,16 @@ class FakeRoomRemoteGateway implements RoomRemoteGateway {
       )) {
         if (!c.isClosed) c.add(snap);
       }
+      final prefix = '$roomId/';
+      for (final entry in List.of(_ownMemberControllers.entries)) {
+        if (entry.key.startsWith(prefix)) {
+          final uid = entry.key.substring(prefix.length);
+          final ownSnap = _snapshotOwnMember(roomId, uid);
+          for (final c in List.of(entry.value)) {
+            if (!c.isClosed) c.add(ownSnap);
+          }
+        }
+      }
     }
     for (final roomId in changedNoticeRooms) {
       final snap = _snapshotNotice(roomId);
@@ -351,10 +398,16 @@ void main() {
         'uid': 'uid_2',
         'role': 'member',
       });
+      final deputy = parseRoomMemberMap('uid_4', <Object?, Object?>{
+        'uid': 'uid_4',
+        'role': 'deputy',
+      });
       expect(owner?.uid, 'uid_1');
       expect(owner?.role, RoomRole.owner);
       expect(member?.uid, 'uid_2');
       expect(member?.role, RoomRole.member);
+      expect(deputy?.uid, 'uid_4');
+      expect(deputy?.role, RoomRole.member);
       expect(parseRoomMemberMap('uid_3', {'role': 'invalid'}), isNull);
 
       final notice = parseRoomNoticeMap('room_1', <Object?, Object?>{
@@ -449,6 +502,10 @@ void main() {
       expect(repository.displayNameOf('uid_owner'), 'Hải Bình');
       expect(repository.avatarIdOf('uid_owner'), 'avatar_2');
       expect(repository.memberCountOf('room_joined'), 2);
+      expect(gateway.activeMemberListenersFor('room_joined'), 1);
+      expect(gateway.activeMemberListenersFor('room_other'), 0);
+      expect(gateway.activeOwnMemberListenersFor('room_joined', 'uid_me'), 1);
+      expect(gateway.activeOwnMemberListenersFor('room_other', 'uid_me'), 1);
       expect(gateway.activeNoticeListenersFor('room_joined'), 1);
       expect(gateway.activeNoticeListenersFor('room_other'), 0);
       expect(
@@ -554,6 +611,7 @@ void main() {
       await memberRepo.loadRooms();
       await _flushStreams();
 
+      expect(gateway.activeMemberListenersFor('room_1'), 0);
       expect(gateway.activeNoticeListenersFor('room_1'), 0);
       expect(memberRepo.pinnedNoticeOf('room_1'), isNull);
 
@@ -565,12 +623,14 @@ void main() {
           'role': 'member',
         },
       });
+      expect(gateway.activeMemberListenersFor('room_1'), 1);
       expect(gateway.activeNoticeListenersFor('room_1'), 1);
       expect(memberRepo.pinnedNoticeOf('room_1')?.content, 'Lịch thi giữa kỳ');
 
       await memberRepo.leaveRoom('room_1', currentUserId: 'uid_student');
       await _flushStreams();
       expect(gateway.updatesLog.last, {'roomMembers/room_1/uid_student': null});
+      expect(gateway.activeMemberListenersFor('room_1'), 0);
       expect(gateway.activeNoticeListenersFor('room_1'), 0);
       expect(memberRepo.pinnedNoticeOf('room_1'), isNull);
 

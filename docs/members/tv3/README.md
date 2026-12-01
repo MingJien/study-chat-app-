@@ -116,3 +116,12 @@ Ghi PR/Issue, chức năng hoàn thành, lệnh kiểm tra và kết quả thậ
   - `flutter analyze --no-pub`: `No issues found!` (exit code 0).
   - `flutter test --no-pub`: `74 tests passed` (exit code 0).
   - `npx --yes firebase-tools@15.37.0 emulators:exec --only auth,database --project demo-classroom-tv2 "node --test test/emulator/chat.test.mjs"`: `10 tests passed, 0 failed` (exit code 0).
+
+### 01/12/2026 (đợt 3) — Đồng bộ bảng tin nhóm, bình chọn, nhắc hẹn & phân quyền thành viên từ `origin/tv2` (`2a64bc5`)
+- **Phạm vi:** Gộp thêm 8 commit mới nhất của `origin/tv2` (`c4e8da3..2a64bc5`) vào `integration/sync-tv2-group-tools` xuất phát từ `origin/develop` (`3ad94b5`): bảng tin nhóm (`roomNotes`), bình chọn (`roomPolls`, `roomVotes`), nhắc hẹn (`roomReminders`, `chatReminders`, `ChatReminder` trong `StudyChatApp`), vai trò phó nhóm (`deputy`), chuyển quyền trưởng nhóm (`rooms/$roomId/ownerId`), lời mời vào nhóm (`/join-room` + `JoinRoomPage` + `?joinRoom=`) và quy tắc sticker (`stickers`). Đồng thời cập nhật `RoomRemoteGateway`, `FirebaseDatabaseRoomGateway` và `RoomRepository` đọc `roomMembers/$roomId/$uid` theo phạm vi thành viên để khớp quy tắc `.read` mới trên `roomMembers/$roomId` và hỗ trợ parse `'deputy'`.
+- **Kiểm chứng đã chạy:**
+  - `flutter pub get --enforce-lockfile`: thành công (exit code 0).
+  - `dart format --output=none --set-exit-if-changed lib test`: `Formatted 76 files (0 changed)` (exit code 0).
+  - `flutter analyze --no-pub`: `No issues found!` (exit code 0).
+  - `flutter test --no-pub`: `76 tests passed` (exit code 0).
+  - `npx --yes firebase-tools@15.37.0 emulators:exec --only auth,database --project demo-classroom-tv2 "node --test test/emulator/chat.test.mjs"`: `11 tests passed, 0 failed` (exit code 0).
