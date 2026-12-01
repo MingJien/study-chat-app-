@@ -15,6 +15,49 @@ const _reactions = <String, String>{
   '🤔': 'Đang suy nghĩ',
 };
 
+class _ReactionIcon extends StatelessWidget {
+  const _ReactionIcon(this.emoji, {this.size = 22});
+
+  final String emoji;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final code = emoji.runes.first.toRadixString(16);
+    return Image.asset(
+      'assets/reactions/emoji_u$code.png',
+      width: size,
+      height: size,
+      excludeFromSemantics: true,
+    );
+  }
+}
+
+class _ReactionCount extends StatelessWidget {
+  const _ReactionCount(this.emoji, this.count);
+
+  final String emoji;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    label: '$emoji $count',
+    excludeSemantics: true,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _ReactionIcon(emoji, size: 15),
+          const SizedBox(width: 3),
+          Text('$count'),
+        ],
+      ),
+    ),
+  );
+}
+
 class _MessageActions extends StatefulWidget {
   const _MessageActions({
     super.key,
@@ -123,17 +166,12 @@ class _MessageActionsState extends State<_MessageActions> {
                             padding: EdgeInsets.zero,
                             tooltip: reaction.value,
                             isSelected: widget.myReaction == reaction.key,
-                            selectedIcon: ColoredBox(
-                              color: colors.primaryContainer,
-                              child: Text(
-                                reaction.key,
-                                style: const TextStyle(fontSize: 21),
-                              ),
-                            ),
-                            icon: Text(
-                              reaction.key,
-                              style: const TextStyle(fontSize: 21),
-                            ),
+                            style: widget.myReaction == reaction.key
+                                ? IconButton.styleFrom(
+                                    backgroundColor: colors.primaryContainer,
+                                  )
+                                : null,
+                            icon: _ReactionIcon(reaction.key),
                             onPressed: () {
                               hideReactions();
                               widget.onReact(reaction.key);
@@ -210,7 +248,7 @@ class _MessageActionsState extends State<_MessageActions> {
                               onPressed: showReactions,
                               icon: widget.myReaction == null
                                   ? const Icon(Icons.add_reaction_outlined)
-                                  : Text(widget.myReaction!),
+                                  : _ReactionIcon(widget.myReaction!, size: 20),
                             ),
                           ),
                           IconButton.filledTonal(

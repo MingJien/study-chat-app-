@@ -602,9 +602,16 @@ class _ChatScreenState extends State<ChatScreen> {
                                                 if (!m.recalled)
                                                   for (final emoji
                                                       in reactions.values
+                                                          .whereType<String>()
                                                           .toSet())
-                                                    Text(
-                                                      '$emoji ${reactions.values.where((e) => e == emoji).length} ',
+                                                    _ReactionCount(
+                                                      emoji,
+                                                      reactions.values
+                                                          .where(
+                                                            (value) =>
+                                                                value == emoji,
+                                                          )
+                                                          .length,
                                                     ),
                                                 if (!cached &&
                                                     !m.recalled &&

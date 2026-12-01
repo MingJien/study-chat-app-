@@ -74,7 +74,10 @@ async function run(){
     const questionRow = messageRow(b, question);
     const reaction = questionRow.getByRole('button', {name: 'Thả cảm xúc'});
     await questionRow.hover({force:true});
+    const emojiAsset = b.waitForResponse(response => response.ok() &&
+      response.url().endsWith('/assets/assets/reactions/emoji_u1f602.png'));
     await reaction.hover({force:true});
+    await emojiAsset;
     await b.getByRole('button', {name: /Haha/}).click();
     await messageVisible(a, '😂 1');
     await actionOnLast(b,'Đánh dấu tin nhắn',question);
