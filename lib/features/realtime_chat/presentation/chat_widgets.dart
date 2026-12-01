@@ -2,10 +2,53 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/material.dart';
 
 import '../domain/chat.dart';
 import '../data/chat_repository.dart';
+
+Future<bool> confirmChatAction(
+  BuildContext context,
+  String title,
+  String description,
+  String action,
+) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text(title),
+        content: Text(description),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog),
+            child: const Text('Hủy'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: Text(action),
+          ),
+        ],
+      ),
+    ) ==
+    true;
+
+Future<bool> clearChatHistory(
+  BuildContext context,
+  ChatRepository repo,
+  String cid,
+) async {
+  if (!await confirmChatAction(
+    context,
+    'Xóa lịch sử ở phía bạn?',
+    'Tin đã gửi vẫn hiện với người khác. Tin mới sau thời điểm này sẽ xuất hiện bình thường.',
+    'Xóa lịch sử',
+  )) {
+    return false;
+  }
+  await repo.preference(cid, 'clearedAt', ServerValue.timestamp);
+  return true;
+}
 
 String readableError(Object? error) {
   if (error is ChatFailure) return error.message;

@@ -5,6 +5,7 @@ import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/navigation/app_route_args.dart';
 import '../features/realtime_chat/data/cache_factory.dart';
@@ -12,6 +13,7 @@ import '../features/realtime_chat/data/chat_cache.dart';
 import '../features/realtime_chat/data/chat_repository.dart';
 import '../features/realtime_chat/data/chat_rest.dart';
 import '../features/realtime_chat/domain/chat.dart';
+import '../features/realtime_chat/domain/chat_reminder.dart';
 import '../features/realtime_chat/presentation/chat_widgets.dart';
 import '../features/study_community/study_community.dart';
 import 'app_router.dart';
@@ -233,6 +235,15 @@ class _FirebaseAuthenticatedSessionState
   final Map<String, ChatSummary> _knownSummaries = {};
   late final StreamSubscription<Object> _errorsSub;
   late final StreamSubscription<List<ChatSummary>> _summariesSub;
+  late final StreamSubscription<List<ChatReminder>> _reminderSubscription;
+  late final AppLifecycleListener _reminderLifecycle;
+  final _reminderPrefs = SharedPreferencesAsync();
+  final _deliveredReminders = <String>{};
+  List<ChatReminder> _reminders = const [];
+  Timer? _nextReminder;
+  bool _reminderPrefsReady = false;
+
+  String get _reminderKey => 'study-chat-reminders-seen/${widget.uid}';
 
   @override
   void initState() {
@@ -250,6 +261,79 @@ class _FirebaseAuthenticatedSessionState
         ..clear()
         ..addEntries(rows.map((r) => MapEntry(r.id, r)));
     }, onError: (Object _) {});
+    _reminderLifecycle = AppLifecycleListener(onResume: _checkReminders);
+    _reminderSubscription = _chatRepository.watchReminders().listen((rows) {
+      _reminders = rows;
+      _checkReminders();
+    }, onError: (Object _) {});
+    unawaited(_loadReminderPrefs());
+  }
+
+  Future<void> _loadReminderPrefs() async {
+    try {
+      _deliveredReminders.addAll(
+        await _reminderPrefs.getStringList(_reminderKey) ?? const [],
+      );
+    } catch (_) {
+      // An unavailable local store still permits reminders in this session.
+    }
+    if (!mounted) return;
+    _reminderPrefsReady = true;
+    _checkReminders();
+  }
+
+  void _checkReminders() {
+    _nextReminder?.cancel();
+    if (!mounted ||
+        !_reminderPrefsReady ||
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      return;
+    }
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final due = <String>[];
+    int? next;
+    for (final reminder in _reminders) {
+      final (previous, upcoming) = reminder.surrounding(now);
+      if (upcoming != null && (next == null || upcoming < next)) {
+        next = upcoming;
+      }
+      if (previous == null ||
+          now - previous > const Duration(minutes: 10).inMilliseconds) {
+        continue;
+      }
+      if (_deliveredReminders.add('${reminder.id}/$previous')) {
+        due.add(reminder.text);
+      }
+    }
+    if (next != null) {
+      _nextReminder = Timer(
+        Duration(milliseconds: (next - now).clamp(1, 86400000)),
+        _checkReminders,
+      );
+    }
+    if (due.isEmpty) return;
+    while (_deliveredReminders.length > 100) {
+      _deliveredReminders.remove(_deliveredReminders.first);
+    }
+    unawaited(
+      _reminderPrefs
+          .setStringList(_reminderKey, _deliveredReminders.toList())
+          .catchError((Object _) {}),
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_chatRepository.active) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            due.length == 1
+                ? 'Nhắc hẹn · ${due.first}'
+                : '${due.length} nhắc hẹn đến giờ · ${due.first}',
+          ),
+          duration: const Duration(seconds: 8),
+        ),
+      );
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   Future<void> _signOut() async {
@@ -265,6 +349,9 @@ class _FirebaseAuthenticatedSessionState
   void dispose() {
     _summariesSub.cancel();
     _errorsSub.cancel();
+    _reminderSubscription.cancel();
+    _reminderLifecycle.dispose();
+    _nextReminder?.cancel();
     _roomRepository.dispose();
     unawaited(_chatRepository.close().catchError((_) {}));
     super.dispose();

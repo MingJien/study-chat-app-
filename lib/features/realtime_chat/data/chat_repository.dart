@@ -6,10 +6,12 @@ import 'package:firebase_database/firebase_database.dart';
 import 'package:rxdart/rxdart.dart';
 
 import '../domain/chat.dart';
+import '../domain/chat_reminder.dart';
 import 'chat_cache.dart';
 import 'chat_rest.dart';
 
 part 'question_follows.dart';
+part 'group_tools.dart';
 
 class ChatRepository implements ChatApi {
   ChatRepository(this.uid, this.auth, this.db, this.cache, this.rest) {
@@ -589,6 +591,8 @@ class ChatRepository implements ChatApi {
 
   late final Stream<List<ChatSummary>> _conversations = _watchInbox()
       .shareReplay(maxSize: 1);
+  late final Stream<List<ChatSummary>> _roomConversations = _rooms()
+      .shareReplay(maxSize: 1);
   Stream<List<ChatSummary>> _watchInbox() {
     return connection.switchMap((connected) {
       if (!connected) return Stream.fromFuture(cache.summaries(uid));
@@ -597,7 +601,7 @@ class ChatRepository implements ChatApi {
       );
       return Rx.combineLatest2(
         direct,
-        _rooms(),
+        _roomConversations,
         (d, g) => ([...d, ...g]..removeWhere((r) => r.time < 0))
           ..sort((a, b) {
             if (a.pinned != b.pinned) return a.pinned ? -1 : 1;

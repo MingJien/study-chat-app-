@@ -15,6 +15,7 @@ import 'package:flutter/services.dart'
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../app/chat_directory.dart' show askText;
+import '../../../app/contacts.dart' show unfriend;
 
 import 'package:rxdart/rxdart.dart';
 
@@ -22,6 +23,8 @@ import '../data/chat_repository.dart';
 import '../domain/chat.dart';
 import 'chat_widgets.dart';
 import 'followed_questions.dart';
+import 'group_board.dart';
+import 'group_members.dart';
 
 part 'chat_tools.dart';
 part 'anchored_questions.dart';
@@ -48,6 +51,9 @@ class _ChatScreenState extends State<ChatScreen> {
   late Stream<ChatPageData> feed;
   late final Stream<Object?>? notice;
   late final Stream<ChatPresence>? presence;
+  late final members = repo.value('roomMembers/${chat.id}');
+  late final groupPolls = repo.value('roomPolls/${chat.id}');
+  late final contact = repo.value('contacts/${repo.uid}/${chat.peerUid}');
   late final StreamSubscription<bool> connection;
   final profiles = <String, Stream<Object?>>{};
   final replySources = <String, Stream<ChatMessage?>>{};
@@ -254,23 +260,39 @@ class _ChatScreenState extends State<ChatScreen> {
                   onPressed: openSearch,
                   icon: const Icon(Icons.search),
                 ),
-                PopupMenuButton<String>(
-                  tooltip: 'Công cụ hội thoại',
-                  onSelected: (v) => perform(() => chatTool(v, meta, prefs)),
-                  itemBuilder: (_) => [
-                    for (final (key, label) in [
-                      ('catchup', 'Tóm tắt đoạn chat'),
-                      ('pins', 'Tin nhắn đã ghim'),
-                      ('marked', 'Tin nhắn đã đánh dấu'),
-                      ('study', 'Sổ đáp án'),
-                      ('following', 'Câu mình đang theo dõi'),
-                      ('review', 'Thẻ tự ôn'),
-                      ('nick', 'Biệt danh đối phương / phòng'),
-                      ('self', 'Biệt danh của tôi'),
-                      if (chat.peerUid != null) ('profile', 'Xem hồ sơ'),
-                    ])
-                      PopupMenuItem(value: key, child: Text(label)),
-                  ],
+                if (chat.type == ChatType.group)
+                  IconButton(
+                    tooltip: 'Bảng tin nhóm',
+                    icon: const Icon(Icons.dashboard_outlined),
+                    onPressed: () => openGroupBoard(),
+                  ),
+                StreamBuilder(
+                  stream: chat.peerUid == null ? null : contact,
+                  builder: (_, relationship) => PopupMenuButton<String>(
+                    tooltip: 'Công cụ hội thoại',
+                    onSelected: (v) => perform(() => chatTool(v, meta, prefs)),
+                    itemBuilder: (_) => [
+                      for (final (key, label) in [
+                        ('catchup', 'Tóm tắt đoạn chat'),
+                        ('pins', 'Tin nhắn đã ghim'),
+                        ('marked', 'Tin nhắn đã đánh dấu'),
+                        ('study', 'Sổ đáp án'),
+                        ('following', 'Câu mình đang theo dõi'),
+                        ('review', 'Thẻ tự ôn'),
+                        ('nick', 'Biệt danh đối phương / phòng'),
+                        ('self', 'Biệt danh của tôi'),
+                        if (chat.peerUid != null) ('profile', 'Xem hồ sơ'),
+                        if (relationship.data == 'friends')
+                          ('unfriend', 'Hủy kết bạn'),
+                        if (chat.type == ChatType.group)
+                          ('members', 'Thành viên nhóm'),
+                        ('reminders', 'Lịch nhắc hẹn'),
+                        ('clear', 'Xóa lịch sử trò chuyện'),
+                        if (chat.type == ChatType.group) ('leave', 'Rời nhóm'),
+                      ])
+                        PopupMenuItem(value: key, child: Text(label)),
+                    ],
+                  ),
                 ),
               ],
         title: searching
@@ -334,9 +356,17 @@ class _ChatScreenState extends State<ChatScreen> {
                             },
                           )
                         else
-                          Text(
-                            'Phòng thảo luận',
-                            style: Theme.of(context).textTheme.labelSmall,
+                          StreamBuilder(
+                            stream: members,
+                            builder: (_, snapshot) {
+                              final count = fields(snapshot.data).length;
+                              return Text(
+                                count == 0
+                                    ? 'Phòng thảo luận'
+                                    : '$count thành viên',
+                                style: Theme.of(context).textTheme.labelSmall,
+                              );
+                            },
                           ),
                       ],
                     ),
@@ -431,6 +461,37 @@ class _ChatScreenState extends State<ChatScreen> {
                                     ),
                                   )
                                 : const SizedBox.shrink();
+                          },
+                        ),
+                      if (chat.type == ChatType.group &&
+                          !searching &&
+                          !cached &&
+                          !s.hasError)
+                        StreamBuilder(
+                          stream: groupPolls,
+                          builder: (_, snapshot) {
+                            final pinned =
+                                fields(snapshot.data).values
+                                    .map(fields)
+                                    .where((poll) => poll['pinned'] == true)
+                                    .toList()
+                                  ..sort(
+                                    (a, b) => (b['createdAt'] as int).compareTo(
+                                      a['createdAt'] as int,
+                                    ),
+                                  );
+                            if (pinned.isEmpty) return const SizedBox.shrink();
+                            return ListTile(
+                              dense: true,
+                              leading: const Icon(Icons.poll_outlined),
+                              title: Text(
+                                pinned.first['text'] as String,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              subtitle: const Text('Bình chọn đã ghim'),
+                              onTap: () => openGroupBoard('polls'),
+                            );
                           },
                         ),
                       Expanded(
@@ -866,20 +927,29 @@ class _ChatScreenState extends State<ChatScreen> {
                                 icon: const Icon(Icons.add_circle_outline),
                                 onSelected: (v) =>
                                     perform(() => composeTool(v)),
-                                itemBuilder: (_) => const [
-                                  PopupMenuItem(
+                                itemBuilder: (_) => [
+                                  const PopupMenuItem(
                                     value: 'question',
                                     child: Text('Đặt câu hỏi học tập'),
                                   ),
-                                  PopupMenuItem(
+                                  const PopupMenuItem(
                                     value: 'stickers',
                                     child: Text('Bộ sticker'),
                                   ),
-                                  PopupMenuItem(
+                                  const PopupMenuItem(
                                     value: 'file',
                                     child: Text(
                                       'Gửi tệp hoặc ảnh · tối đa 1 MiB',
                                     ),
+                                  ),
+                                  if (chat.type == ChatType.group)
+                                    const PopupMenuItem(
+                                      value: 'poll',
+                                      child: Text('Tạo bình chọn'),
+                                    ),
+                                  const PopupMenuItem(
+                                    value: 'reminder',
+                                    child: Text('Tạo nhắc hẹn'),
                                   ),
                                 ],
                               ),

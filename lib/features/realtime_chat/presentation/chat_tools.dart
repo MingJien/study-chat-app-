@@ -84,6 +84,15 @@ extension _ChatTools on _ChatScreenState {
       );
 
   Future<void> composeTool(String action) async {
+    if (action == 'poll' || action == 'reminder') {
+      final created = action == 'poll'
+          ? await GroupBoard.createPoll(context, repo, chat)
+          : await GroupBoard.createReminder(context, repo, chat);
+      if (mounted && created == true) {
+        await openGroupBoard(action == 'poll' ? 'polls' : 'reminders');
+      }
+      return;
+    }
     if (action == 'question') {
       refresh(() {
         question = true;
@@ -93,26 +102,20 @@ extension _ChatTools on _ChatScreenState {
       return;
     }
     if (action == 'stickers') {
-      final custom = fields(
-        await repo.rest.request(repo.uid, 'GET', 'stickers/${repo.uid}'),
-      );
-      if (!mounted) return;
-      final choice = await choose('Sticker học tập', [
-        for (final s in {
-          '📚 Đang ôn bài',
-          '💡 Hiểu rồi!',
-          '☕ Nghỉ 5 phút',
-          '🎯 Chốt đáp án',
-          ...custom.values.whereType<String>(),
-        })
-          (s, s),
-        for (final entry in custom.entries.where((e) => e.value is Map))
-          ('art:${entry.key}', '🖼 ${fields(entry.value)['label']}'),
-        ('+', 'Tạo sticker chữ và emoji'),
-        ('+art', 'Tạo sticker từ ảnh'),
-      ]);
+      final choice = await stickerShelf();
       if (choice == null) return;
-      if (choice == '+art' || choice.startsWith('art:')) {
+      final id = choice.startsWith('custom:') ? choice.substring(7) : null;
+      final stored = id == null
+          ? null
+          : await repo.rest.request(
+              repo.uid,
+              'GET',
+              'stickers/${repo.uid}/$id',
+            );
+      if (id != null && stored == null) {
+        throw const ChatFailure('Sticker đã được xóa khỏi bộ của bạn.');
+      }
+      if (choice == '+art' || stored is Map) {
         String encoded, label;
         if (choice == '+art') {
           final file = await FilePicker.pickFile(
@@ -134,9 +137,10 @@ extension _ChatTools on _ChatScreenState {
             'stickers/${repo.uid}/$id': {'label': label},
             'stickerArt/${repo.uid}/$id': encoded,
           });
+          if (mounted) messageFeedback('Đã thêm sticker vào bộ của bạn');
+          return;
         } else {
-          final id = choice.substring(4);
-          label = fields(custom[id])['label'] as String;
+          label = fields(stored)['label'] as String;
           encoded = await repo.rest.request(
             repo.uid,
             'GET',
@@ -159,16 +163,17 @@ extension _ChatTools on _ChatScreenState {
         }
         return;
       }
-      var sticker = choice;
+      final sticker = stored is String ? stored : choice;
       if (choice == '+') {
         if (!mounted) return;
         final label = await askText(context, 'Nội dung sticker riêng', 40);
         if (label == null || label.isEmpty) return;
-        sticker = label;
         await repo.write(
           'stickers/${repo.uid}/${repo.db.ref().push().key}',
           label,
         );
+        if (mounted) messageFeedback('Đã thêm sticker vào bộ của bạn');
+        return;
       }
       await repo.sendMessage(
         chat.id,
@@ -302,6 +307,64 @@ extension _ChatTools on _ChatScreenState {
     Map<String, dynamic> meta,
     Map<String, dynamic> prefs,
   ) async {
+    switch (key) {
+      case 'members':
+        await Navigator.push(
+          context,
+          MaterialPageRoute<void>(builder: (_) => GroupMembersPage(repo, chat)),
+        );
+        return;
+      case 'reminders':
+        await openGroupBoard('reminders');
+        return;
+      case 'clear':
+        if (await clearChatHistory(context, repo, chat.id) && mounted) {
+          refresh(() {
+            olderMessages.clear();
+            olderCursor = null;
+            oldestReached = false;
+            selectedMessages.clear();
+            replying = null;
+            draftAnchor = null;
+            question = false;
+          });
+          returnToLatest();
+          messageFeedback('Đã xóa lịch sử ở phía bạn');
+        }
+        return;
+      case 'unfriend':
+        if (chat.peerUid case final peer?) {
+          if (await unfriend(context, repo, peer) && mounted) {
+            messageFeedback('Đã hủy kết bạn');
+          }
+        }
+        return;
+      case 'leave':
+        final role = fields(
+          await repo.rest.request(
+            repo.uid,
+            'GET',
+            'roomMembers/${chat.id}/${repo.uid}',
+          ),
+        )['role'];
+        if (!mounted) return;
+        if (role == 'owner') {
+          throw const ChatFailure(
+            'Hãy chuyển quyền trưởng nhóm trong mục Thành viên nhóm trước khi rời.',
+          );
+        }
+        if (await confirmChatAction(
+          context,
+          'Rời nhóm?',
+          'Bạn có thể tham gia lại qua danh sách phòng hoặc liên kết nhóm.',
+          'Rời nhóm',
+        )) {
+          await repo.leaveRoom(chat.id);
+          if (mounted) Navigator.pop(context);
+        }
+        return;
+    }
+    if (!mounted) return;
     if (key == 'catchup') {
       await openCatchUp(meta);
       return;
@@ -504,4 +567,93 @@ extension _ChatTools on _ChatScreenState {
       ),
     );
   }
+
+  Future<void> openGroupBoard([String tab = 'all']) => Navigator.push<void>(
+    context,
+    MaterialPageRoute<void>(
+      builder: (_) => GroupBoard(
+        repo,
+        chat,
+        initial: tab,
+        openMessage: (message) => perform(() => focusMessage(message)),
+      ),
+    ),
+  );
+
+  Future<String?> stickerShelf() => showModalBottomSheet<String>(
+    context: context,
+    showDragHandle: true,
+    builder: (sheet) => SafeArea(
+      child: StreamBuilder(
+        stream: repo.value('stickers/${repo.uid}'),
+        builder: (context, snapshot) {
+          final entries = fields(snapshot.data).entries;
+          Future<void> remove(String id) async {
+            if (!await confirmChatAction(
+              context,
+              'Xóa sticker?',
+              'Sticker sẽ được gỡ khỏi bộ của bạn. Các sticker đã gửi vẫn xem được trong chat.',
+              'Xóa sticker',
+            )) {
+              return;
+            }
+            try {
+              await repo.deleteSticker(id);
+            } catch (e) {
+              if (context.mounted) {
+                ScaffoldMessenger.of(context)
+                    .showSnackBar(SnackBar(content: Text(readableError(e))));
+              }
+            }
+          }
+
+          return ListView(
+            shrinkWrap: true,
+            children: [
+              const ListTile(title: Text('Bộ sticker')),
+              if (snapshot.hasError)
+                ListTile(title: Text(readableError(snapshot.error))),
+              for (final text in [
+                '📚 Đang ôn bài',
+                '💡 Hiểu rồi!',
+                '☕ Nghỉ 5 phút',
+                '🎯 Chốt đáp án',
+              ])
+                ListTile(
+                  title: Text(text),
+                  onTap: () => Navigator.pop(sheet, text),
+                ),
+              for (final e in entries)
+                ListTile(
+                  title: Text(
+                    e.value is String
+                        ? e.value as String
+                        : fields(e.value)['label'] as String? ?? 'Sticker ảnh',
+                  ),
+                  leading: const Icon(Icons.emoji_emotions_outlined),
+                  onTap: () => Navigator.pop(sheet, 'custom:${e.key}'),
+                  onLongPress: () => remove(e.key),
+                  trailing: IconButton(
+                    tooltip: 'Xóa sticker',
+                    onPressed: () => remove(e.key),
+                    icon: const Icon(Icons.more_horiz),
+                  ),
+                ),
+              const Divider(),
+              ListTile(
+                leading: const Icon(Icons.add),
+                title: const Text('Tạo sticker chữ và emoji'),
+                onTap: () => Navigator.pop(sheet, '+'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.add_photo_alternate_outlined),
+                title: const Text('Tạo sticker từ ảnh'),
+                onTap: () => Navigator.pop(sheet, '+art'),
+              ),
+            ],
+          );
+        },
+      ),
+    ),
+  );
 }

@@ -19,6 +19,12 @@ abstract interface class RoomRemoteGateway {
   /// Streams child map of `/roomMembers/{roomId}` (`uid -> memberJson`).
   Stream<Map<String, Object?>> watchRoomMembersMap(String roomId);
 
+  /// Streams map of `/roomMembers/{roomId}/{uid}`, or `null` when not a member.
+  Stream<Map<String, Object?>?> watchOwnRoomMemberMap(
+    String roomId,
+    String uid,
+  );
+
   /// Streams map of `/roomNotices/{roomId}`, or `null` when absent/cleared.
   Stream<Map<String, Object?>?> watchRoomNoticeMap(String roomId);
 
@@ -91,7 +97,7 @@ RoomMember? parseRoomMemberMap(String key, Object? raw) {
   final roleRaw = _readTrimmedString(map, 'role');
   final role = switch (roleRaw) {
     'owner' => RoomRole.owner,
-    'member' => RoomRole.member,
+    'member' || 'deputy' => RoomRole.member,
     _ => null,
   };
   if (role == null) return null;

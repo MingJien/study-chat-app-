@@ -4,6 +4,7 @@ import '../core/navigation/app_route_args.dart';
 import '../features/auth_contacts/auth_contacts.dart';
 import '../features/realtime_chat/presentation/chat_widgets.dart';
 import '../features/realtime_chat/presentation/conversations_placeholder.dart';
+import '../features/realtime_chat/presentation/group_members.dart';
 import '../features/realtime_chat/realtime_chat.dart';
 import '../features/study_community/study_community.dart';
 import 'app_session_controller.dart';
@@ -158,6 +159,15 @@ class AppRouter {
       onSignOut: _signOut,
       initialIndex: initialIndex,
     );
+
+    if (routeName == '/join-room' &&
+        args is String &&
+        roomInviteId(args) == args) {
+      return MaterialPageRoute<void>(
+        settings: settings,
+        builder: (_) => JoinRoomPage(repo, args),
+      );
+    }
 
     return switch (routeName) {
       AppRoutes.root || AppRoutes.home => MaterialPageRoute<void>(
