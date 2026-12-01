@@ -44,6 +44,7 @@ async function fill(page, name, value) {
   throw Error('Flutter text field did not accept input: '+name);
 }
 async function send(page, message) {
+  await page.getByRole('button', {name:'Gửi tin nhắn',exact:true,disabled:false}).waitFor();
   await fill(page,'Nhập tin nhắn…',message);
   await label(page,'Gửi tin nhắn').click();
 }

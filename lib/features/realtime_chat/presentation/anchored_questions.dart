@@ -132,7 +132,7 @@ class _QuestionTextState extends State<_QuestionText> {
         child: SelectionArea(
           child: SelectionListener(
             selectionNotifier: selection,
-            child: paragraph,
+            child: Semantics(container: true, child: paragraph),
           ),
         ),
       );

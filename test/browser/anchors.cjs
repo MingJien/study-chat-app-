@@ -77,7 +77,8 @@ async function run() {
     await unread.waitFor({state:'hidden'});
 
     await c.bringToFront();
-    const paragraph = c.getByText(source,{exact:true}).last();
+    const paragraph = c.getByLabel(source,{exact:true}).or(c.getByText(source,{exact:true})).last();
+    await paragraph.waitFor();
     const rect = await paragraph.boundingBox();
     assert.ok(rect);
     await c.mouse.dblclick(rect.x + 13, rect.y + rect.height / 2);
