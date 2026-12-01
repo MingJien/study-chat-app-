@@ -89,6 +89,13 @@ async function run() {
 
     await back(a);
     await click(a,'Tài khoản');
+    await click(a,'Đăng xuất');
+    await click(a,'Minh An');
+    await a.getByRole('tab',{name:'Tin nhắn'}).click();
+    await a.getByRole('button',{name:/Lan Chi/}).first().click();
+    await messageVisible(a,'Tin trả lời '+suffix);
+    await back(a);
+    await click(a,'Tài khoản');
     await click(a,'Hồ sơ của tôi');
     await click(a,'Chỉnh sửa hồ sơ');
     await fill(a,'Mô tả ngắn','Hồ sơ '+suffix);
@@ -100,9 +107,19 @@ async function run() {
     await messageVisible(a,'Hồ sơ '+suffix);
     await a.getByRole('img',{name:'Ảnh đại diện Minh An'}).waitFor();
 
+    await a.context().grantPermissions(['clipboard-read','clipboard-write']);
+    await click(a,'Mã và liên kết kết bạn');
+    await click(a,'Sao chép lời mời');
+    const invitation = await a.evaluate(() => navigator.clipboard.readText());
+    assert.match(invitation, /Mã Study Chat: [a-zA-Z0-9_-]+/);
+    await c.bringToFront();
     await c.getByRole('tab',{name:'Bạn học'}).click();
-    await fill(c,'Tìm sinh viên','Minh An');
-    await c.getByRole('button',{name:/Minh An.*Lập trình mobile/}).first().click();
+    await click(c,'Mở mã hoặc liên kết mời');
+    await fill(c,'Mã, liên kết hoặc lời mời','invalid-code');
+    await click(c,'Mở hồ sơ');
+    await messageVisible(c,'Không tìm thấy hồ sơ cho mã này.');
+    await fill(c,'Mã, liên kết hoặc lời mời',invitation);
+    await click(c,'Mở hồ sơ');
     await c.getByRole('heading',{name:'Hồ sơ sinh viên'}).waitFor();
     await click(c,'Gửi lời mời kết bạn');
     await click(c,'Rút lời mời');
@@ -116,7 +133,7 @@ async function run() {
     await click(a,'Chấp nhận kết bạn');
     await a.getByRole('button',{name:'Chấp nhận kết bạn',exact:true}).waitFor({state:'hidden'});
     await c.getByRole('button',{name:'Rút lời mời',exact:true}).waitFor({state:'hidden'});
-    console.log('PASS · in-chat search, reply jump, nickname reset, profile photo and friend invitations');
+    console.log('PASS · search, reply jump, nickname reset, sign-in history, profile photo and copied friend invitation');
   } catch (error) {
     for (const page of pages) console.error((await page.locator('body').ariaSnapshot()).slice(-1800));
     throw error;

@@ -393,15 +393,14 @@ extension _MessageTools on _ChatScreenState {
           ],
           ('select', Icons.checklist_rounded, 'Chọn nhiều tin nhắn'),
           if (!message.recalled) ...[
-            (
-              'anchor',
-              Icons.location_on_outlined,
-              switch (message.kind) {
-                'image' => 'Hỏi ngay trên ảnh',
-                'file' => 'Hỏi về tệp này',
-                _ => 'Chọn đoạn chữ để hỏi',
-              },
-            ),
+            if (message.kind == 'image' || message.kind == 'file')
+              (
+                'anchor',
+                Icons.location_on_outlined,
+                message.kind == 'image'
+                    ? 'Hỏi ngay trên ảnh'
+                    : 'Hỏi về tệp này',
+              ),
             if (parent?.kind == 'question' && parent?.senderId == repo.uid)
               (
                 'answer',
@@ -464,10 +463,8 @@ extension _MessageTools on _ChatScreenState {
       case 'anchor':
         if (message.kind == 'image') {
           await openImageQuestions(message, picking: true);
-        } else if (message.kind == 'file') {
-          startReply(message, ask: true);
         } else {
-          await openTextQuestions(message);
+          startReply(message, ask: true);
         }
       case 'answer':
         await repo.write(

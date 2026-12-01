@@ -8,12 +8,21 @@ import 'chat_directory.dart';
 
 String? inviteUid(String text) {
   final value = text.trim();
-  final uid = Uri.tryParse(value)?.queryParameters['invite'] ?? value;
+  final pastedCode = RegExp(
+    r'^Mã Study Chat:\s*([a-zA-Z0-9_-]{1,128})\s*$',
+    multiLine: true,
+  ).firstMatch(value)?.group(1);
+  final uri = Uri.tryParse(value);
+  final uid =
+      pastedCode ??
+      (uri?.hasScheme == true ? uri!.queryParameters['invite'] : value);
+  if (uid == null) return null;
   return RegExp(r'^[a-zA-Z0-9_-]{1,128}$').hasMatch(uid) ? uid : null;
 }
 
 Future<void> showInvite(BuildContext context, String uid) {
   final base = Uri.base;
+  final local = const ['localhost', '127.0.0.1', '::1'].contains(base.host);
   final link = ['http', 'https'].contains(base.scheme)
       ? base.replace(queryParameters: {'invite': uid}, fragment: '').toString()
       : null;
@@ -29,11 +38,15 @@ Future<void> showInvite(BuildContext context, String uid) {
             SelectableText(uid),
             const SizedBox(height: 12),
             const Text(
-              'Gửi mã hoặc liên kết qua ứng dụng bạn thường dùng. Người nhận mở hồ sơ của bạn trong Study Chat rồi bấm Gửi lời mời kết bạn.',
+              'Sao chép lời mời rồi dán vào tin nhắn Zalo, Messenger hoặc email để gửi cho bạn của bạn.',
             ),
-            if (base.host == 'localhost' || base.host == '127.0.0.1')
+            const SizedBox(height: 8),
+            const Text(
+              'Người nhận vào Bạn học → Tìm bạn → Mở mã hoặc liên kết mời, dán lời mời rồi bấm Gửi lời mời kết bạn trên hồ sơ của bạn.',
+            ),
+            if (local)
               const Text(
-                'Liên kết localhost chỉ mở được trên máy đang chạy Study Chat.',
+                'Bản F5 dùng Firebase Emulator trên máy này. Hai tài khoản demo có thể thử với nhau trên cùng máy.',
               ),
           ],
         ),
@@ -44,25 +57,133 @@ Future<void> showInvite(BuildContext context, String uid) {
           child: const Text('Đóng'),
         ),
         TextButton(
-          onPressed: () => copyInvitation(dialog, uid),
+          onPressed: () => copyInvitation(
+            dialog,
+            uid,
+            'Đã sao chép mã. Dán mã vào tin nhắn bạn muốn gửi.',
+          ),
           child: const Text('Sao chép mã'),
         ),
         if (link != null)
-          FilledButton(
-            onPressed: () => copyInvitation(dialog, link),
+          TextButton(
+            onPressed: () => copyInvitation(
+              dialog,
+              link,
+              'Đã sao chép liên kết. Dán liên kết vào tin nhắn bạn muốn gửi.',
+            ),
             child: const Text('Sao chép liên kết'),
           ),
+        FilledButton.icon(
+          onPressed: () => copyInvitation(
+            dialog,
+            'Kết bạn với mình trên Study Chat nhé!\nMã Study Chat: $uid\n'
+                '${link != null && !local ? 'Mở hồ sơ của mình: $link\n' : ''}'
+                'Trong Study Chat, vào Bạn học → Tìm bạn → Mở mã hoặc liên kết mời và dán tin nhắn này.',
+            'Đã sao chép lời mời. Mở ứng dụng bạn dùng và dán để gửi.',
+          ),
+          icon: const Icon(Icons.copy_outlined),
+          label: const Text('Sao chép lời mời'),
+        ),
       ],
     ),
   );
 }
 
-Future<void> copyInvitation(BuildContext context, String value) async {
+Future<void> copyInvitation(
+  BuildContext context,
+  String value,
+  String feedback,
+) => socialAction(context, () async {
   await Clipboard.setData(ClipboardData(text: value));
-  if (context.mounted) {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('Đã sao chép.')));
+  if (!context.mounted) return;
+  final messenger = ScaffoldMessenger.of(context);
+  Navigator.pop(context);
+  messenger.showSnackBar(SnackBar(content: Text(feedback)));
+});
+
+class _OpenInvitation extends StatefulWidget {
+  const _OpenInvitation(this.repo);
+  final ChatRepository repo;
+
+  @override
+  State<_OpenInvitation> createState() => _OpenInvitationState();
+}
+
+class _OpenInvitationState extends State<_OpenInvitation> {
+  final input = TextEditingController();
+  String? error;
+  bool checking = false;
+
+  @override
+  void dispose() {
+    input.dispose();
+    super.dispose();
   }
+
+  Future<void> open() async {
+    if (checking) return;
+    final id = inviteUid(input.text);
+    if (id == null || id == widget.repo.uid) {
+      setState(
+        () => error = id == null
+            ? 'Dán mã, liên kết hoặc nội dung lời mời.'
+            : 'Đây là mã mời của bạn.',
+      );
+      return;
+    }
+    setState(() {
+      checking = true;
+      error = null;
+    });
+    try {
+      final profile = await widget.repo.rest.request(
+        widget.repo.uid,
+        'GET',
+        'profiles/$id',
+      );
+      if (!mounted) return;
+      if (fields(profile).isEmpty) {
+        setState(() => error = 'Không tìm thấy hồ sơ cho mã này.');
+        return;
+      }
+      Navigator.pop(context, id);
+    } catch (e) {
+      if (mounted) setState(() => error = readableError(e));
+    } finally {
+      if (mounted) setState(() => checking = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Mở mã hoặc liên kết mời'),
+    content: TextField(
+      controller: input,
+      autofocus: true,
+      readOnly: checking,
+      minLines: 1,
+      maxLines: 4,
+      maxLength: 1000,
+      decoration: InputDecoration(
+        labelText: 'Mã, liên kết hoặc lời mời',
+        errorText: error,
+        errorMaxLines: 3,
+      ),
+      onChanged: (_) {
+        if (error != null) setState(() => error = null);
+      },
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Hủy'),
+      ),
+      FilledButton(
+        onPressed: checking ? null : open,
+        child: Text(checking ? 'Đang tìm…' : 'Mở hồ sơ'),
+      ),
+    ],
+  );
 }
 
 Future<void> socialAction(
@@ -200,22 +321,15 @@ class _ContactsPageState extends State<ContactsPage> {
             ),
             TextButton.icon(
               icon: const Icon(Icons.link),
-              label: const Text('Mở mã hoặc link mời'),
+              label: const Text('Mở mã hoặc liên kết mời'),
               onPressed: () async {
-                final input = await askText(
-                  context,
-                  'Dán mã hoặc liên kết mời',
-                  350,
+                final id = await showDialog<String>(
+                  context: context,
+                  builder: (_) => _OpenInvitation(widget.repo),
                 );
-                if (input == null || input.isEmpty || !context.mounted) return;
-                final id = inviteUid(input);
-                if (id == null || id == widget.repo.uid) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Mã mời không hợp lệ.')),
-                  );
-                  return;
+                if (id != null && context.mounted) {
+                  await Navigator.pushNamed(context, '/profile', arguments: id);
                 }
-                await Navigator.pushNamed(context, '/profile', arguments: id);
               },
             ),
           ],

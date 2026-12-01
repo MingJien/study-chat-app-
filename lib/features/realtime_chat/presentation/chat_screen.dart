@@ -56,6 +56,12 @@ class _ChatScreenState extends State<ChatScreen> {
   final selectedMessages = <String, ChatMessage>{};
   ChatReadPoint? catchUpStart, lastRead, requestedRead;
   bool wasAway = true, showCatchUp = false;
+  bool openedLive = false, locatingUnread = false;
+  ChatMessage? unreadEntry;
+  int unreadCount = 0;
+  bool unreadLimited = false;
+  (int, String, String, String, int)? unreadQuery;
+  ChatCatchUp? unreadPage;
   ChatMessage? readCandidate;
   ChatMessage? replying;
   QuestionAnchor? draftAnchor;
@@ -109,6 +115,19 @@ class _ChatScreenState extends State<ChatScreen> {
 
   void arrived(List<ChatMessage> rows) {
     final next = rows.lastOrNull?.id;
+    if (unreadEntry case final target?) {
+      unreadEntry = null;
+      lastId = next;
+      final revision = focusRevision;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        locatingUnread = false;
+        if (revision == focusRevision && !searching) {
+          perform(() => focusMessage(target));
+        }
+      });
+      return;
+    }
     final sent =
         !searching &&
         scrollToSentId != null &&
@@ -311,7 +330,7 @@ class _ChatScreenState extends State<ChatScreen> {
                       ? liveMessages
                       : repo.visible(history!, prefs);
                   trackReading(
-                    history == null && focusedMessage == null ? data : null,
+                    data,
                     checkpoint.data,
                     ModalRoute.isCurrentOf(context) == true &&
                         !s.hasError &&
@@ -335,8 +354,10 @@ class _ChatScreenState extends State<ChatScreen> {
                           dense: true,
                           leading: const Icon(Icons.summarize_outlined),
                           title: const Text('Tóm tắt đoạn chat'),
-                          subtitle: const Text(
-                            'Xem nhanh những tin mới trong cuộc trò chuyện',
+                          subtitle: Text(
+                            unreadCount > 0
+                                ? '$unreadLabel · Xem nhanh nội dung chính'
+                                : 'Xem nhanh những tin mới trong cuộc trò chuyện',
                           ),
                           onTap: () => perform(() => openCatchUp(meta)),
                         ),
@@ -532,6 +553,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                                         startAnchoredQuestion(
                                                           m,
                                                           anchor,
+                                                          focusInput: false,
                                                         )
                                                   : null,
                                               nickname:
@@ -713,7 +735,8 @@ class _ChatScreenState extends State<ChatScreen> {
                                       }),
                                       if (showJump ||
                                           history != null ||
-                                          focused)
+                                          focused ||
+                                          (!searching && unreadCount > 0))
                                         Positioned(
                                           bottom: 8,
                                           right: 12,
@@ -722,7 +745,11 @@ class _ChatScreenState extends State<ChatScreen> {
                                             icon: const Icon(
                                               Icons.arrow_downward,
                                             ),
-                                            label: const Text('Tin mới'),
+                                            label: Text(
+                                              !searching && unreadCount > 0
+                                                  ? unreadLabel
+                                                  : 'Tin mới',
+                                            ),
                                           ),
                                         ),
                                     ],
@@ -931,6 +958,7 @@ class MessageBubble extends StatelessWidget {
                     marks: message.recalled ? const [] : marks,
                     searchTerm: searchTerm,
                     onAsk: onAsk,
+                    askOnSelection: true,
                   ),
                   const SizedBox(height: 3),
                   Text(

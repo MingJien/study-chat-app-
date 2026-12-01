@@ -6,12 +6,14 @@ class _QuestionText extends StatefulWidget {
     this.style,
     this.marks = const [],
     this.onAsk,
+    this.askOnSelection = false,
     this.searchTerm = '',
   });
   final String text;
   final TextStyle? style;
   final Iterable<QuestionAnchor> marks;
   final ValueChanged<QuestionAnchor>? onAsk;
+  final bool askOnSelection;
   final String searchTerm;
 
   @override
@@ -21,6 +23,9 @@ class _QuestionText extends StatefulWidget {
 class _QuestionTextState extends State<_QuestionText> {
   final selection = SelectionListenerNotifier();
   QuestionAnchor? selected;
+  QuestionAnchor? offered;
+  Timer? selectionDelay;
+  bool selecting = false;
 
   @override
   void initState() {
@@ -42,11 +47,29 @@ class _QuestionTextState extends State<_QuestionText> {
         anchor = candidate;
       }
     }
-    if (anchor != selected) setState(() => selected = anchor);
+    if (anchor == selected) return;
+    if (widget.askOnSelection) {
+      selected = anchor;
+      if (anchor == null) offered = null;
+      if (!selecting) offerSelection();
+    } else {
+      setState(() => selected = anchor);
+    }
+  }
+
+  void offerSelection() {
+    selectionDelay?.cancel();
+    selectionDelay = Timer(const Duration(milliseconds: 180), () {
+      final anchor = selected;
+      if (!mounted || selecting || anchor == null || anchor == offered) return;
+      offered = anchor;
+      widget.onAsk?.call(anchor);
+    });
   }
 
   @override
   void dispose() {
+    selectionDelay?.cancel();
     selection.dispose();
     super.dispose();
   }
@@ -92,6 +115,28 @@ class _QuestionTextState extends State<_QuestionText> {
       semanticsLabel: text,
     );
     if (widget.onAsk == null) return paragraph;
+    if (widget.askOnSelection) {
+      return Listener(
+        onPointerDown: (_) {
+          selecting = true;
+          selectionDelay?.cancel();
+        },
+        onPointerUp: (_) {
+          selecting = false;
+          offerSelection();
+        },
+        onPointerCancel: (_) {
+          selecting = false;
+          selectionDelay?.cancel();
+        },
+        child: SelectionArea(
+          child: SelectionListener(
+            selectionNotifier: selection,
+            child: paragraph,
+          ),
+        ),
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -286,7 +331,14 @@ String replyLabel(
 }
 
 extension _AnchoredQuestions on _ChatScreenState {
-  void startAnchoredQuestion(ChatMessage source, QuestionAnchor anchor) {
+  void startAnchoredQuestion(
+    ChatMessage source,
+    QuestionAnchor anchor, {
+    bool focusInput = true,
+  }) {
+    if (!mounted || sending || !repo.online || selectedMessages.isNotEmpty) {
+      return;
+    }
     refresh(() {
       replying = source;
       draftAnchor = anchor;
@@ -294,7 +346,7 @@ extension _AnchoredQuestions on _ChatScreenState {
       retryId = null;
       error = null;
     });
-    inputFocus.requestFocus();
+    if (focusInput) inputFocus.requestFocus();
   }
 
   Future<void> openAnchorSource(ChatMessage question) async {
