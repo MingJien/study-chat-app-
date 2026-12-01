@@ -262,6 +262,7 @@ class _ContactsPageState extends State<ContactsPage> {
                       children: [
                         for (final e in items)
                           Column(
+                            key: ValueKey(e.key),
                             children: [
                               ListTile(
                                 leading: ChatAvatar(

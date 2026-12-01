@@ -8,17 +8,18 @@ Nhánh giao bài và cập nhật của TV2 là `tv2`. Mở thư mục gốc tro
 
 ### Thử chức năng mới
 
-1. Vào **Bạn học**, tìm theo tên và mở hồ sơ để gửi lời mời. Người nhận chọn **Bạn học → Lời mời → Chấp nhận kết bạn**. Có thể sao chép liên kết ở hồ sơ cá nhân và gửi qua kênh mình chọn. Với bản F5, liên kết localhost dùng trên cùng máy. **Mở mã hoặc link mời** cũng nhận mã tài khoản để mở hồ sơ trên thiết bị cùng backend.
-2. Trong hội thoại, nhấn **+** để chọn sticker, tạo sticker ảnh hoặc gửi tệp. Giới hạn tệp là 1 MiB, sticker ảnh là 128 KiB. Bấm ảnh để xem và tải. Menu dưới mỗi tin cho phép trả lời, thả cảm xúc, ghim, xóa ở phía mình hoặc thu hồi tin do mình gửi.
-3. Chọn **+ → Đặt câu hỏi học tập**. Người khác chọn **Trả lời** trên câu hỏi đó. Người đặt câu hỏi mở menu của tin trả lời và chọn **Chốt làm đáp án**. Mở **Công cụ hội thoại → Sổ đáp án** để tra cứu hoặc **Thẻ tự ôn** để lật từng câu và tự đánh giá.
-4. Dùng menu của một hàng trong **Tin nhắn** để ghim, lưu trữ hoặc xóa lịch sử cá nhân. Sau khi xóa lịch sử, tin mới làm hội thoại xuất hiện lại. Các biệt danh chỉ hiển thị cho tài khoản đã đặt. Tìm tin nhắn trả tối đa 100 kết quả, khi ngoại tuyến chỉ tra trong 30 tin gần nhất đã đồng bộ trên thiết bị.
-5. **Trang chủ** có bài đăng và story 24 giờ cho người dùng đã đăng nhập. Chọn ghi chú, câu hỏi hoặc danh sách ôn tập, thêm định dạng chữ và ảnh tối đa 128 KiB. Chủ bài có thể xóa bài. **Hồ sơ của tôi** cho phép sửa tên, lớp và giới thiệu.
+1. Vào **Bạn học → Tìm bạn**, nhập tên và mở hồ sơ để gửi lời mời. Biểu tượng **Lời mời kết bạn** trên thanh trên cùng hiện số lời mời mới. Trong **Lời mời**, mục **Đã nhận** cho phép chấp nhận hoặc từ chối. Mục **Đã gửi** cho phép rút lời mời.
+2. Nếu muốn gửi thông tin kết bạn, mở **Bạn học → Mã mời của tôi** để sao chép mã hoặc liên kết rồi dán vào ứng dụng bạn dùng để liên lạc. Người nhận bấm liên kết hoặc dùng **Mở mã hoặc link mời**, sau đó chọn **Gửi lời mời kết bạn** trên hồ sơ vừa mở. Với bản F5, liên kết localhost dùng trên máy đang chạy app.
+3. Trong hội thoại, bấm kính lúp và gõ chữ cần tìm. App đến tin khớp gần nhất. Dùng mũi tên lên hoặc xuống để chuyển tin. Tìm tối đa 100 kết quả và có thể dùng bản lưu cục bộ khi ngoại tuyến. Bấm phần trích dẫn trên một tin trả lời để nhảy đến tin gốc.
+4. Dùng menu của một hàng trong **Tin nhắn** để ghim, lưu trữ hoặc xóa lịch sử cá nhân. Mở nút hộp lưu trữ hoặc tab **Lưu trữ** ngay trong **Tin nhắn** để tìm lại hội thoại. Dấu ghim hiện bên cạnh tên. Biệt danh chỉ hiện cho người đặt và có thể xóa bằng cách lưu ô trống.
+5. Mở **Cá nhân → Hồ sơ → Chỉnh sửa hồ sơ** để sửa tên, lớp, mô tả, giới thiệu và chọn ảnh đại diện từ máy. Chọn **Lưu hồ sơ** để cập nhật.
+6. Trong chat, chọn **+ → Đặt câu hỏi học tập**. Người khác chọn **Trả lời** trên câu đó. Người đặt câu hỏi mở menu của tin trả lời và chọn **Chốt làm đáp án**. Mở **Công cụ hội thoại → Sổ đáp án** để tra cứu hoặc **Thẻ tự ôn** để lật từng câu và tự đánh giá.
 
 ### Mình cũng đang bí
 
 - **Hỏi theo đoạn chữ:** Bôi đen phần cần hỏi trong tin nhắn và chọn **Hỏi về đoạn này**. Khi gửi, đoạn chữ gốc có đánh dấu và tin hỏi có nút mở về đúng đoạn. Trên thiết bị cảm ứng, mở menu tin nhắn và chọn **Chọn đoạn chữ để hỏi** để chọn trong cửa sổ riêng.
 - **Hỏi ngay trên ảnh:** Mở ảnh đã gửi trong chat, chọn **Hỏi ngay trên ảnh**, chạm một điểm rồi chọn **Hỏi tại điểm này**. Chạm dấu đã lưu để mở câu hỏi và lời giải hoặc trả lời tiếp.
-- **Trong lúc bạn vắng:** Mở lại cuộc chat có tin mới, chọn thông báo tóm tắt hoặc mở **Công cụ hội thoại → Tóm tắt khi bạn vắng**. Mỗi tài khoản có mốc đọc riêng. Tóm tắt trích tối đa tám mục từ 120 tin mới nhất sau mốc này, ưu tiên lời giải, câu hỏi, tài liệu và các tin nhắc thời gian.
+- **Tóm tắt đoạn chat:** Mở lại cuộc chat có tin mới, chọn thông báo tóm tắt hoặc mở **Công cụ hội thoại → Tóm tắt đoạn chat**. Mỗi tài khoản có mốc đọc riêng. Tóm tắt trích tối đa tám mục từ 120 tin mới nhất sau mốc này, ưu tiên lời giải, câu hỏi, tài liệu và các tin nhắc thời gian.
 
 **Theo dõi một câu hỏi trong chat.** Mở phòng bằng ba tài khoản demo ở ba hồ sơ trình duyệt. Minh An đặt câu hỏi, Lan Chi bấm **Mình cũng đang bí**, Hải Bình trả lời bằng thao tác **Trả lời**. Khi Minh An chốt câu trả lời, Lan Chi thấy thông báo trong ứng dụng và có thể mở thẳng cặp câu hỏi – lời giải. Biểu tượng dấu trang trên thanh trên cùng mở **Câu mình đang theo dõi** của mọi hội thoại. Trong công cụ của một cuộc chat, cùng mục này chỉ hiện câu của cuộc chat đó.
 

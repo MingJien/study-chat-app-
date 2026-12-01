@@ -3,9 +3,16 @@ const {chromium} = require(process.env.TV2_PLAYWRIGHT || 'playwright');
 const assert = require('node:assert/strict');
 
 const name = (page, value) => page.getByLabel(value, {exact:true})
-  .or(page.getByText(value, {exact:true})).first();
+  .or(page.getByText(value, {exact:true}))
+  .and(page.locator(':not(flt-announcement-polite, flt-announcement-assertive)')).first();
 async function click(page, value) {
   await page.bringToFront();
+  const escaped = value.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+  const controls = page.getByRole('button',{name:new RegExp('^'+escaped+'(?:\\s+'+escaped+')?$')});
+  if (await controls.count()) {
+    await controls.first().click();
+    return;
+  }
   await name(page,value).click();
 }
 async function messageVisible(page, value) {

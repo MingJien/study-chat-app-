@@ -103,6 +103,25 @@ async function run() {
     await a.getByRole('button',{name:'Hỏi ngay trên ảnh · so-do.png'}).click();
     await a.getByRole('button',{name:/Mở câu hỏi tại điểm/}).waitFor();
     await a.getByRole('alertdialog').getByRole('group',{name:imageQuestion,exact:true}).waitFor();
+    await click(a,'Đóng');
+    await click(a,'Tin mới');
+    const nextFile = a.waitForEvent('filechooser');
+    await click(a,'Thêm vào tin nhắn');
+    await click(a,'Gửi tệp hoặc ảnh · tối đa 1 MiB');
+    await (await nextFile).setFiles({name:'de-bai.txt',mimeType:'text/plain',buffer:Buffer.from('Bài thực hành')});
+    await c.bringToFront();
+    const newForC = c.getByRole('button',{name:'Tin mới',exact:true});
+    if (await newForC.count()) await newForC.click();
+    await messageVisible(c,'de-bai.txt');
+    await actionOnLast(c,'Hỏi về tệp này');
+    const fileQuestion = 'Phần nào trong tệp cần làm trước?';
+    await send(c,fileQuestion);
+    await a.bringToFront();
+    const newForA = a.getByRole('button',{name:'Tin mới',exact:true});
+    if (await newForA.count()) await newForA.click();
+    await messageVisible(a,fileQuestion);
+    await a.getByRole('button',{name:'Hỏi về tệp · de-bai.txt',exact:true}).click();
+    await a.getByRole('button',{name:'Tin mới',exact:true}).waitFor();
     console.log('PASS · text selection, image marker, linked reply and missed chat digest');
   } catch (error) {
     for (const page of pages) console.error((await page.locator('body').ariaSnapshot()).slice(-1700));
