@@ -109,11 +109,11 @@ async function run() {
     await a.getByRole('button',{name:/Lan Chi/}).first().click();
     await messageVisible(a,'Tin trả lời '+suffix);
     const composer = a.getByRole('textbox',{name:'Nhập tin nhắn…',exact:true});
+    await composer.click();
     for(let i=0;i<16 && await composer.inputValue()!==draft;i++) {
       await a.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
     }
     assert.equal(await composer.inputValue(),draft);
-    await composer.click();
     await a.keyboard.press('End');
     await a.keyboard.press('Shift+Enter');
     await a.keyboard.insertText('Dòng thứ hai');
@@ -136,6 +136,7 @@ async function run() {
     await a.context().grantPermissions(['clipboard-read','clipboard-write']);
     await click(a,'Mời kết bạn');
     const inviteDialog = a.getByRole('alertdialog');
+    await inviteDialog.waitFor();
     assert.equal(await inviteDialog.getByRole('button',{name:/Sao chép/}).count(),1);
     await click(a,'Sao chép lời mời');
     const invitation = await a.evaluate(() => navigator.clipboard.readText());
