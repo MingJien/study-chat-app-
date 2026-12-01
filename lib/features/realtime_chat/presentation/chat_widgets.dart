@@ -1,7 +1,11 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 
 import '../domain/chat.dart';
+import '../data/chat_repository.dart';
 
 String readableError(Object? error) {
   if (error is ChatFailure) return error.message;
@@ -32,18 +36,60 @@ String timeLabel(int ms, {bool full = false}) {
   return '${d.day}/${d.month}${full ? ' · $hm' : ''}';
 }
 
-class ChatAvatar extends StatelessWidget {
+class ChatAvatar extends StatefulWidget {
   const ChatAvatar(
     this.name, {
     super.key,
     this.group = false,
     this.online = false,
     this.avatar = '',
+    this.repo,
+    this.uid,
+    this.encodedPhoto,
+    this.radius = 20,
   });
   final String name, avatar;
   final bool group, online;
+  final ChatRepository? repo;
+  final String? uid, encodedPhoto;
+  final double radius;
+
   @override
-  Widget build(BuildContext context) {
+  State<ChatAvatar> createState() => _ChatAvatarState();
+}
+
+class _ChatAvatarState extends State<ChatAvatar> {
+  late var photo = watchPhoto();
+  Stream<Object?>? watchPhoto() => widget.uid == null
+      ? null
+      : widget.repo?.value('profilePhotos/${widget.uid}');
+
+  @override
+  void didUpdateWidget(ChatAvatar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.uid != widget.uid || oldWidget.repo != widget.repo) {
+      photo = watchPhoto();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => StreamBuilder(
+    stream: photo,
+    builder: (_, snap) =>
+        avatarView(context, widget.encodedPhoto ?? snap.data as String?),
+  );
+
+  Widget avatarView(BuildContext context, String? encodedPhoto) {
+    final name = widget.name, avatar = widget.avatar;
+    final group = widget.group, online = widget.online;
+    Uint8List? pixels;
+    if (encodedPhoto != null && !group) {
+      try {
+        pixels = base64Decode(encodedPhoto);
+      } on FormatException {
+        // Older or invalid uploads fall back to initials.
+      }
+    }
     final colors = Theme.of(context).colorScheme;
     final words = name
         .trim()
@@ -59,6 +105,7 @@ class ChatAvatar extends StatelessWidget {
     return Stack(
       children: [
         CircleAvatar(
+          radius: widget.radius,
           backgroundColor: group || alt
               ? colors.tertiaryContainer
               : colors.secondaryContainer,
@@ -75,6 +122,17 @@ class ChatAvatar extends StatelessWidget {
                   ),
                 ),
         ),
+        if (pixels != null)
+          Positioned.fill(
+            child: ClipOval(
+              child: Image.memory(
+                pixels,
+                fit: BoxFit.cover,
+                semanticLabel: 'Ảnh đại diện $name',
+                errorBuilder: (_, error, stack) => const SizedBox.shrink(),
+              ),
+            ),
+          ),
         if (online)
           Positioned(
             right: 0,

@@ -33,13 +33,12 @@ class _AppShellState extends State<AppShell> {
   ChatSummary? notification;
   Timer? dismissNotice;
   late final StreamSubscription<List<ChatSummary>> notices;
+  late final contactRequests = widget.repo.value('contacts/${widget.repo.uid}');
   @override
   void initState() {
     super.initState();
-    final invite = Uri.base.queryParameters['invite'];
-    if (invite != null &&
-        invite != widget.repo.uid &&
-        RegExp(r'^[a-zA-Z0-9_-]{1,128}$').hasMatch(invite)) {
+    final invite = inviteUid(Uri.base.queryParameters['invite'] ?? '');
+    if (invite != null && invite != widget.repo.uid) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
           Navigator.pushNamed(context, '/profile', arguments: invite);
@@ -100,6 +99,33 @@ class _AppShellState extends State<AppShell> {
           ],
         ),
         actions: [
+          StreamBuilder(
+            stream: contactRequests,
+            builder: (_, s) {
+              final count = fields(s.data).values
+                  .where((value) => value == 'received')
+                  .length;
+              return IconButton(
+                tooltip: count > 0
+                    ? 'Lời mời kết bạn · $count đã nhận'
+                    : 'Lời mời kết bạn',
+                icon: Badge.count(
+                  count: count,
+                  isLabelVisible: count > 0,
+                  child: const Icon(Icons.person_add_alt_1_outlined),
+                ),
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(
+                    builder: (_) => Scaffold(
+                      appBar: AppBar(title: const Text('Lời mời kết bạn')),
+                      body: ContactsPage(repo, initialTab: 2),
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
           IconButton(
             tooltip: 'Câu mình đang theo dõi',
             icon: Badge(

@@ -267,7 +267,9 @@ extension _ChatTools on _ChatScreenState {
         ('reply', 'Trả lời'),
         if (m.kind == 'image')
           ('anchor', 'Hỏi ngay trên ảnh')
-        else if (m.kind != 'file')
+        else if (m.kind == 'file')
+          ('anchor', 'Hỏi về tệp này')
+        else
           ('anchor', 'Chọn đoạn chữ để hỏi'),
         for (final s in ['👍', '❤️', '💡', '🎉']) (s, s),
         ('pin', info['pinned'] == true ? 'Bỏ ghim tin' : 'Ghim tin nhắn'),
@@ -285,11 +287,21 @@ extension _ChatTools on _ChatScreenState {
           replying = m;
           question = false;
           draftAnchor = null;
+          retryId = null;
         });
+        inputFocus.requestFocus();
         break;
       case 'anchor':
         if (m.kind == 'image') {
           await openImageQuestions(m, picking: true);
+        } else if (m.kind == 'file') {
+          refresh(() {
+            replying = m;
+            question = true;
+            draftAnchor = null;
+            retryId = null;
+          });
+          inputFocus.requestFocus();
         } else {
           await openTextQuestions(m);
         }
@@ -386,6 +398,8 @@ extension _ChatTools on _ChatScreenState {
         context,
         'Biệt danh riêng · để trống để đặt lại',
         50,
+        initial:
+            prefs[key == 'self' ? 'selfName' : 'nickname'] as String? ?? '',
       );
       if (name != null) {
         await repo.preference(
@@ -395,12 +409,6 @@ extension _ChatTools on _ChatScreenState {
         );
       }
       return;
-    }
-    var keyword = '';
-    if (key == 'search') {
-      final text = await askText(context, 'Tìm trong lịch sử tin nhắn', 100);
-      if (text == null || text.isEmpty) return;
-      keyword = text;
     }
     final cached = await repo.getCachedMessages(chat.id);
     final List<ChatMessage> found;
@@ -422,19 +430,9 @@ extension _ChatTools on _ChatScreenState {
         }
       }
     } else {
-      found = repo.online
-          ? await repo.search(
-              chat.id,
-              keyword,
-              kind: (key == 'study' || key == 'review') ? 'question' : null,
-            )
-          : cached.reversed
-                .where(
-                  (r) =>
-                      !r.recalled &&
-                      r.content.toLowerCase().contains(keyword.toLowerCase()),
-                )
-                .toList();
+      found = key == 'pins'
+          ? cached.reversed.where((m) => !m.recalled).toList()
+          : await repo.studyQuestions(chat.id, prefs);
     }
     if (!mounted) return;
     final answers = <String, String>{};
@@ -461,9 +459,22 @@ extension _ChatTools on _ChatScreenState {
     if (key == 'review') {
       final cards = found.where((m) => answers.containsKey(m.id)).toList();
       if (cards.isEmpty) {
-        throw const ChatFailure(
-          'Chốt một đáp án trong hội thoại để tạo thẻ tự ôn.',
+        await showDialog<void>(
+          context: context,
+          builder: (c) => AlertDialog(
+            title: const Text('Thẻ tự ôn'),
+            content: const Text(
+              'Tạo câu hỏi, trả lời câu đó rồi chọn Chốt làm đáp án trên tin trả lời để có thẻ ôn.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(c),
+                child: const Text('Đóng'),
+              ),
+            ],
+          ),
         );
+        return;
       }
       var index = 0, known = 0, revealed = false;
       await showDialog<void>(
@@ -535,11 +546,17 @@ extension _ChatTools on _ChatScreenState {
                   ? 'Sổ đáp án'
                   : key == 'pins'
                   ? 'Tin đã ghim'
-                  : 'Kết quả tìm kiếm',
+                  : 'Câu hỏi học tập',
               style: Theme.of(c).textTheme.titleLarge,
             ),
             if (shown.isEmpty)
-              const ListTile(title: Text('Chưa có tin phù hợp.')),
+              ListTile(
+                title: Text(
+                  key == 'study'
+                      ? 'Chưa có câu hỏi. Mở nút + để đặt câu hỏi học tập.'
+                      : 'Chưa có tin đã ghim.',
+                ),
+              ),
             for (final m in shown)
               ListTile(
                 title: Text(m.content),
@@ -548,6 +565,11 @@ extension _ChatTools on _ChatScreenState {
                       ? (answers[m.id] ?? 'Chưa có đáp án hiển thị')
                       : timeLabel(m.createdAt, full: true),
                 ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () {
+                  Navigator.pop(c);
+                  perform(() => focusMessage(m));
+                },
               ),
           ],
         ),

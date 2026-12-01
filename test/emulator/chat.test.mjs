@@ -126,6 +126,15 @@ test('TV2 · Firebase Auth, RTDB và quyền theo hội thoại',async t=>{
     await ok(request(b,'PATCH','',save('selected',source,textAnchor)));
     await ok(request(b,'PATCH','',save('point',image,point)));
     assert.deepEqual(await ok(request(a,'GET',idx(image,'point'))),point);
+    const questions = await ok(request(a,'GET','messages/'+id,undefined,{
+      orderBy:'"kind"',equalTo:'"question"',limitToLast:'100',
+    }));
+    assert.equal(questions.selected.kind,'question');
+    assert.ok(!questions[source]);
+    const before = await ok(request(a,'GET','messages/'+id,undefined,{
+      orderBy:'"createdAt"',limitToFirst:'8',
+    }));
+    assert.ok(Object.keys(before).length <= 8);
     await denied(request(c,'GET',idx(image,'point')));
     const original=await ok(request(b,'GET',messages+'point'));
     const recalled={senderId:b.localId,createdAt:original.createdAt,content:'Tin nhắn đã thu hồi',recalled:true};
@@ -170,6 +179,13 @@ test('TV2 · Firebase Auth, RTDB và quyền theo hội thoại',async t=>{
     assert.equal(await ok(request(b,'GET',privateRow(b))),null);
   });
   await t.test('Invitation acceptance and community publishing',async()=>{
+    const avatar='profilePhotos/'+a.localId;
+    await denied(request(b,'PUT',avatar,'YWJj'));
+    await denied(request(a,'PUT',avatar,'invalid image data!'));
+    await ok(request(a,'PUT',avatar,'YWJj'));
+    assert.equal(await ok(request(b,'GET',avatar)),'YWJj');
+    await denied(request(null,'GET',avatar));
+    await ok(request(a,'DELETE',avatar));
     const ab='contacts/'+a.localId+'/'+b.localId,ba='contacts/'+b.localId+'/'+a.localId;
     await ok(request(a,'PATCH','',{[ab]:'sent',[ba]:'received'}));
     await denied(request(a,'PATCH','',{[ab]:'friends',[ba]:'friends'}));

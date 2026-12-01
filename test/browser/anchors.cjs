@@ -65,7 +65,7 @@ async function run() {
     await c.getByRole('button',{name:/^Back(?: Back)?$/}).click();
     await send(a, schedule);
     await open(c);
-    await c.getByRole('button',{name:/Trong lúc bạn vắng/}).click();
+    await c.getByRole('button',{name:/Tóm tắt đoạn chat/}).click();
     await c.getByRole('button',{name:/Mốc thời gian được nhắc.*Chốt lịch nộp bài lúc 19h/}).click();
     await messageVisible(c,'Tin nhắn gốc');
     await click(c,'Đóng');

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -16,6 +17,7 @@ import 'followed_questions.dart';
 part 'chat_tools.dart';
 part 'anchored_questions.dart';
 part 'chat_catch_up.dart';
+part 'chat_navigation.dart';
 
 class ChatScreen extends StatefulWidget {
   const ChatScreen(this.repo, this.chat, {super.key});
@@ -35,6 +37,17 @@ class _ChatScreenState extends State<ChatScreen> {
   late final preferences = repo.value('chatPrefs/${repo.uid}/${chat.id}');
   late final readPoint = repo.watchReadPoint(chat.id);
   late final AppLifecycleListener lifecycle;
+  late final Stream<Object?> conversationName;
+  final searchInput = TextEditingController();
+  final searchFocus = FocusNode();
+  Timer? searchDelay;
+  int searchRevision = 0, focusRevision = 0, matchIndex = 0;
+  bool searching = false, searchLoading = false;
+  String? searchError, focusedMessage;
+  final focusRow = GlobalKey();
+  List<ChatMessage> matches = [], liveMessages = [];
+  List<ChatMessage>? history;
+  Map<String, dynamic> currentPrefs = {};
   final inputFocus = FocusNode();
   ChatReadPoint? catchUpStart, lastRead, requestedRead;
   bool wasAway = true, showCatchUp = false;
@@ -56,6 +69,11 @@ class _ChatScreenState extends State<ChatScreen> {
     );
     scroll.addListener(saveReadPoint);
     feed = repo.watchMessages(chat.id, chat.type);
+    conversationName = repo.value(
+      chat.peerUid == null
+          ? 'rooms/${chat.id}/roomName'
+          : 'profiles/${chat.peerUid}/displayName',
+    );
     notice = chat.type == ChatType.group
         ? repo.value('roomNotices/${chat.id}')
         : null;
@@ -65,6 +83,9 @@ class _ChatScreenState extends State<ChatScreen> {
   @override
   void dispose() {
     input.dispose();
+    searchDelay?.cancel();
+    searchInput.dispose();
+    searchFocus.dispose();
     inputFocus.dispose();
     lifecycle.dispose();
     scroll.dispose();
@@ -73,6 +94,10 @@ class _ChatScreenState extends State<ChatScreen> {
 
   void refresh(VoidCallback change) => setState(change);
   void jump() {
+    if (history != null || focusedMessage != null) {
+      returnToLatest();
+      return;
+    }
     if (scroll.hasClients) scroll.jumpTo(scroll.position.maxScrollExtent);
     if (showJump) setState(() => showJump = false);
   }
@@ -80,6 +105,10 @@ class _ChatScreenState extends State<ChatScreen> {
   void arrived(List<ChatMessage> rows) {
     final next = rows.lastOrNull?.id;
     if (next == null || next == lastId) return;
+    if (focusedMessage != null || history != null) {
+      lastId = next;
+      return;
+    }
     final near =
         lastId == null ||
         !scroll.hasClients ||
@@ -118,6 +147,7 @@ class _ChatScreenState extends State<ChatScreen> {
       );
       if (!mounted) return;
       input.clear();
+      if (!searching && focusedMessage != null) returnToLatest();
       replying = null;
       draftAnchor = null;
       question = false;
@@ -144,75 +174,106 @@ class _ChatScreenState extends State<ChatScreen> {
     Map<String, dynamic> prefs,
   ) {
     final colors = Theme.of(context).colorScheme;
+    currentPrefs = prefs;
     return Scaffold(
       appBar: AppBar(
         titleSpacing: 0,
-        actions: [
-          PopupMenuButton<String>(
-            tooltip: 'Công cụ hội thoại',
-            onSelected: (v) => perform(() => chatTool(v, meta, prefs)),
-            itemBuilder: (_) => [
-              for (final (key, label) in [
-                ('search', 'Tìm tin nhắn'),
-                ('catchup', 'Tóm tắt khi bạn vắng'),
-                ('pins', 'Tin nhắn đã ghim'),
-                ('study', 'Sổ đáp án'),
-                ('following', 'Câu mình đang theo dõi'),
-                ('review', 'Thẻ tự ôn'),
-                ('nick', 'Biệt danh đối phương / phòng'),
-                ('self', 'Biệt danh của tôi'),
-                if (chat.peerUid != null) ('profile', 'Xem hồ sơ'),
-              ])
-                PopupMenuItem(value: key, child: Text(label)),
-            ],
-          ),
-        ],
-        title: Row(
-          children: [
-            ChatAvatar(
-              chat.title,
-              group: chat.type == ChatType.group,
-              avatar: chat.avatar,
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+        actions: searching
+            ? []
+            : [
+                IconButton(
+                  tooltip: 'Tìm tin nhắn',
+                  onPressed: openSearch,
+                  icon: const Icon(Icons.search),
+                ),
+                PopupMenuButton<String>(
+                  tooltip: 'Công cụ hội thoại',
+                  onSelected: (v) => perform(() => chatTool(v, meta, prefs)),
+                  itemBuilder: (_) => [
+                    for (final (key, label) in [
+                      ('catchup', 'Tóm tắt đoạn chat'),
+                      ('pins', 'Tin nhắn đã ghim'),
+                      ('study', 'Sổ đáp án'),
+                      ('following', 'Câu mình đang theo dõi'),
+                      ('review', 'Thẻ tự ôn'),
+                      ('nick', 'Biệt danh đối phương / phòng'),
+                      ('self', 'Biệt danh của tôi'),
+                      if (chat.peerUid != null) ('profile', 'Xem hồ sơ'),
+                    ])
+                      PopupMenuItem(value: key, child: Text(label)),
+                  ],
+                ),
+              ],
+        title: searching
+            ? searchField()
+            : Row(
                 children: [
-                  Text(
-                    prefs['nickname'] as String? ?? chat.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.titleMedium
-                        ?.copyWith(fontWeight: FontWeight.bold),
+                  ChatAvatar(
+                    chat.title,
+                    group: chat.type == ChatType.group,
+                    avatar: chat.avatar,
+                    repo: repo,
+                    uid: chat.peerUid,
                   ),
-                  if (presence != null)
-                    StreamBuilder(
-                      stream: presence,
-                      builder: (_, s) {
-                        final p = s.data;
-                        return Text(
-                          p == null
-                              ? 'Chat riêng'
-                              : p.online
-                              ? 'Đang trực tuyến'
-                              : p.lastSeen == null
-                              ? 'Ngoại tuyến'
-                              : 'Hoạt động ${timeLabel(p.lastSeen!, full: true)}',
-                          style: Theme.of(context).textTheme.labelSmall,
-                        );
-                      },
-                    )
-                  else
-                    Text(
-                      'Phòng thảo luận',
-                      style: Theme.of(context).textTheme.labelSmall,
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        StreamBuilder(
+                          stream: conversationName,
+                          builder: (_, s) => Row(
+                            children: [
+                              if (prefs['pinned'] == true)
+                                const Padding(
+                                  padding: EdgeInsets.only(right: 4),
+                                  child: Icon(
+                                    Icons.push_pin,
+                                    size: 14,
+                                    semanticLabel: 'Đã ghim hội thoại',
+                                  ),
+                                ),
+                              Flexible(
+                                child: Text(
+                                  prefs['nickname'] as String? ??
+                                      s.data as String? ??
+                                      chat.title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context).textTheme.titleMedium
+                                      ?.copyWith(fontWeight: FontWeight.bold),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (presence != null)
+                          StreamBuilder(
+                            stream: presence,
+                            builder: (_, s) {
+                              final p = s.data;
+                              return Text(
+                                p == null
+                                    ? 'Chat riêng'
+                                    : p.online
+                                    ? 'Đang trực tuyến'
+                                    : p.lastSeen == null
+                                    ? 'Ngoại tuyến'
+                                    : 'Hoạt động ${timeLabel(p.lastSeen!, full: true)}',
+                                style: Theme.of(context).textTheme.labelSmall,
+                              );
+                            },
+                          )
+                        else
+                          Text(
+                            'Phòng thảo luận',
+                            style: Theme.of(context).textTheme.labelSmall,
+                          ),
+                      ],
                     ),
+                  ),
                 ],
               ),
-            ),
-          ],
-        ),
       ),
       body: SafeArea(
         child: Center(
@@ -225,8 +286,12 @@ class _ChatScreenState extends State<ChatScreen> {
                 builder: (context, s) {
                   final data = s.data;
                   final cached = data?.cached ?? false;
+                  liveMessages = data?.messages ?? [];
+                  final timeline = history == null
+                      ? liveMessages
+                      : repo.visible(history!, prefs);
                   trackReading(
-                    data,
+                    history == null && focusedMessage == null ? data : null,
                     checkpoint.data,
                     ModalRoute.isCurrentOf(context) == true &&
                         !s.hasError &&
@@ -240,11 +305,16 @@ class _ChatScreenState extends State<ChatScreen> {
                       !sending;
                   return Column(
                     children: [
-                      if (showCatchUp && repo.online && !cached && !s.hasError)
+                      if (searching) searchControls(),
+                      if (!searching &&
+                          showCatchUp &&
+                          repo.online &&
+                          !cached &&
+                          !s.hasError)
                         ListTile(
                           dense: true,
                           leading: const Icon(Icons.summarize_outlined),
-                          title: const Text('Trong lúc bạn vắng'),
+                          title: const Text('Tóm tắt đoạn chat'),
                           subtitle: const Text(
                             'Xem nhanh những tin mới trong cuộc trò chuyện',
                           ),
@@ -301,234 +371,235 @@ class _ChatScreenState extends State<ChatScreen> {
                               )
                             : Builder(
                                 builder: (_) {
-                                  arrived(data.messages);
+                                  arrived(liveMessages);
+                                  final focused = focusedMessage != null;
                                   return Stack(
                                     children: [
-                                      ListView.builder(
-                                        controller: scroll,
-                                        padding: const EdgeInsets.all(16),
-                                        itemCount: data.messages.length,
-                                        itemBuilder: (_, i) {
-                                          final m = data.messages[i];
-                                          final own = m.senderId == repo.uid;
-                                          final stream = profiles.putIfAbsent(
-                                            m.senderId,
-                                            () => repo
-                                                .value('profiles/${m.senderId}')
-                                                .shareReplay(maxSize: 1),
-                                          );
-                                          // Share a profile subscription through a single header per sender run.
-                                          final first =
-                                              i == 0 ||
-                                              data.messages[i - 1].senderId !=
-                                                  m.senderId;
-                                          final info = fields(meta[m.id]);
-                                          final marks = questionMarks(
-                                            fields(info['anchors']),
-                                            prefs,
-                                          );
-                                          final followers = fields(
-                                            info['followers'],
-                                          );
-                                          final following =
-                                              followers[repo.uid] == true;
-                                          final target = data.messages
-                                              .where(
-                                                (row) => row.id == m.replyTo,
-                                              )
-                                              .firstOrNull;
-                                          return Column(
-                                            key: ValueKey(m.id),
-                                            crossAxisAlignment: own
-                                                ? CrossAxisAlignment.end
-                                                : CrossAxisAlignment.start,
-                                            children: [
-                                              if (m.replyTo != null)
-                                                TextButton(
-                                                  onPressed: () => perform(
-                                                    () => m.anchor != null
-                                                        ? openAnchorSource(m)
-                                                        : showOriginal(
-                                                            m.replyTo!,
-                                                            data.messages,
-                                                          ),
-                                                  ),
-                                                  child: Text(
-                                                    replyLabel(
-                                                      m,
-                                                      target,
-                                                      prefs,
-                                                    ),
-                                                    maxLines: 2,
-                                                    overflow:
-                                                        TextOverflow.ellipsis,
-                                                  ),
+                                      messageList(timeline, focused, (i) {
+                                        final m = timeline[i];
+                                        final own = m.senderId == repo.uid;
+                                        final stream = profiles.putIfAbsent(
+                                          m.senderId,
+                                          () => repo
+                                              .value('profiles/${m.senderId}')
+                                              .shareReplay(maxSize: 1),
+                                        );
+                                        // Share a profile subscription through a single header per sender run.
+                                        final first =
+                                            i == 0 ||
+                                            timeline[i - 1].senderId !=
+                                                m.senderId;
+                                        final info = fields(meta[m.id]);
+                                        final marks = questionMarks(
+                                          fields(info['anchors']),
+                                          prefs,
+                                        );
+                                        final followers = fields(
+                                          info['followers'],
+                                        );
+                                        final following =
+                                            followers[repo.uid] == true;
+                                        final target = timeline
+                                            .where((row) => row.id == m.replyTo)
+                                            .firstOrNull;
+                                        return Column(
+                                          key: m.id == focusedMessage
+                                              ? focusRow
+                                              : ValueKey(m.id),
+                                          crossAxisAlignment: own
+                                              ? CrossAxisAlignment.end
+                                              : CrossAxisAlignment.start,
+                                          children: [
+                                            if (m.replyTo != null)
+                                              TextButton(
+                                                onPressed: () => perform(
+                                                  () => m.anchor != null
+                                                      ? openAnchorSource(m)
+                                                      : jumpToOriginal(
+                                                          m.replyTo!,
+                                                          timeline,
+                                                        ),
                                                 ),
-                                              if (m.kind == 'question')
-                                                Text(
-                                                  info['answer'] == null
-                                                      ? '❓ Câu hỏi đang mở'
-                                                      : '✅ Đã chốt đáp án',
+                                                child: Text(
+                                                  replyLabel(m, target, prefs),
+                                                  maxLines: 2,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
                                                 ),
-                                              if (info['pinned'] == true &&
-                                                  !m.recalled)
-                                                const Text('📌 Đã ghim'),
-                                              if (!cached &&
-                                                  m.kind == 'image' &&
-                                                  !m.recalled)
-                                                _ImagePreview(
-                                                  key: ValueKey(m.id),
-                                                  repo: repo,
-                                                  cid: chat.id,
-                                                  message: m,
-                                                  onTap: () => perform(
-                                                    () => openImageQuestions(m),
-                                                  ),
-                                                ),
-                                              MessageBubble(
-                                                message: m,
-                                                marks: marks.values,
-                                                onAsk:
-                                                    enabled &&
-                                                        !m.recalled &&
-                                                        m.kind != 'image' &&
-                                                        m.kind != 'file'
-                                                    ? (anchor) =>
-                                                          startAnchoredQuestion(
-                                                            m,
-                                                            anchor,
-                                                          )
-                                                    : null,
-                                                nickname:
-                                                    (own
-                                                            ? prefs['selfName']
-                                                            : (m.senderId ==
-                                                                      chat.peerUid
-                                                                  ? prefs['nickname']
-                                                                  : null))
-                                                        as String?,
-                                                own: own,
-                                                showAuthor: first,
-                                                profile: first && !cached
-                                                    ? stream
-                                                    : null,
-                                                fallback: own
-                                                    ? 'Bạn'
-                                                    : chat.peerUid == m.senderId
-                                                    ? chat.title
-                                                    : 'Bạn học',
-                                                onProfile: () =>
-                                                    Navigator.pushNamed(
-                                                      context,
-                                                      '/profile',
-                                                      arguments: m.senderId,
-                                                    ),
                                               ),
-                                              if (marks.isNotEmpty &&
-                                                  !m.recalled &&
-                                                  !cached)
-                                                TextButton.icon(
-                                                  onPressed: () => perform(
-                                                    () => m.kind == 'image'
-                                                        ? openImageQuestions(m)
-                                                        : openTextQuestions(m),
-                                                  ),
-                                                  icon: const Icon(
-                                                    Icons.location_on_outlined,
-                                                  ),
-                                                  label: Text(
-                                                    '${marks.length} câu hỏi tại đây',
-                                                  ),
+                                            if (m.kind == 'question')
+                                              Text(
+                                                info['answer'] == null
+                                                    ? '❓ Câu hỏi đang mở'
+                                                    : '✅ Đã chốt đáp án',
+                                              ),
+                                            if (info['pinned'] == true &&
+                                                !m.recalled)
+                                              const Text('📌 Đã ghim'),
+                                            if (!cached &&
+                                                m.kind == 'image' &&
+                                                !m.recalled)
+                                              _ImagePreview(
+                                                key: ValueKey(m.id),
+                                                repo: repo,
+                                                cid: chat.id,
+                                                message: m,
+                                                onTap: () => perform(
+                                                  () => openImageQuestions(m),
                                                 ),
-                                              if (m.kind == 'question' &&
-                                                  !m.recalled &&
-                                                  !cached)
-                                                Wrap(
-                                                  crossAxisAlignment:
-                                                      WrapCrossAlignment.center,
-                                                  children: [
-                                                    if (!own)
-                                                      TextButton.icon(
-                                                        onPressed: enabled
-                                                            ? () => perform(
-                                                                () => repo
-                                                                    .followQuestion(
-                                                                      chat.id,
-                                                                      m.id,
-                                                                      !following,
-                                                                    ),
-                                                              )
-                                                            : null,
-                                                        icon: Icon(
-                                                          following
-                                                              ? Icons
-                                                                    .bookmark_added
-                                                              : Icons
-                                                                    .pan_tool_alt_outlined,
-                                                        ),
-                                                        label: Text(
-                                                          following
-                                                              ? 'Đang theo dõi'
-                                                              : 'Mình cũng đang bí',
-                                                        ),
-                                                      ),
-                                                    if (followers.isNotEmpty)
-                                                      Text(
-                                                        '${followers.length} bạn cùng vướng',
-                                                      ),
-                                                  ],
+                                              ),
+                                            MessageBubble(
+                                              message: m,
+                                              repo: cached ? null : repo,
+                                              highlighted:
+                                                  m.id == focusedMessage,
+                                              searchTerm:
+                                                  m.id == focusedMessage &&
+                                                      searching
+                                                  ? searchInput.text.trim()
+                                                  : '',
+                                              marks: marks.values,
+                                              onAsk:
+                                                  enabled &&
+                                                      !m.recalled &&
+                                                      m.kind != 'image' &&
+                                                      m.kind != 'file'
+                                                  ? (anchor) =>
+                                                        startAnchoredQuestion(
+                                                          m,
+                                                          anchor,
+                                                        )
+                                                  : null,
+                                              nickname:
+                                                  (own
+                                                          ? prefs['selfName']
+                                                          : (m.senderId ==
+                                                                    chat.peerUid
+                                                                ? prefs['nickname']
+                                                                : null))
+                                                      as String?,
+                                              own: own,
+                                              showAuthor: first,
+                                              profile: first && !cached
+                                                  ? stream
+                                                  : null,
+                                              fallback: own
+                                                  ? 'Bạn'
+                                                  : chat.peerUid == m.senderId
+                                                  ? chat.title
+                                                  : 'Bạn học',
+                                              onProfile: () =>
+                                                  Navigator.pushNamed(
+                                                    context,
+                                                    '/profile',
+                                                    arguments: m.senderId,
+                                                  ),
+                                            ),
+                                            if (marks.isNotEmpty &&
+                                                !m.recalled &&
+                                                !cached)
+                                              TextButton.icon(
+                                                onPressed: () => perform(
+                                                  () => m.kind == 'image'
+                                                      ? openImageQuestions(m)
+                                                      : openTextQuestions(m),
                                                 ),
+                                                icon: const Icon(
+                                                  Icons.location_on_outlined,
+                                                ),
+                                                label: Text(
+                                                  '${marks.length} câu hỏi tại đây',
+                                                ),
+                                              ),
+                                            if (m.kind == 'question' &&
+                                                !m.recalled &&
+                                                !cached)
                                               Wrap(
                                                 crossAxisAlignment:
                                                     WrapCrossAlignment.center,
                                                 children: [
-                                                  if (!m.recalled)
-                                                    for (final emoji in fields(
-                                                      info['reactions'],
-                                                    ).values.toSet())
-                                                      Text(
-                                                        '$emoji ${fields(info['reactions']).values.where((e) => e == emoji).length} ',
-                                                      ),
-                                                  if (!cached &&
-                                                      !m.recalled &&
-                                                      (m.kind == 'file' ||
-                                                          m.kind == 'image'))
+                                                  if (!own)
                                                     TextButton.icon(
-                                                      onPressed: () => perform(
-                                                        () => openAttachment(m),
-                                                      ),
-                                                      icon: const Icon(
-                                                        Icons.download,
+                                                      onPressed: enabled
+                                                          ? () => perform(
+                                                              () => repo
+                                                                  .followQuestion(
+                                                                    chat.id,
+                                                                    m.id,
+                                                                    !following,
+                                                                  ),
+                                                            )
+                                                          : null,
+                                                      icon: Icon(
+                                                        following
+                                                            ? Icons
+                                                                  .bookmark_added
+                                                            : Icons
+                                                                  .pan_tool_alt_outlined,
                                                       ),
                                                       label: Text(
-                                                        m.kind == 'image'
-                                                            ? 'Xem ảnh'
-                                                            : 'Tải tệp',
+                                                        following
+                                                            ? 'Đang theo dõi'
+                                                            : 'Mình cũng đang bí',
                                                       ),
                                                     ),
-                                                  IconButton(
-                                                    tooltip:
-                                                        'Tùy chọn tin nhắn',
-                                                    icon: const Icon(
-                                                      Icons.more_horiz,
+                                                  if (followers.isNotEmpty)
+                                                    Text(
+                                                      '${followers.length} bạn cùng vướng',
                                                     ),
-                                                    onPressed: cached
-                                                        ? null
-                                                        : () => perform(
-                                                            () => messageTools(
-                                                              m,
-                                                              info,
-                                                              data.messages,
-                                                            ),
-                                                          ),
-                                                  ),
                                                 ],
                                               ),
-                                            ],
-                                          );
-                                        },
-                                      ),
-                                      if (showJump)
+                                            Wrap(
+                                              crossAxisAlignment:
+                                                  WrapCrossAlignment.center,
+                                              children: [
+                                                if (!m.recalled)
+                                                  for (final emoji in fields(
+                                                    info['reactions'],
+                                                  ).values.toSet())
+                                                    Text(
+                                                      '$emoji ${fields(info['reactions']).values.where((e) => e == emoji).length} ',
+                                                    ),
+                                                if (!cached &&
+                                                    !m.recalled &&
+                                                    (m.kind == 'file' ||
+                                                        m.kind == 'image'))
+                                                  TextButton.icon(
+                                                    onPressed: () => perform(
+                                                      () => openAttachment(m),
+                                                    ),
+                                                    icon: const Icon(
+                                                      Icons.download,
+                                                    ),
+                                                    label: Text(
+                                                      m.kind == 'image'
+                                                          ? 'Xem ảnh'
+                                                          : 'Tải tệp',
+                                                    ),
+                                                  ),
+                                                IconButton(
+                                                  tooltip: 'Tùy chọn tin nhắn',
+                                                  icon: const Icon(
+                                                    Icons.more_horiz,
+                                                  ),
+                                                  onPressed: cached
+                                                      ? null
+                                                      : () => perform(
+                                                          () => messageTools(
+                                                            m,
+                                                            info,
+                                                            timeline,
+                                                          ),
+                                                        ),
+                                                ),
+                                              ],
+                                            ),
+                                          ],
+                                        );
+                                      }),
+                                      if (showJump ||
+                                          history != null ||
+                                          focused)
                                         Positioned(
                                           bottom: 8,
                                           right: 12,
@@ -661,6 +732,9 @@ class MessageBubble extends StatelessWidget {
     this.nickname,
     this.onAsk,
     this.marks = const [],
+    this.highlighted = false,
+    this.searchTerm = '',
+    this.repo,
   });
   final ChatMessage message;
   final bool own, showAuthor;
@@ -670,6 +744,9 @@ class MessageBubble extends StatelessWidget {
   final VoidCallback onProfile;
   final ValueChanged<QuestionAnchor>? onAsk;
   final Iterable<QuestionAnchor> marks;
+  final bool highlighted;
+  final String searchTerm;
+  final ChatRepository? repo;
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
@@ -694,6 +771,8 @@ class MessageBubble extends StatelessWidget {
                     icon: ChatAvatar(
                       name,
                       avatar: p['avatarId'] as String? ?? '',
+                      repo: repo,
+                      uid: message.senderId,
                     ),
                     label: Text(nickname ?? (own ? 'Bạn' : name)),
                   );
@@ -703,10 +782,15 @@ class MessageBubble extends StatelessWidget {
               margin: const EdgeInsets.only(bottom: 4),
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
               decoration: BoxDecoration(
-                color: own
+                color: highlighted
+                    ? colors.tertiaryContainer
+                    : own
                     ? colors.primaryContainer
                     : colors.surfaceContainerHigh,
                 borderRadius: BorderRadius.circular(16),
+                border: highlighted
+                    ? Border.all(color: colors.tertiary, width: 2)
+                    : null,
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
@@ -717,6 +801,7 @@ class MessageBubble extends StatelessWidget {
                         ? Theme.of(context).textTheme.headlineMedium
                         : null,
                     marks: message.recalled ? const [] : marks,
+                    searchTerm: searchTerm,
                     onAsk: onAsk,
                   ),
                   const SizedBox(height: 3),

@@ -18,7 +18,17 @@
         },
         "bio": {
           ".validate": "newData.isString() && newData.val().length <= 150"
+        },
+        "description": {
+          ".validate": "newData.isString() && newData.val().length <= 100"
         }
+      }
+    },
+    "profilePhotos": {
+      "$uid": {
+        ".read": "auth != null",
+        ".write": "auth != null && auth.uid == $uid && root.child('profiles').child($uid).exists()",
+        ".validate": "newData.isString() && newData.val().length <= 150000 && newData.val().matches(/^[A-Za-z0-9+\\/=]+$/)"
       }
     },
     "rooms": {
@@ -80,9 +90,9 @@
     "messages": {
       "$cid": {
         ".indexOn": [
-          "createdAt"
+          "createdAt", "kind"
         ],
-        ".read": "auth != null && (((root.child('directChats').child($cid).child('first').val() == auth.uid || root.child('directChats').child($cid).child('second').val() == auth.uid)) || ($cid.beginsWith('room_') && root.child('roomMembers').child($cid).child(auth.uid).exists())) && query.orderByChild == 'createdAt' && query.limitToLast != null && query.limitToLast <= 30",
+        ".read": "auth != null && (((root.child('directChats').child($cid).child('first').val() == auth.uid || root.child('directChats').child($cid).child('second').val() == auth.uid)) || ($cid.beginsWith('room_') && root.child('roomMembers').child($cid).child(auth.uid).exists())) && ((query.orderByChild == 'createdAt' && ((query.limitToLast != null && query.limitToLast <= 30) || (query.limitToFirst != null && query.limitToFirst <= 30))) || (query.orderByChild == 'kind' && query.equalTo == 'question' && query.limitToLast != null && query.limitToLast <= 100))",
         "$mid": {
           ".read": "auth != null && (((root.child('directChats').child($cid).child('first').val() == auth.uid || root.child('directChats').child($cid).child('second').val() == auth.uid)) || ($cid.beginsWith('room_') && root.child('roomMembers').child($cid).child(auth.uid).exists()))",
           ".write": "auth != null && (((root.child('directChats').child($cid).child('first').val() == auth.uid || root.child('directChats').child($cid).child('second').val() == auth.uid)) || ($cid.beginsWith('room_') && root.child('roomMembers').child($cid).child(auth.uid).exists())) && newData.exists() && ((!data.exists() && !newData.child('recalled').exists()) || (data.child('senderId').val() == auth.uid && !data.child('recalled').exists() && newData.child('recalled').val() == true && newData.child('createdAt').val() == data.child('createdAt').val() && newData.child('content').val() == 'Tin nhắn đã thu hồi' && !newData.child('kind').exists() && !newData.child('replyTo').exists()))",

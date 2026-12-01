@@ -6,11 +6,13 @@ class _QuestionText extends StatefulWidget {
     this.style,
     this.marks = const [],
     this.onAsk,
+    this.searchTerm = '',
   });
   final String text;
   final TextStyle? style;
   final Iterable<QuestionAnchor> marks;
   final ValueChanged<QuestionAnchor>? onAsk;
+  final String searchTerm;
 
   @override
   State<_QuestionText> createState() => _QuestionTextState();
@@ -53,10 +55,12 @@ class _QuestionTextState extends State<_QuestionText> {
   Widget build(BuildContext context) {
     final text = widget.text;
     final marks = widget.marks.where((a) => a.excerpt(text) != null).toList();
+    final hits = searchRanges(text, widget.searchTerm);
     final edges = {
       0,
       text.length,
       for (final a in marks) ...[a.first, a.second],
+      for (final (start, end) in hits) ...[start, end],
     }.toList()..sort();
     final background = Theme.of(context).colorScheme.tertiaryContainer;
     final markedText = Theme.of(context).colorScheme.onTertiaryContainer;
@@ -66,11 +70,15 @@ class _QuestionTextState extends State<_QuestionText> {
           for (var i = 1; i < edges.length; i++)
             TextSpan(
               text: text.substring(edges[i - 1], edges[i]),
-              style:
-                  marks.any(
-                    (mark) =>
-                        mark.first <= edges[i - 1] && mark.second >= edges[i],
-                  )
+              style: hits.any((h) => h.$1 <= edges[i - 1] && h.$2 >= edges[i])
+                  ? TextStyle(
+                      backgroundColor: Theme.of(context).colorScheme.primary,
+                      color: Theme.of(context).colorScheme.onPrimary,
+                    )
+                  : marks.any(
+                      (mark) =>
+                          mark.first <= edges[i - 1] && mark.second >= edges[i],
+                    )
                   ? TextStyle(
                       backgroundColor: background,
                       color: markedText,
@@ -88,6 +96,21 @@ class _QuestionTextState extends State<_QuestionText> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SelectionArea(
+          contextMenuBuilder: (context, region) =>
+              AdaptiveTextSelectionToolbar.buttonItems(
+                anchors: region.contextMenuAnchors,
+                buttonItems: [
+                  if (selected case final anchor?)
+                    ContextMenuButtonItem(
+                      label: 'Hỏi về đoạn này',
+                      onPressed: () {
+                        region.hideToolbar();
+                        widget.onAsk?.call(anchor);
+                      },
+                    ),
+                  ...region.contextMenuButtonItems,
+                ],
+              ),
           child: SelectionListener(
             selectionNotifier: selection,
             child: paragraph,
@@ -250,6 +273,9 @@ String replyLabel(
   Map<String, dynamic> preferences,
 ) {
   final anchor = message.anchor;
+  if (anchor == null && message.kind == 'question' && source?.kind == 'file') {
+    return 'Hỏi về tệp · ${source!.content}';
+  }
   if (anchor == null) return '↳ ${source?.content ?? 'Trả lời tin nhắn trước'}';
   if (source != null && !source.recalled) return anchorPrompt(source, anchor);
   if (source?.recalled == true ||
@@ -279,6 +305,8 @@ extension _AnchoredQuestions on _ChatScreenState {
     if (source == null || source.recalled) {
       throw const ChatFailure('Nguồn câu hỏi không còn hiển thị.');
     }
+    await focusMessage(source);
+    if (!mounted) return;
     if (question.anchor!.isImage) {
       await openImageQuestions(source, selectedId: question.id);
     } else {

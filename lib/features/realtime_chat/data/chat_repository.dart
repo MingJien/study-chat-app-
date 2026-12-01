@@ -321,12 +321,14 @@ class ChatRepository implements ChatApi {
     String cid,
     String text, {
     String? kind,
+    bool Function()? cancelled,
   }) async {
     _check(network: true);
     final prefs = fields(await rest.request(uid, 'GET', 'chatPrefs/$uid/$cid'));
     final results = <ChatMessage>[];
     ChatMessage? cursor;
     while (results.length < 100) {
+      if (cancelled?.call() == true) return [];
       _check(network: true);
       Query query = db.ref('messages/$cid').orderByChild('createdAt');
       if (cursor != null) {
@@ -354,6 +356,51 @@ class ChatRepository implements ChatApi {
       cursor = rows.first;
     }
     return results.take(100).toList();
+  }
+
+  Future<List<ChatMessage>> historyAround(
+    String cid,
+    ChatMessage target,
+  ) async {
+    _check(network: true);
+    final timeline = db.ref('messages/$cid').orderByChild('createdAt');
+    final results = await Future.wait([
+      timeline.endAt(target.createdAt, key: target.id).limitToLast(9).get(),
+      timeline
+          .startAfter(target.createdAt, key: target.id)
+          .limitToFirst(8)
+          .get(),
+    ]);
+    return [
+      for (final snapshot in results)
+        for (final row in snapshot.children)
+          ?ChatMessage.decode(row.key!, row.value),
+    ]..sort(ChatMessage.compare);
+  }
+
+  Future<List<ChatMessage>> studyQuestions(
+    String cid,
+    Map<String, dynamic> prefs,
+  ) async {
+    final List<ChatMessage> messages;
+    if (online) {
+      final snapshot = await db
+          .ref('messages/$cid')
+          .orderByChild('kind')
+          .equalTo('question')
+          .limitToLast(100)
+          .get();
+      messages = [
+        for (final row in snapshot.children)
+          ?ChatMessage.decode(row.key!, row.value),
+      ];
+    } else {
+      messages = (await getCachedMessages(cid))
+          .where((m) => m.kind == 'question')
+          .toList();
+    }
+    return visible(messages, prefs).where((m) => !m.recalled).toList()
+      ..sort((a, b) => ChatMessage.compare(b, a));
   }
 
   Stream<List<T>> _combine<T>(List<Stream<T>> streams) =>

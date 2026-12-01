@@ -78,7 +78,7 @@ extension _CatchUpTools on _ChatScreenState {
             padding: const EdgeInsets.fromLTRB(20, 2, 20, 20),
             children: [
               Text(
-                'Trong lúc bạn vắng',
+                'Tóm tắt đoạn chat',
                 style: Theme.of(sheet).textTheme.headlineSmall,
               ),
               if (start == null)

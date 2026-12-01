@@ -1,9 +1,69 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../features/realtime_chat/data/chat_repository.dart';
 import '../features/realtime_chat/domain/chat.dart';
 import '../features/realtime_chat/presentation/chat_widgets.dart';
 import 'chat_directory.dart';
+
+String? inviteUid(String text) {
+  final value = text.trim();
+  final uid = Uri.tryParse(value)?.queryParameters['invite'] ?? value;
+  return RegExp(r'^[a-zA-Z0-9_-]{1,128}$').hasMatch(uid) ? uid : null;
+}
+
+Future<void> showInvite(BuildContext context, String uid) {
+  final base = Uri.base;
+  final link = ['http', 'https'].contains(base.scheme)
+      ? base.replace(queryParameters: {'invite': uid}, fragment: '').toString()
+      : null;
+  return showDialog<void>(
+    context: context,
+    builder: (dialog) => AlertDialog(
+      title: const Text('Mã mời của tôi'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SelectableText(uid),
+            const SizedBox(height: 12),
+            const Text(
+              'Gửi mã hoặc liên kết qua ứng dụng bạn thường dùng. Người nhận mở hồ sơ của bạn trong Study Chat rồi bấm Gửi lời mời kết bạn.',
+            ),
+            if (base.host == 'localhost' || base.host == '127.0.0.1')
+              const Text(
+                'Liên kết localhost chỉ mở được trên máy đang chạy Study Chat.',
+              ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(dialog),
+          child: const Text('Đóng'),
+        ),
+        TextButton(
+          onPressed: () => copyInvitation(dialog, uid),
+          child: const Text('Sao chép mã'),
+        ),
+        if (link != null)
+          FilledButton(
+            onPressed: () => copyInvitation(dialog, link),
+            child: const Text('Sao chép liên kết'),
+          ),
+      ],
+    ),
+  );
+}
+
+Future<void> copyInvitation(BuildContext context, String value) async {
+  await Clipboard.setData(ClipboardData(text: value));
+  if (context.mounted) {
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Đã sao chép.')));
+  }
+}
 
 Future<void> socialAction(
   BuildContext context,
@@ -102,14 +162,16 @@ class _ContactButtonState extends State<ContactButton> {
 }
 
 class ContactsPage extends StatefulWidget {
-  const ContactsPage(this.repo, {super.key});
+  const ContactsPage(this.repo, {super.key, this.initialTab = 0});
   final ChatRepository repo;
+  final int initialTab;
   @override
   State<ContactsPage> createState() => _ContactsPageState();
 }
 
 class _ContactsPageState extends State<ContactsPage> {
-  int tab = 0;
+  late int tab = widget.initialTab;
+  bool outgoing = false;
   late final links = widget.repo.value('contacts/${widget.repo.uid}');
   late final directory = widget.repo.value('profiles');
   @override
@@ -128,29 +190,44 @@ class _ContactsPageState extends State<ContactsPage> {
         ),
       ),
       if (tab == 0)
-        Align(
-          alignment: Alignment.centerRight,
-          child: TextButton.icon(
-            icon: const Icon(Icons.link),
-            label: const Text('Mở mã hoặc link mời'),
-            onPressed: () async {
-              final input = await askText(
-                context,
-                'Dán mã hoặc liên kết mời',
-                350,
-              );
-              if (input == null || input.isEmpty || !context.mounted) return;
-              final id =
-                  Uri.tryParse(input)?.queryParameters['invite'] ?? input;
-              if (!RegExp(r'^[a-zA-Z0-9_-]{1,128}$').hasMatch(id)) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Mã mời không hợp lệ.')),
+        Wrap(
+          alignment: WrapAlignment.center,
+          children: [
+            TextButton.icon(
+              icon: const Icon(Icons.person_add_alt_outlined),
+              label: const Text('Mã mời của tôi'),
+              onPressed: () => showInvite(context, widget.repo.uid),
+            ),
+            TextButton.icon(
+              icon: const Icon(Icons.link),
+              label: const Text('Mở mã hoặc link mời'),
+              onPressed: () async {
+                final input = await askText(
+                  context,
+                  'Dán mã hoặc liên kết mời',
+                  350,
                 );
-                return;
-              }
-              await Navigator.pushNamed(context, '/profile', arguments: id);
-            },
-          ),
+                if (input == null || input.isEmpty || !context.mounted) return;
+                final id = inviteUid(input);
+                if (id == null || id == widget.repo.uid) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Mã mời không hợp lệ.')),
+                  );
+                  return;
+                }
+                await Navigator.pushNamed(context, '/profile', arguments: id);
+              },
+            ),
+          ],
+        ),
+      if (tab == 2)
+        SegmentedButton<bool>(
+          segments: const [
+            ButtonSegment(value: false, label: Text('Đã nhận')),
+            ButtonSegment(value: true, label: Text('Đã gửi')),
+          ],
+          selected: {outgoing},
+          onSelectionChanged: (value) => setState(() => outgoing = value.first),
         ),
       Expanded(
         child: tab == 0
@@ -163,38 +240,70 @@ class _ContactsPageState extends State<ContactsPage> {
                     if (s.hasError || p.hasError) {
                       return StatePanel(readableError(s.error ?? p.error));
                     }
+                    if (s.connectionState == ConnectionState.waiting ||
+                        p.connectionState == ConnectionState.waiting) {
+                      return const Center(child: CircularProgressIndicator());
+                    }
                     final items = fields(s.data).entries.where(
                       (e) => tab == 1
                           ? e.value == 'friends'
-                          : e.value != 'friends',
+                          : e.value == (outgoing ? 'sent' : 'received'),
                     );
                     if (items.isEmpty) {
                       return StatePanel(
-                        tab == 1 ? 'Chưa có bạn bè.' : 'Chưa có lời mời.',
+                        tab == 1
+                            ? 'Chưa có bạn bè.'
+                            : outgoing
+                            ? 'Bạn chưa gửi lời mời nào.'
+                            : 'Bạn chưa nhận lời mời nào.',
                       );
                     }
                     return ListView(
                       children: [
                         for (final e in items)
-                          ListTile(
-                            leading: const Icon(Icons.person),
-                            title: Text(
-                              fields(fields(p.data)[e.key])['displayName']
-                                      as String? ??
-                                  'Bạn học',
-                            ),
-                            subtitle: Text(
-                              e.value == 'friends'
-                                  ? 'Bạn bè'
-                                  : e.value == 'sent'
-                                  ? 'Đã gửi lời mời'
-                                  : 'Đã gửi lời mời cho bạn',
-                            ),
-                            onTap: () => Navigator.pushNamed(
-                              context,
-                              '/profile',
-                              arguments: e.key,
-                            ),
+                          Column(
+                            children: [
+                              ListTile(
+                                leading: ChatAvatar(
+                                  fields(fields(p.data)[e.key])['displayName']
+                                          as String? ??
+                                      'Bạn học',
+                                  repo: widget.repo,
+                                  uid: e.key,
+                                ),
+                                title: Text(
+                                  fields(fields(p.data)[e.key])['displayName']
+                                          as String? ??
+                                      'Bạn học',
+                                ),
+                                subtitle: Text(
+                                  e.value == 'friends'
+                                      ? 'Bạn bè'
+                                      : e.value == 'sent'
+                                      ? 'Đã gửi lời mời'
+                                      : 'Đã gửi lời mời cho bạn',
+                                ),
+                                onTap: () => Navigator.pushNamed(
+                                  context,
+                                  '/profile',
+                                  arguments: e.key,
+                                ),
+                                trailing: tab == 1
+                                    ? IconButton(
+                                        tooltip: 'Nhắn tin',
+                                        icon: const Icon(
+                                          Icons.chat_bubble_outline,
+                                        ),
+                                        onPressed: () => Navigator.pushNamed(
+                                          context,
+                                          '/chat',
+                                          arguments: ChatArgs.direct(e.key),
+                                        ),
+                                      )
+                                    : null,
+                              ),
+                              if (tab == 2) ContactButton(widget.repo, e.key),
+                            ],
                           ),
                       ],
                     );

@@ -1,24 +1,30 @@
 import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import 'contacts.dart';
+import 'profile_editor.dart';
 
 import '../features/realtime_chat/data/chat_repository.dart';
 import '../features/realtime_chat/domain/chat.dart';
 import '../features/realtime_chat/presentation/chat_widgets.dart';
 
-Future<String?> askText(BuildContext context, String title, int limit) async {
-  var text = '';
+Future<String?> askText(
+  BuildContext context,
+  String title,
+  int limit, {
+  String initial = '',
+}) async {
+  var text = initial;
   return showDialog<String>(
     context: context,
     builder: (c) => AlertDialog(
       title: Text(title),
-      content: TextField(
+      content: TextFormField(
+        initialValue: initial,
         autofocus: true,
         maxLength: limit,
         onChanged: (v) => text = v.trim(),
-        onSubmitted: (v) => Navigator.pop(c, v.trim()),
+        onFieldSubmitted: (v) => Navigator.pop(c, v.trim()),
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(c), child: const Text('Hủy')),
@@ -156,6 +162,8 @@ class _ChatDirectoryState extends State<ChatDirectory> {
                     return ListTile(
                       leading: ChatAvatar(
                         name,
+                        repo: repo,
+                        uid: id,
                         avatar: d['avatarId'] as String? ?? '',
                       ),
                       title: Text(name),
@@ -326,99 +334,56 @@ class _PublicProfileState extends State<PublicProfile> {
         if (p.isEmpty) return const StatePanel('Không tìm thấy hồ sơ.');
         final name = p['displayName'] as String;
         return Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ChatAvatar(name, avatar: p['avatarId'] as String? ?? ''),
-              const SizedBox(height: 12),
-              Text(name, style: Theme.of(context).textTheme.headlineSmall),
-              if (p['className'] != null) Text(p['className']),
-              if (p['bio'] != null) Text(p['bio']),
-              if (widget.uid == widget.repo.uid) ...[
-                TextButton.icon(
-                  icon: const Icon(Icons.edit),
-                  label: const Text('Chỉnh sửa hồ sơ'),
-                  onPressed: () async {
-                    final field = await showModalBottomSheet<String>(
-                      context: context,
-                      builder: (c) => Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          for (final (key, label) in [
-                            ('displayName', 'Tên hiển thị'),
-                            ('className', 'Lớp học'),
-                            ('bio', 'Giới thiệu'),
-                          ])
-                            ListTile(
-                              title: Text(label),
-                              onTap: () => Navigator.pop(c, key),
-                            ),
-                        ],
-                      ),
-                    );
-                    if (field == null || !context.mounted) return;
-                    final text = await askText(
-                      context,
-                      'Cập nhật hồ sơ',
-                      field == 'bio' ? 150 : 50,
-                    );
-                    if (text == null || text.isEmpty || !context.mounted) {
-                      return;
-                    }
-                    await socialAction(context, () async {
-                      await widget.repo.write(
-                        'profiles/${widget.uid}/$field',
-                        text,
-                      );
-                      if (field == 'displayName') {
-                        await widget.repo.auth.currentUser?.updateDisplayName(
-                          text,
-                        );
-                      }
-                    });
-                  },
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ChatAvatar(
+                  name,
+                  repo: widget.repo,
+                  uid: widget.uid,
+                  radius: 44,
+                  avatar: p['avatarId'] as String? ?? '',
                 ),
-                TextButton.icon(
-                  icon: const Icon(Icons.link),
-                  label: const Text('Sao chép liên kết kết bạn'),
-                  onPressed: () async {
-                    await Clipboard.setData(
-                      ClipboardData(
-                        text: !['http', 'https'].contains(Uri.base.scheme)
-                            ? widget.uid
-                            : Uri.base
-                                  .replace(
-                                    queryParameters: {'invite': widget.uid},
-                                    fragment: '',
-                                  )
-                                  .toString(),
-                      ),
-                    );
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Đã sao chép liên kết mời.'),
-                        ),
-                      );
-                    }
-                  },
-                ),
-              ] else
-                ContactButton(widget.repo, widget.uid),
-              if (widget.uid != widget.repo.uid)
-                Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: FilledButton.icon(
-                    onPressed: () => Navigator.pushNamed(
+                const SizedBox(height: 12),
+                Text(name, style: Theme.of(context).textTheme.headlineSmall),
+                if (p['className'] != null) Text(p['className']),
+                if (p['description'] != null) Text(p['description']),
+                if (p['bio'] != null) Text(p['bio']),
+                if (widget.uid == widget.repo.uid) ...[
+                  TextButton.icon(
+                    icon: const Icon(Icons.edit),
+                    label: const Text('Chỉnh sửa hồ sơ'),
+                    onPressed: () => Navigator.push(
                       context,
-                      '/chat',
-                      arguments: ChatArgs.direct(widget.uid),
+                      MaterialPageRoute<void>(
+                        builder: (_) => EditStudentProfile(widget.repo, p),
+                      ),
                     ),
-                    icon: const Icon(Icons.chat_bubble_outline),
-                    label: const Text('Nhắn tin'),
                   ),
-                ),
-            ],
+                  TextButton.icon(
+                    icon: const Icon(Icons.link),
+                    label: const Text('Mã và liên kết kết bạn'),
+                    onPressed: () => showInvite(context, widget.uid),
+                  ),
+                ] else
+                  ContactButton(widget.repo, widget.uid),
+                if (widget.uid != widget.repo.uid)
+                  Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: FilledButton.icon(
+                      onPressed: () => Navigator.pushNamed(
+                        context,
+                        '/chat',
+                        arguments: ChatArgs.direct(widget.uid),
+                      ),
+                      icon: const Icon(Icons.chat_bubble_outline),
+                      label: const Text('Nhắn tin'),
+                    ),
+                  ),
+              ],
+            ),
           ),
         );
       },
