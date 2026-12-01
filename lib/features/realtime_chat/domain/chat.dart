@@ -198,9 +198,13 @@ class ChatSummary {
 }
 
 class ChatPageData {
-  const ChatPageData(this.messages, {required this.cached});
+  const ChatPageData(
+    this.messages, {
+    required this.cached,
+    this.mayHaveOlder = false,
+  });
   final List<ChatMessage> messages;
-  final bool cached;
+  final bool cached, mayHaveOlder;
 }
 
 abstract interface class ChatApi {

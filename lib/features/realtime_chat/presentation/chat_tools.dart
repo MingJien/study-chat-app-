@@ -253,73 +253,6 @@ extension _ChatTools on _ChatScreenState {
     );
   }
 
-  Future<void> messageTools(
-    ChatMessage m,
-    Map<String, dynamic> info,
-    List<ChatMessage> rows,
-  ) async {
-    final parent = m.replyTo == null
-        ? null
-        : await replyTarget(m.replyTo!, rows);
-    if (!mounted) return;
-    final pick = await choose('Tùy chọn tin nhắn', [
-      if (!m.recalled) ...[
-        ('reply', 'Trả lời'),
-        if (m.kind == 'image')
-          ('anchor', 'Hỏi ngay trên ảnh')
-        else if (m.kind != 'file')
-          ('anchor', 'Chọn đoạn chữ để hỏi'),
-        for (final s in ['👍', '❤️', '💡', '🎉']) (s, s),
-        ('pin', info['pinned'] == true ? 'Bỏ ghim tin' : 'Ghim tin nhắn'),
-        if (parent?.kind == 'question' && parent?.senderId == repo.uid)
-          ('answer', 'Chốt làm đáp án cho câu hỏi'),
-        if (m.senderId == repo.uid) ('recall', 'Thu hồi với mọi người'),
-      ],
-      ('hide', 'Xóa ở phía tôi'),
-    ]);
-    if (pick == null || !mounted) return;
-    final path = 'interactions/${chat.id}/${m.id}';
-    switch (pick) {
-      case 'reply':
-        refresh(() {
-          replying = m;
-          question = false;
-          draftAnchor = null;
-        });
-        break;
-      case 'anchor':
-        if (m.kind == 'image') {
-          await openImageQuestions(m, picking: true);
-        } else {
-          await openTextQuestions(m);
-        }
-        break;
-      case 'pin':
-        await repo.write('$path/pinned', info['pinned'] == true ? null : true);
-        break;
-      case 'answer':
-        await repo.write('interactions/${chat.id}/${parent!.id}/answer', m.id);
-        break;
-      case 'hide':
-        await repo.preference(chat.id, 'hidden/${m.id}', true);
-        break;
-      case 'recall':
-        if (await choose('Thu hồi tin này cho tất cả thành viên?', [
-              ('yes', 'Thu hồi'),
-              ('no', 'Hủy'),
-            ]) ==
-            'yes') {
-          await repo.recall(chat.id, m);
-        }
-        break;
-      default:
-        await repo.write(
-          '$path/reactions/${repo.uid}',
-          fields(info['reactions'])[repo.uid] == pick ? null : pick,
-        );
-    }
-  }
-
   Future<ChatMessage?> replyTarget(String id, List<ChatMessage> rows) async {
     final recent = rows.where((r) => r.id == id).firstOrNull;
     if (recent != null || !repo.online) return recent;
@@ -386,6 +319,8 @@ extension _ChatTools on _ChatScreenState {
         context,
         'Biệt danh riêng · để trống để đặt lại',
         50,
+        initial:
+            prefs[key == 'self' ? 'selfName' : 'nickname'] as String? ?? '',
       );
       if (name != null) {
         await repo.preference(
@@ -396,45 +331,31 @@ extension _ChatTools on _ChatScreenState {
       }
       return;
     }
-    var keyword = '';
-    if (key == 'search') {
-      final text = await askText(context, 'Tìm trong lịch sử tin nhắn', 100);
-      if (text == null || text.isEmpty) return;
-      keyword = text;
-    }
     final cached = await repo.getCachedMessages(chat.id);
+    final marked = fields(prefs['marked']);
+    final saved = key == 'pins' || key == 'marked';
+    bool isSaved(String id) => key == 'marked'
+        ? marked[id] == true
+        : fields(meta[id])['pinned'] == true;
     final List<ChatMessage> found;
-    if (key == 'pins' && repo.online) {
+    if (saved && repo.online) {
       found = [];
-      for (final e in meta.entries.where(
-        (e) => fields(e.value)['pinned'] == true,
+      for (final id in (key == 'marked' ? marked.keys : meta.keys).where(
+        isSaved,
       )) {
         final msg = ChatMessage.decode(
-          e.key,
-          await repo.rest.request(
-            repo.uid,
-            'GET',
-            'messages/${chat.id}/${e.key}',
-          ),
+          id,
+          await repo.rest.request(repo.uid, 'GET', 'messages/${chat.id}/$id'),
         );
         if (msg != null && !msg.recalled) {
           found.addAll(repo.visible([msg], prefs));
         }
       }
+      found.sort((a, b) => ChatMessage.compare(b, a));
     } else {
-      found = repo.online
-          ? await repo.search(
-              chat.id,
-              keyword,
-              kind: (key == 'study' || key == 'review') ? 'question' : null,
-            )
-          : cached.reversed
-                .where(
-                  (r) =>
-                      !r.recalled &&
-                      r.content.toLowerCase().contains(keyword.toLowerCase()),
-                )
-                .toList();
+      found = saved
+          ? cached.reversed.where((m) => !m.recalled && isSaved(m.id)).toList()
+          : await repo.studyQuestions(chat.id, prefs);
     }
     if (!mounted) return;
     final answers = <String, String>{};
@@ -461,9 +382,22 @@ extension _ChatTools on _ChatScreenState {
     if (key == 'review') {
       final cards = found.where((m) => answers.containsKey(m.id)).toList();
       if (cards.isEmpty) {
-        throw const ChatFailure(
-          'Chốt một đáp án trong hội thoại để tạo thẻ tự ôn.',
+        await showDialog<void>(
+          context: context,
+          builder: (c) => AlertDialog(
+            title: const Text('Thẻ tự ôn'),
+            content: const Text(
+              'Tạo câu hỏi, trả lời câu đó rồi chọn Chốt làm đáp án trên tin trả lời để có thẻ ôn.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(c),
+                child: const Text('Đóng'),
+              ),
+            ],
+          ),
         );
+        return;
       }
       var index = 0, known = 0, revealed = false;
       await showDialog<void>(
@@ -517,11 +451,7 @@ extension _ChatTools on _ChatScreenState {
       );
       return;
     }
-    final shown = found.where(
-      (m) => key == 'study'
-          ? m.kind == 'question'
-          : key != 'pins' || fields(meta[m.id])['pinned'] == true,
-    );
+    final shown = found.where((m) => key != 'study' || m.kind == 'question');
     await showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
@@ -530,16 +460,31 @@ extension _ChatTools on _ChatScreenState {
           shrinkWrap: true,
           padding: const EdgeInsets.all(16),
           children: [
-            Text(
-              key == 'study'
-                  ? 'Sổ đáp án'
-                  : key == 'pins'
-                  ? 'Tin đã ghim'
-                  : 'Kết quả tìm kiếm',
-              style: Theme.of(c).textTheme.titleLarge,
+            Row(
+              children: [
+                Expanded(
+                  child: Text(switch (key) {
+                    'study' => 'Sổ đáp án',
+                    'marked' => 'Tin nhắn đã đánh dấu',
+                    _ => 'Tin đã ghim',
+                  }, style: Theme.of(c).textTheme.titleLarge),
+                ),
+                IconButton(
+                  tooltip: 'Đóng danh sách',
+                  onPressed: () => Navigator.pop(c),
+                  icon: const Icon(Icons.close),
+                ),
+              ],
             ),
             if (shown.isEmpty)
-              const ListTile(title: Text('Chưa có tin phù hợp.')),
+              ListTile(
+                title: Text(switch (key) {
+                  'study' =>
+                    'Chưa có câu hỏi. Mở nút + để đặt câu hỏi học tập.',
+                  'marked' => 'Chưa có tin nhắn được đánh dấu.',
+                  _ => 'Chưa có tin đã ghim.',
+                }),
+              ),
             for (final m in shown)
               ListTile(
                 title: Text(m.content),
@@ -548,6 +493,11 @@ extension _ChatTools on _ChatScreenState {
                       ? (answers[m.id] ?? 'Chưa có đáp án hiển thị')
                       : timeLabel(m.createdAt, full: true),
                 ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () {
+                  Navigator.pop(c);
+                  perform(() => focusMessage(m));
+                },
               ),
           ],
         ),

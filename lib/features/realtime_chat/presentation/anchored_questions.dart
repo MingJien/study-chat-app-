@@ -6,11 +6,15 @@ class _QuestionText extends StatefulWidget {
     this.style,
     this.marks = const [],
     this.onAsk,
+    this.askOnSelection = false,
+    this.searchTerm = '',
   });
   final String text;
   final TextStyle? style;
   final Iterable<QuestionAnchor> marks;
   final ValueChanged<QuestionAnchor>? onAsk;
+  final bool askOnSelection;
+  final String searchTerm;
 
   @override
   State<_QuestionText> createState() => _QuestionTextState();
@@ -19,6 +23,9 @@ class _QuestionText extends StatefulWidget {
 class _QuestionTextState extends State<_QuestionText> {
   final selection = SelectionListenerNotifier();
   QuestionAnchor? selected;
+  QuestionAnchor? offered;
+  Timer? selectionDelay;
+  bool selecting = false;
 
   @override
   void initState() {
@@ -40,11 +47,29 @@ class _QuestionTextState extends State<_QuestionText> {
         anchor = candidate;
       }
     }
-    if (anchor != selected) setState(() => selected = anchor);
+    if (anchor == selected) return;
+    if (widget.askOnSelection) {
+      selected = anchor;
+      if (anchor == null) offered = null;
+      if (!selecting) offerSelection();
+    } else {
+      setState(() => selected = anchor);
+    }
+  }
+
+  void offerSelection() {
+    selectionDelay?.cancel();
+    selectionDelay = Timer(const Duration(milliseconds: 180), () {
+      final anchor = selected;
+      if (!mounted || selecting || anchor == null || anchor == offered) return;
+      offered = anchor;
+      widget.onAsk?.call(anchor);
+    });
   }
 
   @override
   void dispose() {
+    selectionDelay?.cancel();
     selection.dispose();
     super.dispose();
   }
@@ -53,10 +78,12 @@ class _QuestionTextState extends State<_QuestionText> {
   Widget build(BuildContext context) {
     final text = widget.text;
     final marks = widget.marks.where((a) => a.excerpt(text) != null).toList();
+    final hits = searchRanges(text, widget.searchTerm);
     final edges = {
       0,
       text.length,
       for (final a in marks) ...[a.first, a.second],
+      for (final (start, end) in hits) ...[start, end],
     }.toList()..sort();
     final background = Theme.of(context).colorScheme.tertiaryContainer;
     final markedText = Theme.of(context).colorScheme.onTertiaryContainer;
@@ -66,11 +93,15 @@ class _QuestionTextState extends State<_QuestionText> {
           for (var i = 1; i < edges.length; i++)
             TextSpan(
               text: text.substring(edges[i - 1], edges[i]),
-              style:
-                  marks.any(
-                    (mark) =>
-                        mark.first <= edges[i - 1] && mark.second >= edges[i],
-                  )
+              style: hits.any((h) => h.$1 <= edges[i - 1] && h.$2 >= edges[i])
+                  ? TextStyle(
+                      backgroundColor: Theme.of(context).colorScheme.primary,
+                      color: Theme.of(context).colorScheme.onPrimary,
+                    )
+                  : marks.any(
+                      (mark) =>
+                          mark.first <= edges[i - 1] && mark.second >= edges[i],
+                    )
                   ? TextStyle(
                       backgroundColor: background,
                       color: markedText,
@@ -84,10 +115,47 @@ class _QuestionTextState extends State<_QuestionText> {
       semanticsLabel: text,
     );
     if (widget.onAsk == null) return paragraph;
+    if (widget.askOnSelection) {
+      return Listener(
+        onPointerDown: (_) {
+          selecting = true;
+          selectionDelay?.cancel();
+        },
+        onPointerUp: (_) {
+          selecting = false;
+          offerSelection();
+        },
+        onPointerCancel: (_) {
+          selecting = false;
+          selectionDelay?.cancel();
+        },
+        child: SelectionArea(
+          child: SelectionListener(
+            selectionNotifier: selection,
+            child: Semantics(container: true, child: paragraph),
+          ),
+        ),
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SelectionArea(
+          contextMenuBuilder: (context, region) =>
+              AdaptiveTextSelectionToolbar.buttonItems(
+                anchors: region.contextMenuAnchors,
+                buttonItems: [
+                  if (selected case final anchor?)
+                    ContextMenuButtonItem(
+                      label: 'Hỏi về đoạn này',
+                      onPressed: () {
+                        region.hideToolbar();
+                        widget.onAsk?.call(anchor);
+                      },
+                    ),
+                  ...region.contextMenuButtonItems,
+                ],
+              ),
           child: SelectionListener(
             selectionNotifier: selection,
             child: paragraph,
@@ -250,6 +318,9 @@ String replyLabel(
   Map<String, dynamic> preferences,
 ) {
   final anchor = message.anchor;
+  if (anchor == null && message.kind == 'question' && source?.kind == 'file') {
+    return 'Hỏi về tệp · ${source!.content}';
+  }
   if (anchor == null) return '↳ ${source?.content ?? 'Trả lời tin nhắn trước'}';
   if (source != null && !source.recalled) return anchorPrompt(source, anchor);
   if (source?.recalled == true ||
@@ -260,7 +331,14 @@ String replyLabel(
 }
 
 extension _AnchoredQuestions on _ChatScreenState {
-  void startAnchoredQuestion(ChatMessage source, QuestionAnchor anchor) {
+  void startAnchoredQuestion(
+    ChatMessage source,
+    QuestionAnchor anchor, {
+    bool focusInput = true,
+  }) {
+    if (!mounted || sending || !repo.online || selectedMessages.isNotEmpty) {
+      return;
+    }
     refresh(() {
       replying = source;
       draftAnchor = anchor;
@@ -268,7 +346,7 @@ extension _AnchoredQuestions on _ChatScreenState {
       retryId = null;
       error = null;
     });
-    inputFocus.requestFocus();
+    if (focusInput) inputFocus.requestFocus();
   }
 
   Future<void> openAnchorSource(ChatMessage question) async {
@@ -279,6 +357,8 @@ extension _AnchoredQuestions on _ChatScreenState {
     if (source == null || source.recalled) {
       throw const ChatFailure('Nguồn câu hỏi không còn hiển thị.');
     }
+    await focusMessage(source);
+    if (!mounted) return;
     if (question.anchor!.isImage) {
       await openImageQuestions(source, selectedId: question.id);
     } else {
@@ -579,9 +659,7 @@ class _MarkedQuestionState extends State<_MarkedQuestion> {
                               }
                             }
                           },
-                          child: Text(
-                            following ? 'Đang theo dõi' : 'Mình cũng đang bí',
-                          ),
+                          child: Text(following ? 'Đang theo dõi' : 'Thắc mắc'),
                         ),
                     ],
                   ),

@@ -27,12 +27,13 @@ async function run(){
     }
     await click(a,'Thêm vào tin nhắn');await click(a,'Đặt câu hỏi học tập');
     await fill(a,'Nhập tin nhắn…',question);await click(a,'Gửi tin nhắn');
-    await click(c,'Mình cũng đang bí');
-    await messageVisible(a,'1 bạn cùng vướng');
+    await click(c,'Thắc mắc');
+    await messageVisible(a,'1 bạn cũng thắc mắc');
     await back(c);
-    await actionOnLast(b,'Trả lời');
+    await actionOnLast(b,'Trả lời',question);
+    await messageVisible(b,'@Minh An');
     await fill(b,'Nhập tin nhắn…',answer);await click(b,'Gửi tin nhắn');
-    await messageVisible(a,answer);await actionOnLast(a,'Chốt làm đáp án cho câu hỏi');
+    await messageVisible(a,answer);await actionOnLast(a,'Chốt làm đáp án cho câu hỏi',answer);
     const notice=c.getByRole('button',{name:/Câu bạn theo dõi đã có lời giải/});
     await notice.click();
     await messageVisible(c,answer);
@@ -44,7 +45,7 @@ async function run(){
     const followedRow=c.getByRole('button',{name:new RegExp(stamp)});
     await followedRow.click();
     await c.getByText(/Ngày ôn riêng của bạn/).waitFor();
-    await actionOnLast(b,'Thu hồi với mọi người');await click(b,'Thu hồi');
+    await actionOnLast(b,'Thu hồi với mọi người',answer);await click(b,'Thu hồi');
     await c.getByText('Đang chờ người hỏi chốt lời giải.').waitFor();
     await click(c,'Bỏ theo dõi câu hỏi');
     await c.getByRole('heading',{name:'Câu mình đang theo dõi'}).waitFor();

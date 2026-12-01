@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_database/firebase_database.dart';
@@ -204,11 +205,20 @@ class ChatRepository implements ChatApi {
         Rx.combineLatest2(
           _recent(conversationId, 30),
           value('chatPrefs/$uid/$conversationId'),
-          (rows, p) => visible(rows, fields(p)),
-        ).asyncMap((rows) async {
+          (rows, p) => ChatPageData(
+            visible(rows, fields(p)),
+            cached: false,
+            mayHaveOlder: rows.length == 30,
+          ),
+        ).asyncMap((page) async {
           _check();
-          await cache.saveMessages(uid, conversationId, rows, snapshot: true);
-          return ChatPageData(rows, cached: false);
+          await cache.saveMessages(
+            uid,
+            conversationId,
+            page.messages,
+            snapshot: true,
+          );
+          return page;
         });
     return connection.switchMap((connected) {
       if (!connected) {
@@ -251,6 +261,81 @@ class ChatRepository implements ChatApi {
   Future<void> preference(String cid, String field, Object? data) =>
       write('chatPrefs/$uid/$cid/$field', data);
 
+  Future<void> hideMessages(String cid, Iterable<ChatMessage> messages) async {
+    _check(network: true);
+    await rest.request(uid, 'PATCH', 'chatPrefs/$uid/$cid', {
+      for (final message in messages) ...{
+        'hidden/${message.id}': true,
+        'marked/${message.id}': null,
+      },
+    });
+  }
+
+  Future<void> forwardMessages(
+    String source,
+    List<ChatMessage> selected,
+    Set<String> destinations,
+  ) async {
+    _check(network: true);
+    if (selected.isEmpty ||
+        selected.length > 10 ||
+        destinations.isEmpty ||
+        destinations.length > 5 ||
+        destinations.contains(source)) {
+      throw const ChatFailure('Chọn tối đa 10 tin và 5 hội thoại khác.');
+    }
+    final prefs = fields(
+      await rest.request(uid, 'GET', 'chatPrefs/$uid/$source'),
+    );
+    final updates = <String, Object>{};
+    var attachmentBytes = 0;
+    for (final item in selected.toList()..sort(ChatMessage.compare)) {
+      final message = ChatMessage.decode(
+        item.id,
+        await rest.request(uid, 'GET', 'messages/$source/${item.id}'),
+      );
+      if (message == null ||
+          message.recalled ||
+          visible([message], prefs).isEmpty) {
+        throw const ChatFailure('Một tin đã chọn không còn hiển thị.');
+      }
+      final hasAttachment = message.kind == 'image' || message.kind == 'file';
+      final attachment = hasAttachment
+          ? await rest.request(uid, 'GET', 'attachments/$source/${item.id}')
+          : null;
+      if (hasAttachment && attachment is! String) {
+        throw const ChatFailure('Tệp đính kèm không còn tải được.');
+      }
+      if (attachment is String) {
+        attachmentBytes += attachment.length * destinations.length;
+        if (attachmentBytes > 8 * 1024 * 1024) {
+          throw const ChatFailure(
+            'Tệp chuyển tiếp quá lớn. Hãy chọn ít tin hoặc hội thoại hơn.',
+          );
+        }
+      }
+      for (final destination in destinations) {
+        final id = newMessageId(destination);
+        updates['messages/$destination/$id'] = {
+          'senderId': uid,
+          'content': message.content,
+          'createdAt': ServerValue.timestamp,
+          if (hasAttachment || message.kind == 'sticker') 'kind': message.kind,
+        };
+        if (attachment is String) {
+          updates['attachments/$destination/$id'] = attachment;
+        }
+      }
+    }
+    if (utf8.encode(jsonEncode(updates)).length > 8 * 1024 * 1024) {
+      throw const ChatFailure(
+        'Tệp chuyển tiếp quá lớn. Hãy chọn ít tin hoặc hội thoại hơn.',
+      );
+    }
+    _check(network: true);
+    await rest.request(uid, 'PATCH', '', updates);
+  }
+
   Stream<ChatReadPoint?> watchReadPoint(String cid) =>
       value('chatRead/$uid/$cid').map(ChatReadPoint.decode);
 
@@ -274,10 +359,10 @@ class ChatRepository implements ChatApi {
     ChatMessage? cursor;
     for (var page = 0; page <= 4; page++) {
       _check(network: true);
-      Query query = db
-          .ref('messages/$cid')
-          .orderByChild('createdAt')
-          .startAfter(point.time, key: point.id);
+      Query query = db.ref('messages/$cid').orderByChild('createdAt');
+      if (point.id.isNotEmpty) {
+        query = query.startAfter(point.time, key: point.id);
+      }
       if (cursor != null) {
         query = query.endBefore(cursor.createdAt, key: cursor.id);
       }
@@ -321,12 +406,14 @@ class ChatRepository implements ChatApi {
     String cid,
     String text, {
     String? kind,
+    bool Function()? cancelled,
   }) async {
     _check(network: true);
     final prefs = fields(await rest.request(uid, 'GET', 'chatPrefs/$uid/$cid'));
     final results = <ChatMessage>[];
     ChatMessage? cursor;
     while (results.length < 100) {
+      if (cancelled?.call() == true) return [];
       _check(network: true);
       Query query = db.ref('messages/$cid').orderByChild('createdAt');
       if (cursor != null) {
@@ -354,6 +441,68 @@ class ChatRepository implements ChatApi {
       cursor = rows.first;
     }
     return results.take(100).toList();
+  }
+
+  Future<List<ChatMessage>> historyAround(
+    String cid,
+    ChatMessage target,
+  ) async {
+    _check(network: true);
+    final timeline = db.ref('messages/$cid').orderByChild('createdAt');
+    final results = await Future.wait([
+      timeline.endAt(target.createdAt, key: target.id).limitToLast(9).get(),
+      timeline
+          .startAfter(target.createdAt, key: target.id)
+          .limitToFirst(8)
+          .get(),
+    ]);
+    return [
+      for (final snapshot in results)
+        for (final row in snapshot.children)
+          ?ChatMessage.decode(row.key!, row.value),
+    ]..sort(ChatMessage.compare);
+  }
+
+  Future<ChatPageData> historyBefore(String cid, ChatMessage cursor) async {
+    _check(network: true);
+    final snapshot = await db
+        .ref('messages/$cid')
+        .orderByChild('createdAt')
+        .endBefore(cursor.createdAt, key: cursor.id)
+        .limitToLast(30)
+        .get();
+    final rows =
+        snapshot.children
+            .map((entry) => ChatMessage.decode(entry.key!, entry.value))
+            .nonNulls
+            .toList()
+          ..sort(ChatMessage.compare);
+    return ChatPageData(rows, cached: false, mayHaveOlder: rows.length == 30);
+  }
+
+  Future<List<ChatMessage>> studyQuestions(
+    String cid,
+    Map<String, dynamic> prefs,
+  ) async {
+    final List<ChatMessage> messages;
+    if (online) {
+      final snapshot = await db
+          .ref('messages/$cid')
+          .orderByChild('kind')
+          .equalTo('question')
+          .limitToLast(100)
+          .get();
+      messages = [
+        for (final row in snapshot.children)
+          ?ChatMessage.decode(row.key!, row.value),
+      ];
+    } else {
+      messages = (await getCachedMessages(cid))
+          .where((m) => m.kind == 'question')
+          .toList();
+    }
+    return visible(messages, prefs).where((m) => !m.recalled).toList()
+      ..sort((a, b) => ChatMessage.compare(b, a));
   }
 
   Stream<List<T>> _combine<T>(List<Stream<T>> streams) =>

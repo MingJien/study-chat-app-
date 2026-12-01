@@ -1,5 +1,11 @@
 # Biên bản kiểm thử TV2
 
+## Tìm tin, hồ sơ và lời mời kết bạn ngày 01/12/2026
+
+- Kiểm tra trên Edge việc gõ và chuyển kết quả bằng mũi tên, mở phần trích dẫn với tin gốc nằm ngoài 30 tin mới nhất và trả biệt danh về tên hồ sơ ngay trong chat.
+- Người dùng chọn ảnh từ máy, lưu hồ sơ và thấy ảnh trên trang cá nhân. Hai tài khoản kiểm tra danh sách lời mời đã gửi, số lời mời đến và cập nhật sau khi người nhận xử lý.
+- Kiểm tra bôi đoạn chữ, hỏi trên ảnh hoặc tệp, mở lại nguồn câu hỏi và tóm tắt các tin nhận trong lúc vắng. Hai tài khoản thử tiếp luồng chốt lời giải, mở Sổ đáp án, theo dõi câu hỏi và lật Thẻ tự ôn. [Kết quả GitHub Actions](https://github.com/MingJien/study-chat-app-/actions/runs/46579906111)
+
 ## Câu hỏi theo vị trí và tóm tắt chat ngày 30/11/2026
 
 - Hai phiên Edge xác nhận người nhận mở lại đúng đoạn chữ được bôi hoặc đúng dấu trên ảnh, trả lời được từ chi tiết câu hỏi và người hỏi chốt được lời giải. [Kịch bản trình duyệt](../../../test/browser/anchors.cjs)

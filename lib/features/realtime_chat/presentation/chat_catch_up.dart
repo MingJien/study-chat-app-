@@ -1,6 +1,9 @@
 part of 'chat_screen.dart';
 
 extension _CatchUpTools on _ChatScreenState {
+  String get unreadLabel =>
+      '$unreadCount${unreadLimited ? '+' : ''} tin chưa đọc';
+
   bool get canMarkRead =>
       repo.online &&
       WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
@@ -15,33 +18,81 @@ extension _CatchUpTools on _ChatScreenState {
     if (stored != null && (lastRead == null || lastRead!.isBefore(stored))) {
       lastRead = stored;
     }
+    final start = lastRead ?? const ChatReadPoint(0, '');
+    final unread = data.messages
+        .where(
+          (message) =>
+              !message.recalled &&
+              message.senderId != repo.uid &&
+              start.isBefore(ChatReadPoint.message(message)),
+        )
+        .toList();
+    updateUnreadCount(data, start, unread.length);
     if (wasAway) {
-      if (!showCatchUp) {
-        catchUpStart = lastRead;
-        final start = catchUpStart;
-        showCatchUp =
-            start != null &&
-            data.messages.any(
-              (m) =>
-                  !m.recalled &&
-                  m.senderId != repo.uid &&
-                  start.isBefore(ChatReadPoint.message(m)),
-            );
+      if (!showCatchUp && unread.isNotEmpty) {
+        catchUpStart = start;
+        showCatchUp = true;
       }
       wasAway = false;
     }
-    readCandidate = data.messages.lastOrNull;
+    if (!openedLive &&
+        !searching &&
+        unread.isNotEmpty &&
+        focusedMessage == null) {
+      unreadEntry =
+          data.messages
+              .where((message) => message.id == start.id)
+              .firstOrNull ??
+          unread.first;
+      locatingUnread = true;
+    }
+    openedLive = true;
+    readCandidate = focusedMessage == null && history == null && !searching
+        ? data.messages.lastOrNull
+        : null;
     WidgetsBinding.instance.addPostFrameCallback((_) => saveReadPoint());
+  }
+
+  void updateUnreadCount(
+    ChatPageData page,
+    ChatReadPoint start,
+    int recentCount,
+  ) {
+    final rows = page.messages;
+    final first = rows.firstOrNull;
+    final needsHistory =
+        page.mayHaveOlder &&
+        first != null &&
+        start.isBefore(ChatReadPoint.message(first));
+    final key = needsHistory
+        ? (start.time, start.id, first.id, rows.last.id, recentCount)
+        : null;
+    if (key != unreadQuery) {
+      unreadQuery = key;
+      unreadPage = null;
+      if (key != null) {
+        repo.catchUp(chat.id, start).then((page) {
+          if (!mounted || unreadQuery != key) return;
+          refresh(() => unreadPage = page);
+        }, onError: (Object _) {});
+      }
+    }
+    unreadCount = unreadPage?.messages.length ?? recentCount;
+    unreadLimited = unreadPage?.limited ?? false;
   }
 
   void saveReadPoint() {
     final candidate = readCandidate;
     if (!mounted ||
         candidate == null ||
+        locatingUnread ||
+        focusedMessage != null ||
+        history != null ||
+        searching ||
         !canMarkRead ||
         !scroll.hasClients ||
         !scroll.position.hasContentDimensions ||
-        scroll.position.extentAfter >= 96) {
+        scroll.position.extentBefore >= 96) {
       return;
     }
     final point = ChatReadPoint.message(candidate);
@@ -78,7 +129,7 @@ extension _CatchUpTools on _ChatScreenState {
             padding: const EdgeInsets.fromLTRB(20, 2, 20, 20),
             children: [
               Text(
-                'Trong lúc bạn vắng',
+                'Tóm tắt đoạn chat',
                 style: Theme.of(sheet).textTheme.headlineSmall,
               ),
               if (start == null)
@@ -86,7 +137,11 @@ extension _CatchUpTools on _ChatScreenState {
                   'Sau lần đọc đầu tiên, Study Chat sẽ ghi nhớ bạn đã xem đến đâu.',
                 )
               else ...[
-                Text('Tin mới sau ${timeLabel(start.time, full: true)}'),
+                Text(
+                  start.time == 0
+                      ? 'Tin bạn chưa đọc'
+                      : 'Tin mới sau ${timeLabel(start.time, full: true)}',
+                ),
                 if (result!.limited)
                   const Text(
                     'Đang tóm tắt tối đa 120 tin mới nhất trong khoảng này.',

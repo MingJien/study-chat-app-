@@ -9,7 +9,7 @@ import '../features/realtime_chat/presentation/followed_questions.dart';
 import '../features/realtime_chat/realtime_chat.dart';
 import '../features/study_community/study_community.dart';
 import 'app_session_controller.dart';
-import 'chat_directory.dart';
+import 'contacts.dart';
 
 List<RecentConversationSummary> mapChatSummariesToRecentConversations(
   List<ChatSummary> summaries, {
@@ -64,6 +64,7 @@ class AppShell extends StatefulWidget {
 class _AppShellState extends State<AppShell> {
   late int _selectedIndex;
   StreamSubscription<List<ChatSummary>>? _conversationsSub;
+  Stream<Object?>? _contactRequestsStream;
   final Map<String, int> _seenTimes = {};
   bool _hasInitialSnapshot = false;
   ChatSummary? _incomingBanner;
@@ -79,10 +80,9 @@ class _AppShellState extends State<AppShell> {
 
     final chatRepo = widget.chatRepository;
     if (chatRepo != null) {
-      final invite = Uri.base.queryParameters['invite'];
-      if (invite != null &&
-          invite != chatRepo.uid &&
-          RegExp(r'^[a-zA-Z0-9_-]{1,128}$').hasMatch(invite)) {
+      _contactRequestsStream = chatRepo.value('contacts/${chatRepo.uid}');
+      final invite = inviteUid(Uri.base.queryParameters['invite'] ?? '');
+      if (invite != null && invite != chatRepo.uid) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) {
             Navigator.of(context).pushNamed(
@@ -178,6 +178,35 @@ class _AppShellState extends State<AppShell> {
     widget.sessionController?.signOut();
   }
 
+  Widget _buildFriendRequestsAction(ChatRepository chatRepo) {
+    return StreamBuilder<Object?>(
+      stream: _contactRequestsStream,
+      builder: (context, snapshot) {
+        final count = fields(snapshot.data).values
+            .where((value) => value == 'received')
+            .length;
+        return IconButton(
+          tooltip: count > 0
+              ? 'Lời mời kết bạn · $count đã nhận'
+              : 'Lời mời kết bạn',
+          icon: Badge.count(
+            count: count,
+            isLabelVisible: count > 0,
+            child: const Icon(Icons.person_add_alt_1_outlined),
+          ),
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => Scaffold(
+                appBar: AppBar(title: const Text('Lời mời kết bạn')),
+                body: ContactsPage(chatRepo, initialTab: 2),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   Widget _buildLiveHome(String currentUserId, ChatRepository chatRepo) {
     return StreamBuilder<List<ChatSummary>>(
       stream: chatRepo.watchConversations(currentUserId),
@@ -225,6 +254,7 @@ class _AppShellState extends State<AppShell> {
       appBar: AppBar(
         title: const Text('Tin nhắn'),
         actions: [
+          _buildFriendRequestsAction(chatRepo),
           StreamBuilder<List<FollowedQuestion>>(
             stream: chatRepo.followedQuestions,
             builder: (context, snapshot) {
@@ -342,8 +372,11 @@ class _AppShellState extends State<AppShell> {
         ),
       if (chatRepo != null)
         Scaffold(
-          appBar: AppBar(title: const Text('Bạn học')),
-          body: SafeArea(child: ChatDirectory(chatRepo, rooms: false)),
+          appBar: AppBar(
+            title: const Text('Bạn học'),
+            actions: [_buildFriendRequestsAction(chatRepo)],
+          ),
+          body: SafeArea(child: ContactsPage(chatRepo)),
         )
       else
         Scaffold(
