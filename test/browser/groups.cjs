@@ -31,12 +31,14 @@ async function run(){
     await click(a,'Tạo bình chọn');await messageVisible(a,'Họp nhóm lúc nào?');
     await boardAdd(a,'Tạo nhắc hẹn');await fill(a,'Nội dung nhắc hẹn','Nộp bản nháp '+stamp);
     await click(a,'15 phút nữa');await click(a,'Tạo nhắc hẹn');await messageVisible(a,'Nộp bản nháp '+stamp);
-    await back(a);await messageVisible(a,'Bình chọn đã ghim');await menu(a,'Thành viên nhóm');
-    await messageVisible(a,'1 thành viên');await messageVisible(a,'Trưởng nhóm');
+    await back(a);await a.getByRole('button',{name:/Họp nhóm.*Bình chọn đã ghim/}).waitFor();
+    await menu(a,'Thành viên nhóm');
+    await messageVisible(a,'1 thành viên');
+    await a.getByRole('button',{name:/Minh An.*Trưởng nhóm/}).waitFor();
     await click(a,'Thêm thành viên');
     await a.getByRole('checkbox',{name:'Lan Chi',exact:true}).click();
     await click(a,'Thêm (1)');await messageVisible(a,'2 thành viên');
-    await c.getByRole('button',{name:new RegExp(room)}).first().waitFor();
+    await c.bringToFront();await c.getByRole('button',{name:new RegExp(room)}).first().waitFor();
     await a.context().grantPermissions(['clipboard-read','clipboard-write']);
     await click(a,'Sao chép liên kết nhóm');
     const link=await a.evaluate(()=>navigator.clipboard.readText());
@@ -51,7 +53,7 @@ async function run(){
     await messageVisible(b,'Nháp riêng '+stamp);
     await a.bringToFront();await messageVisible(a,'3 thành viên');
     await click(a,'Quản lý vai trò của Lan Chi');await click(a,'Bổ nhiệm phó nhóm');
-    await messageVisible(a,'Phó nhóm');
+    await a.getByRole('button',{name:/Lan Chi.*Phó nhóm/}).waitFor();
     await back(a);await click(a,'Bảng tin nhóm');
     assert.equal(await a.getByText('Nháp riêng '+stamp,{exact:true}).count(),0);
     await messageVisible(a,'1 người đã bình chọn · Chọn một phương án');
