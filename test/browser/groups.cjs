@@ -68,14 +68,19 @@ async function run(){
     await click(a,'Tạo sticker chữ và emoji');await fill(a,'','Sticker đồ án '+stamp);await click(a,'Lưu');
     await click(a,'Thêm vào tin nhắn');await click(a,'Bộ sticker');
     const sticker=a.getByRole('button',{name:new RegExp('Sticker đồ án '+stamp)}).first();
-    const box=await sticker.boundingBox();assert.ok(box);
-    await a.mouse.move(box.x+40,box.y+box.height/2);await a.mouse.down();
-    await a.getByRole('alertdialog').waitFor();await a.mouse.up();
+    await sticker.click({delay:850});
+    await a.getByRole('alertdialog').getByText('Xóa sticker?',{exact:true}).waitFor();
     await click(a,'Xóa sticker');await sticker.waitFor({state:'hidden'});
     await a.keyboard.press('Escape');
     await menu(a,'Hủy kết bạn');await click(a,'Hủy kết bạn');
+    const retained='Tin chỉ xóa phía mình '+stamp;
+    await fill(a,'Nhập tin nhắn…',retained);await click(a,'Gửi tin nhắn');
+    await messageVisible(a,retained);
     await menu(a,'Xóa lịch sử trò chuyện');await click(a,'Xóa lịch sử');
     await messageVisible(a,'Chưa có tin nhắn. Hãy bắt đầu cuộc thảo luận.');
+    await c.bringToFront();
+    await c.getByRole('button',{name:new RegExp(retained)}).click();
+    await messageVisible(c,retained);
     console.log('PASS · room board, realtime poll, shared and private reminders, invite link, friends, roles and sticker long press');
   } catch(e) {
     for(const p of pages) console.error((await p.locator('body').ariaSnapshot()).slice(-1600));
