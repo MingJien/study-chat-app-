@@ -199,13 +199,8 @@ class _ContactButtonState extends State<ContactButton> {
   late final state = widget.repo.value(
     'contacts/${widget.repo.uid}/${widget.peer}',
   );
-  Future<void> update(String? mine, String? theirs) async {
-    final r = widget.repo, p = widget.peer;
-    await r.rest.request(r.uid, 'PATCH', '', {
-      'contacts/${r.uid}/$p': mine,
-      'contacts/$p/${r.uid}': theirs,
-    });
-  }
+  Future<void> update(String? mine, String? theirs) =>
+      widget.repo.updateContact(widget.peer, mine, theirs);
 
   @override
   Widget build(BuildContext context) => StreamBuilder(
@@ -235,25 +230,12 @@ class _ContactButtonState extends State<ContactButton> {
             TextButton(
               onPressed: () => socialAction(context, () async {
                 if (status == 'friends') {
-                  final yes = await showDialog<bool>(
-                    context: context,
-                    builder: (c) => AlertDialog(
-                      title: const Text('Hủy kết bạn?'),
-                      actions: [
-                        TextButton(
-                          onPressed: () => Navigator.pop(c),
-                          child: const Text('Giữ lại'),
-                        ),
-                        TextButton(
-                          onPressed: () => Navigator.pop(c, true),
-                          child: const Text('Hủy kết bạn'),
-                        ),
-                      ],
-                    ),
-                  );
-                  if (yes != true) return;
+                  if (!await unfriend(context, widget.repo, widget.peer)) {
+                    return;
+                  }
+                } else {
+                  await update(null, null);
                 }
-                await update(null, null);
               }),
               child: Text(
                 status == 'received'
@@ -267,6 +249,23 @@ class _ContactButtonState extends State<ContactButton> {
       );
     },
   );
+}
+
+Future<bool> unfriend(
+  BuildContext context,
+  ChatRepository repo,
+  String peer,
+) async {
+  if (!await confirmChatAction(
+    context,
+    'Hủy kết bạn?',
+    'Hai người sẽ được đưa khỏi danh sách bạn bè của nhau. Bạn vẫn có thể xem lịch sử chat.',
+    'Hủy kết bạn',
+  )) {
+    return false;
+  }
+  await repo.updateContact(peer, null, null);
+  return true;
 }
 
 class ContactsPage extends StatefulWidget {

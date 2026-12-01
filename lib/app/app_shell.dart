@@ -37,11 +37,16 @@ class _AppShellState extends State<AppShell> {
   @override
   void initState() {
     super.initState();
+    final room = roomInviteId(Uri.base.queryParameters['joinRoom'] ?? '');
     final invite = inviteUid(Uri.base.queryParameters['invite'] ?? '');
-    if (invite != null && invite != widget.repo.uid) {
+    if (room != null || (invite != null && invite != widget.repo.uid)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
-          Navigator.pushNamed(context, '/profile', arguments: invite);
+          if (room != null) {
+            Navigator.pushNamed(context, '/join-room', arguments: room);
+          } else {
+            Navigator.pushNamed(context, '/profile', arguments: invite);
+          }
         }
       });
     }

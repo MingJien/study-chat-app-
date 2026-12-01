@@ -6,10 +6,12 @@ import 'package:firebase_database/firebase_database.dart';
 import 'package:rxdart/rxdart.dart';
 
 import '../domain/chat.dart';
+import '../domain/chat_reminder.dart';
 import 'chat_cache.dart';
 import 'chat_rest.dart';
 
 part 'question_follows.dart';
+part 'group_tools.dart';
 
 class ChatRepository implements ChatApi {
   ChatRepository(this.uid, this.auth, this.db, this.cache, this.rest) {

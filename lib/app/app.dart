@@ -11,6 +11,7 @@ import '../features/realtime_chat/data/cache_factory.dart';
 import '../features/realtime_chat/data/chat_cache.dart';
 import '../features/realtime_chat/data/chat_repository.dart';
 import '../features/realtime_chat/data/chat_rest.dart';
+import '../features/realtime_chat/domain/chat_reminder.dart';
 import '../features/realtime_chat/presentation/chat_widgets.dart';
 import 'app_router.dart';
 import 'app_theme.dart';
@@ -128,6 +129,14 @@ class _SessionState extends State<_Session> {
     ChatRest(widget.auth, widget.endpoint, http.Client()),
   );
   late final StreamSubscription<Object> errors;
+  late final StreamSubscription<List<ChatReminder>> reminderSubscription;
+  late final AppLifecycleListener reminderLifecycle;
+  final reminderPrefs = SharedPreferencesAsync();
+  final deliveredReminders = <String>{};
+  List<ChatReminder> reminders = [];
+  Timer? nextReminder;
+  bool reminderPrefsReady = false;
+  String get reminderKey => 'study-chat-reminders-seen/${widget.uid}';
   @override
   void initState() {
     super.initState();
@@ -137,6 +146,79 @@ class _SessionState extends State<_Session> {
             .showSnackBar(SnackBar(content: Text(readableError(e))));
       }
     });
+    reminderLifecycle = AppLifecycleListener(onResume: checkReminders);
+    reminderSubscription = repo.watchReminders().listen((rows) {
+      reminders = rows;
+      checkReminders();
+    }, onError: (Object _) {});
+    unawaited(loadReminderPrefs());
+  }
+
+  Future<void> loadReminderPrefs() async {
+    try {
+      deliveredReminders.addAll(
+        await reminderPrefs.getStringList(reminderKey) ?? const [],
+      );
+    } catch (_) {
+      // An unavailable local store still permits reminders in this session.
+    }
+    if (!mounted) return;
+    reminderPrefsReady = true;
+    checkReminders();
+  }
+
+  void checkReminders() {
+    nextReminder?.cancel();
+    if (!mounted ||
+        !reminderPrefsReady ||
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      return;
+    }
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final due = <String>[];
+    int? next;
+    for (final reminder in reminders) {
+      final (previous, upcoming) = reminder.surrounding(now);
+      if (upcoming != null && (next == null || upcoming < next)) {
+        next = upcoming;
+      }
+      if (previous == null ||
+          now - previous > const Duration(minutes: 10).inMilliseconds) {
+        continue;
+      }
+      if (deliveredReminders.add('${reminder.id}/$previous')) {
+        due.add(reminder.text);
+      }
+    }
+    if (next != null) {
+      nextReminder = Timer(
+        Duration(milliseconds: (next - now).clamp(1, 86400000)),
+        checkReminders,
+      );
+    }
+    if (due.isEmpty) return;
+    while (deliveredReminders.length > 100) {
+      deliveredReminders.remove(deliveredReminders.first);
+    }
+    unawaited(
+      reminderPrefs
+          .setStringList(reminderKey, deliveredReminders.toList())
+          .catchError((Object _) {}),
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !repo.active) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            due.length == 1
+                ? 'Nhắc hẹn · ${due.first}'
+                : '${due.length} nhắc hẹn đến giờ · ${due.first}',
+          ),
+          duration: const Duration(seconds: 8),
+        ),
+      );
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   Future<void> logout() async {
@@ -150,6 +232,9 @@ class _SessionState extends State<_Session> {
   @override
   void dispose() {
     errors.cancel();
+    reminderSubscription.cancel();
+    reminderLifecycle.dispose();
+    nextReminder?.cancel();
     unawaited(repo.close().catchError((_) {}));
     super.dispose();
   }

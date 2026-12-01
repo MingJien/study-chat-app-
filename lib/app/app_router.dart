@@ -4,6 +4,7 @@ import '../features/realtime_chat/data/chat_repository.dart';
 import '../features/realtime_chat/domain/chat.dart';
 import '../features/realtime_chat/presentation/chat_screen.dart';
 import '../features/realtime_chat/presentation/chat_widgets.dart';
+import '../features/realtime_chat/presentation/group_members.dart';
 import 'app_shell.dart';
 import 'chat_directory.dart';
 
@@ -34,6 +35,11 @@ class AppRouter {
       }
       if (settings.name == '/profile' && args is String) {
         return PublicProfile(repo, args);
+      }
+      if (settings.name == '/join-room' &&
+          args is String &&
+          roomInviteId(args) == args) {
+        return JoinRoomPage(repo, args);
       }
       if (settings.name == '/chat' && args is ChatArgs) {
         if (args.summary != null) return ChatScreen(repo, args.summary!);

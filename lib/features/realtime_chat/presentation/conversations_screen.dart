@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:firebase_database/firebase_database.dart';
 
 import '../data/chat_repository.dart';
 import '../domain/chat.dart';
@@ -209,32 +208,11 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                         onSelected: (action) async {
                           try {
                             if (action == 'clear') {
-                              final confirmed = await showDialog<bool>(
-                                context: context,
-                                builder: (c) => AlertDialog(
-                                  title: const Text('Xóa lịch sử ở phía bạn?'),
-                                  content: const Text(
-                                    'Tin mới sau thời điểm này vẫn xuất hiện.',
-                                  ),
-                                  actions: [
-                                    TextButton(
-                                      onPressed: () => Navigator.pop(c),
-                                      child: const Text('Hủy'),
-                                    ),
-                                    FilledButton(
-                                      onPressed: () => Navigator.pop(c, true),
-                                      child: const Text('Xóa lịch sử'),
-                                    ),
-                                  ],
-                                ),
+                              await clearChatHistory(
+                                context,
+                                widget.repo,
+                                r.id,
                               );
-                              if (confirmed == true) {
-                                await widget.repo.preference(
-                                  r.id,
-                                  'clearedAt',
-                                  ServerValue.timestamp,
-                                );
-                              }
                             } else {
                               await widget.repo.preference(
                                 r.id,
