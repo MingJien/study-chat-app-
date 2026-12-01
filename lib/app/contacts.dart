@@ -9,8 +9,7 @@ import 'chat_directory.dart';
 String? inviteUid(String text) {
   final value = text.trim();
   final pastedCode = RegExp(
-    r'^Mã Study Chat:\s*([a-zA-Z0-9_-]{1,128})\s*$',
-    multiLine: true,
+    r'(?:^|\s)Mã Study Chat:\s*([a-zA-Z0-9_-]{1,128})(?=\s|$)',
   ).firstMatch(value)?.group(1);
   final uri = Uri.tryParse(value);
   final uid =

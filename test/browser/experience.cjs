@@ -118,7 +118,7 @@ async function run() {
     await fill(c,'Mã, liên kết hoặc lời mời','invalid-code');
     await click(c,'Mở hồ sơ');
     await messageVisible(c,'Không tìm thấy hồ sơ cho mã này.');
-    await fill(c,'Mã, liên kết hoặc lời mời',invitation);
+    await fill(c,'Mã, liên kết hoặc lời mời',invitation.replace(/\s+/g,' '));
     await click(c,'Mở hồ sơ');
     await c.getByRole('heading',{name:'Hồ sơ sinh viên'}).waitFor();
     await click(c,'Gửi lời mời kết bạn');
