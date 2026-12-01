@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../data/room_repository.dart';
+import '../domain/study_community_contract.dart';
 import '../domain/study_room_models.dart';
 import 'room_detail_screen.dart';
 
@@ -46,18 +47,35 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
     return null;
   }
 
-  void _createRoom() {
+  Future<void> _createRoom() async {
     if (_submitted || !_formKey.currentState!.validate()) return;
     setState(() => _submitted = true);
 
     final repository = widget.repository;
-    final room = repository.createRoom(
-      roomName: _roomName.text,
-      subject: _subject.text,
-      description: _description.text,
-      ownerId: widget.currentUserId,
-    );
+    final StudyRoom room;
+    try {
+      room = await repository.createRoomAsync(
+        CreateRoomInput(
+          roomName: _roomName.text,
+          subject: _subject.text,
+          description: _description.text,
+          ownerId: widget.currentUserId,
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _submitted = false);
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text('Không thể tạo phòng. Vui lòng thử lại.'),
+          ),
+        );
+      return;
+    }
 
+    if (!mounted) return;
     FocusScope.of(context).unfocus();
     Navigator.of(context).pushReplacement<void, void>(
       MaterialPageRoute(
