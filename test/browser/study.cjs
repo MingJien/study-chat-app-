@@ -62,7 +62,7 @@ async function run(){
     await actionOnLast(a,'Chốt làm đáp án cho câu hỏi');
     await click(a,'Công cụ hội thoại');await click(a,'Sổ đáp án');
     await a.getByRole('button',{name:new RegExp(stamp)}).first().waitFor();
-    await a.keyboard.press('Escape');
+    await click(a,'Đóng danh sách');
     await click(a,'Công cụ hội thoại');await click(a,'Thẻ tự ôn');
     await name(a,'Lật xem đáp án').waitFor();
     let found=false;

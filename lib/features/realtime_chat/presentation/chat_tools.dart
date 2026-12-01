@@ -541,13 +541,20 @@ extension _ChatTools on _ChatScreenState {
           shrinkWrap: true,
           padding: const EdgeInsets.all(16),
           children: [
-            Text(
-              key == 'study'
-                  ? 'Sổ đáp án'
-                  : key == 'pins'
-                  ? 'Tin đã ghim'
-                  : 'Câu hỏi học tập',
-              style: Theme.of(c).textTheme.titleLarge,
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    key == 'study' ? 'Sổ đáp án' : 'Tin đã ghim',
+                    style: Theme.of(c).textTheme.titleLarge,
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Đóng danh sách',
+                  onPressed: () => Navigator.pop(c),
+                  icon: const Icon(Icons.close),
+                ),
+              ],
             ),
             if (shown.isEmpty)
               ListTile(
