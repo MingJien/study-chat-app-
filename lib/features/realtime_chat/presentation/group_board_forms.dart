@@ -151,7 +151,7 @@ class _PollFormState extends State<_PollForm> {
               subtitle: Text(
                 deadline == null
                     ? 'Không thời hạn'
-                    : timeLabel(deadline!.millisecondsSinceEpoch, full: true),
+                    : _boardDate(deadline!.millisecondsSinceEpoch),
               ),
               trailing: deadline == null
                   ? null
@@ -184,7 +184,7 @@ class _PollFormState extends State<_PollForm> {
             ),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
-              title: const Text('Ghim lên đầu bảng tin'),
+              title: const Text('Ghim lên đầu trò chuyện'),
               value: pinned,
               onChanged: busy
                   ? null
@@ -325,7 +325,7 @@ class _ReminderFormState extends State<_ReminderForm> {
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.schedule),
               title: const Text('Chọn ngày giờ'),
-              subtitle: Text(timeLabel(at.millisecondsSinceEpoch, full: true)),
+              subtitle: Text(_boardDate(at.millisecondsSinceEpoch)),
               onTap: busy
                   ? null
                   : () async {

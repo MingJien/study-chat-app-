@@ -27,10 +27,11 @@ async function run(){
     await messageVisible(a,'Mang laptop '+stamp);
     await boardAdd(a,'Tạo bình chọn');await fill(a,'Câu hỏi bình chọn','Họp nhóm lúc nào?');
     await fill(a,'Lựa chọn 1','Buổi sáng');await fill(a,'Lựa chọn 2','Buổi chiều');
+    await click(a,'Ghim lên đầu trò chuyện');
     await click(a,'Tạo bình chọn');await messageVisible(a,'Họp nhóm lúc nào?');
     await boardAdd(a,'Tạo nhắc hẹn');await fill(a,'Nội dung nhắc hẹn','Nộp bản nháp '+stamp);
     await click(a,'15 phút nữa');await click(a,'Tạo nhắc hẹn');await messageVisible(a,'Nộp bản nháp '+stamp);
-    await back(a);await menu(a,'Thành viên nhóm');
+    await back(a);await messageVisible(a,'Bình chọn đã ghim');await menu(a,'Thành viên nhóm');
     await messageVisible(a,'1 thành viên');await messageVisible(a,'Trưởng nhóm');
     await click(a,'Thêm thành viên');
     await a.getByRole('checkbox',{name:'Lan Chi',exact:true}).click();

@@ -11,6 +11,12 @@ import 'chat_widgets.dart';
 
 part 'group_board_forms.dart';
 
+String _boardDate(int milliseconds) {
+  final local = DateTime.fromMillisecondsSinceEpoch(milliseconds);
+  String two(int number) => number.toString().padLeft(2, '0');
+  return '${two(local.day)}/${two(local.month)}/${local.year} · ${two(local.hour)}:${two(local.minute)}';
+}
+
 class GroupBoard extends StatefulWidget {
   const GroupBoard(
     this.repo,
@@ -299,7 +305,7 @@ class _GroupBoardState extends State<GroupBoard> {
                         for (final (personal, reminder) in reminders)
                           removableCard(
                             reminder.text,
-                            '${personal ? 'Chỉ mình tôi' : 'Cả nhóm'} · ${timeLabel(reminder.surrounding(now).$2 ?? reminder.at, full: true)}\n${reminder.surrounding(now).$2 == null ? 'Đã đến giờ' : reminder.repeat.label}',
+                            '${personal ? 'Chỉ mình tôi' : 'Cả nhóm'} · ${_boardDate(reminder.surrounding(now).$2 ?? reminder.at)}\n${reminder.surrounding(now).$2 == null ? 'Đã đến giờ' : reminder.repeat.label}',
                             Icons.alarm_outlined,
                             personal || canManage || reminder.author == repo.uid
                                 ? remove(
@@ -461,7 +467,7 @@ class _PollCardState extends State<_PollCard> {
                   : 'Chọn một phương án'}',
             ),
             if (!closed && deadline != null)
-              Text('Đóng lúc ${timeLabel(deadline, full: true)}'),
+              Text('Đóng lúc ${_boardDate(deadline)}'),
             for (final option in options)
               CheckboxListTile(
                 contentPadding: EdgeInsets.zero,

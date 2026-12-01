@@ -52,6 +52,7 @@ class _ChatScreenState extends State<ChatScreen> {
   late final Stream<Object?>? notice;
   late final Stream<ChatPresence>? presence;
   late final members = repo.value('roomMembers/${chat.id}');
+  late final groupPolls = repo.value('roomPolls/${chat.id}');
   late final contact = repo.value('contacts/${repo.uid}/${chat.peerUid}');
   late final StreamSubscription<bool> connection;
   final profiles = <String, Stream<Object?>>{};
@@ -460,6 +461,37 @@ class _ChatScreenState extends State<ChatScreen> {
                                     ),
                                   )
                                 : const SizedBox.shrink();
+                          },
+                        ),
+                      if (chat.type == ChatType.group &&
+                          !searching &&
+                          !cached &&
+                          !s.hasError)
+                        StreamBuilder(
+                          stream: groupPolls,
+                          builder: (_, snapshot) {
+                            final pinned =
+                                fields(snapshot.data).values
+                                    .map(fields)
+                                    .where((poll) => poll['pinned'] == true)
+                                    .toList()
+                                  ..sort(
+                                    (a, b) => (b['createdAt'] as int).compareTo(
+                                      a['createdAt'] as int,
+                                    ),
+                                  );
+                            if (pinned.isEmpty) return const SizedBox.shrink();
+                            return ListTile(
+                              dense: true,
+                              leading: const Icon(Icons.poll_outlined),
+                              title: Text(
+                                pinned.first['text'] as String,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              subtitle: const Text('Bình chọn đã ghim'),
+                              onTap: () => openGroupBoard('polls'),
+                            );
                           },
                         ),
                       Expanded(
