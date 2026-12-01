@@ -236,9 +236,10 @@ test('TV2 · Firebase Auth, RTDB và quyền theo hội thoại',async t=>{
     await ok(request(b,'PUT',note,{text:'Mang laptop',author:b.localId,createdAt:stamp}));
     await denied(request(c,'GET',note));
     const poll='roomPolls/'+cid+'/p1', p2='roomPolls/'+cid+'/p2';
-    const packet={text:'Lịch nhóm?',author:a.localId,createdAt:stamp,multiple:false,pinned:true,limit:3,options:{'1':'Sáng','2':'Chiều'}};
+    const packet={text:'Lịch nhóm?',author:a.localId,createdAt:stamp,multiple:false,pinned:true,limit:3,options:{v1:'Sáng',v2:'Chiều'}};
     await denied(request(a,'PUT',poll,{...packet,limit:7}));
     await ok(request(a,'PUT',poll,packet));
+    assert.deepEqual((await ok(request(b,'GET',poll))).options,packet.options);
     await ok(request(a,'PUT',p2,{...packet,multiple:true,closesAt:Date.now()+60000}));
     const ballot='roomVotes/'+cid+'/p1/'+b.localId;
     await denied(request(c,'GET','roomVotes/'+cid));

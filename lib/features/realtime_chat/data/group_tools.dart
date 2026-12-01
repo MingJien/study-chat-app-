@@ -92,7 +92,7 @@ extension GroupTools on ChatRepository {
       'pinned': pinned,
       'limit': (1 << options.length) - 1,
       'options': {
-        for (final (i, option) in options.indexed) '${1 << i}': option,
+        for (final (i, option) in options.indexed) 'v${1 << i}': option,
       },
       if (deadline != null) 'closesAt': deadline.millisecondsSinceEpoch,
     });

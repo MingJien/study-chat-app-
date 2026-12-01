@@ -437,7 +437,11 @@ class _PollCardState extends State<_PollCard> {
     final closed =
         poll['closed'] == true || (deadline != null && deadline <= widget.now);
     final options = fields(poll['options']).entries.toList()
-      ..sort((a, b) => int.parse(a.key).compareTo(int.parse(b.key)));
+      ..sort(
+        (a, b) =>
+            int.parse(a.key.substring(1))
+                .compareTo(int.parse(b.key.substring(1))),
+      );
     final votes = widget.votes.values.whereType<int>().toList();
     final mask = selected ?? mine;
     return Card(
@@ -474,13 +478,13 @@ class _PollCardState extends State<_PollCard> {
                 controlAffinity: ListTileControlAffinity.leading,
                 title: Text(option.value as String),
                 subtitle: Text(
-                  '${votes.where((vote) => vote & int.parse(option.key) != 0).length} phiếu',
+                  '${votes.where((vote) => vote & int.parse(option.key.substring(1)) != 0).length} phiếu',
                 ),
-                value: mask & int.parse(option.key) != 0,
+                value: mask & int.parse(option.key.substring(1)) != 0,
                 onChanged: closed || busy
                     ? null
                     : (checked) => setState(() {
-                        final bit = int.parse(option.key);
+                        final bit = int.parse(option.key.substring(1));
                         selected = multiple
                             ? mask ^ bit
                             : checked == true
