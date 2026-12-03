@@ -1,0 +1,9 @@
+VS Code debug verification - 2026-11-21
+Dart debug request accepted: True
+Debug adapter launch successful: True
+Session: TV1 - Android (Firebase Emulator) (sdk gphone64 x86 64)
+APK built: True
+VM service connected: True
+Android Emulator: emulator-5554
+UI: new TV1 login card visible; Firebase/email use local Emulator.
+Flutter analyze clean and 155/155 unit/widget tests passed.

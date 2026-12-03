@@ -1,0 +1,2 @@
+# Keep verification logs with TV1 even if the group ignores *.log globally.
+!*.log

@@ -1,0 +1,164 @@
+00:00 +0: loading C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/enhancements_test.dart
+00:00 +0: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/enhancements_test.dart: OTP normalizes email and existing Firebase UID/profile is reused
+00:00 +1: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/enhancements_test.dart: malformed and incorrect OTP never authenticate
+00:00 +2: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/enhancements_test.dart: pending OTP cannot override an account/session changed in the meantime
+00:00 +3: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/enhancements_test.dart: reset request validates email and uses the link service
+00:00 +4: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/enhancements_test.dart: verification is authenticated and account refresh updates verification state
+00:00 +5: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/enhancements_test.dart: change password requires current secret and a valid different new password
+00:00 +6: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/enhancements_test.dart: favorites and notes can be edited offline without changing Firebase contacts
+00:00 +7: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/enhancements_test.dart: notes and favorites remain private to the owner when A changes to B
+00:00 +8: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/enhancements_test.dart: preferences require a saved contact and validate note length
+00:00 +9: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/enhancements_test.dart: removing a contact clears only its private metadata, never peer metadata
+00:00 +10: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/enhancements_test.dart: Vietnamese search handles precomposed and decomposed accents and Đ
+00:00 +11: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/http_email_test.dart: OTP HTTP request excludes passwords/tokens and adjusts server clock skew
+00:00 +12: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/http_email_test.dart: OTP HTTP request excludes passwords/tokens and adjusts server clock skew
+00:00 +13: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/http_email_test.dart: authenticated verification uses Bearer token and sends no target UID/email
+00:00 +14: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/http_email_test.dart: backend error codes become typed Vietnamese errors
+00:00 +15: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/http_email_test.dart: HTTP without explicit development permission is rejected before sending
+00:00 +16: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/repository_test.dart: registration uses Firebase-generated UID and keeps exact password
+00:00 +17: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/repository_test.dart: missing profile is repaired after a partially failed registration
+00:00 +18: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/repository_test.dart: AuthGate profile preparation waits for registration name update
+00:00 +19: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/repository_test.dart: existing profile is never overwritten when logging in
+00:00 +20: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/repository_test.dart: invalid registration fails before Auth call
+00:00 +21: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/repository_test.dart: duplicate email and invalid credentials propagate typed errors
+00:00 +22: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/repository_test.dart: four wrong passwords lock only that email for five minutes
+00:00 +23: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/repository_test.dart: invalid input and network errors do not count as wrong passwords
+00:00 +24: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/repository_test.dart: password counts Unicode characters and requires a letter and digit
+00:00 +25: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/repository_test.dart: profile update changes both Firebase profile and Auth name
+00:00 +26: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/repository_test.dart: partial Auth name failure is recoverable from canonical profile
+00:00 +27: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/repository_test.dart: invalid avatar and overlength bio are rejected
+00:00 +28: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/repository_test.dart: add is one-way, idempotent, and caches confirmed records
+00:00 +29: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/repository_test.dart: self and nonexistent contact are rejected
+00:00 +30: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/repository_test.dart: remove touches only the owner contact relationship
+00:00 +31: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/repository_test.dart: offline add/remove are blocked without changing server or cache
+00:00 +32: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/repository_test.dart: offline contacts come from SQLite port for current UID only
+00:00 +33: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/repository_test.dart: switching A to B cannot read cache of A
+00:00 +34: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/repository_test.dart: search excludes self and short queries
+00:00 +35: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/repository_test.dart: in-flight search result from A is rejected after B signs in
+00:00 +36: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/repository_test.dart: old profile listener closes on signout and emits no peer changes
+00:00 +37: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/repository_test.dart: cache is emitted before remote refresh
+00:00 +38: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/repository_test.dart: watch errors surface without clearing valid cache
+00:00 +39: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/repository_test.dart: connection stream does not lose a change immediately after subscribe
+00:00 +40: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/repository_test.dart: unauthenticated data access is rejected
+00:00 +41: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/sqlite_cache_test.dart: real SQLite composite key prevents duplicate contacts
+00:00 +42: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/sqlite_cache_test.dart: real SQLite isolates owners and replacement never clears B
+00:00 +43: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/sqlite_cache_test.dart: real SQLite survives close and reopen without storing credentials
+00:00 +44: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/sqlite_cache_test.dart: version 1 migrates to version 3 without losing existing contacts
+00:00 +45: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/sqlite_cache_test.dart: real SQLite preferences merge updates, persist and isolate owners
+00:00 +46: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/ui_test.dart: (setUpAll)
+00:00 +46: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/ui_test.dart: login layout 320.0x568.0 dark large text
+00:01 +47: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/upgrades_ui_test.dart: login_upgraded 320.0x568.0 dark 150%
+00:01 +48: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/upgrades_ui_test.dart: login_upgraded 320.0x568.0 dark 150%
+00:01 +49: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/ui_test.dart: contacts layout 320.0x568.0 dark large text
+00:01 +50: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/ui_test.dart: contacts layout 320.0x568.0 dark large text
+00:01 +51: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/upgrades_ui_test.dart: forgot_password 320.0x568.0 dark 150%
+00:01 +52: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/upgrades_ui_test.dart: forgot_password 320.0x568.0 dark 150%
+00:01 +53: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/ui_test.dart: profile layout 320.0x568.0 dark large text
+00:01 +54: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/upgrades_ui_test.dart: account_security 320.0x568.0 dark 150%
+00:01 +55: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/ui_test.dart: contact_detail layout 320.0x568.0 dark large text
+00:02 +56: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/upgrades_ui_test.dart: change_password 320.0x568.0 dark 150%
+00:02 +57: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/ui_test.dart: edit_profile layout 320.0x568.0 dark large text
+00:02 +58: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/upgrades_ui_test.dart: contacts_upgraded 320.0x568.0 dark 150%
+00:02 +59: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/upgrades_ui_test.dart: contacts_upgraded 320.0x568.0 dark 150%
+00:02 +60: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/upgrades_ui_test.dart: contacts_upgraded 320.0x568.0 dark 150%
+00:02 +61: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/upgrades_ui_test.dart: contacts_upgraded 320.0x568.0 dark 150%
+00:02 +62: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/ui_test.dart: search layout 320.0x568.0 light large text
+00:02 +63: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/upgrades_ui_test.dart: contact_notes 320.0x568.0 dark 150%
+00:02 +64: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/upgrades_ui_test.dart: contact_notes 320.0x568.0 dark 150%
+00:02 +65: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/ui_test.dart: contact_detail layout 320.0x568.0 light large text
+00:02 +66: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/upgrades_ui_test.dart: profile_qr 320.0x568.0 dark 150%
+00:02 +67: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/upgrades_ui_test.dart: profile_qr 320.0x568.0 dark 150%
+00:02 +68: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/ui_test.dart: login layout 844.0x390.0 dark large text
+00:02 +69: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/upgrades_ui_test.dart: scan_qr 320.0x568.0 dark 150%
+00:02 +70: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/ui_test.dart: register layout 844.0x390.0 dark large text
+00:02 +71: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/upgrades_ui_test.dart: login_upgraded 320.0x568.0 light 150%
+00:02 +72: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/ui_test.dart: contacts layout 844.0x390.0 dark large text
+00:02 +73: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/upgrades_ui_test.dart: email_otp 320.0x568.0 light 150%
+00:02 +74: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/ui_test.dart: search layout 844.0x390.0 dark large text
+00:02 +75: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/upgrades_ui_test.dart: forgot_password 320.0x568.0 light 150%
+00:02 +76: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/ui_test.dart: profile layout 844.0x390.0 dark large text
+00:02 +77: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/upgrades_ui_test.dart: account_security 320.0x568.0 light 150%
+00:02 +78: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/upgrades_ui_test.dart: account_security 320.0x568.0 light 150%
+00:02 +79: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/ui_test.dart: edit_profile layout 844.0x390.0 dark large text
+00:02 +80: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/upgrades_ui_test.dart: change_password 320.0x568.0 light 150%
+00:02 +81: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/ui_test.dart: login layout 844.0x390.0 light large text
+00:02 +82: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/upgrades_ui_test.dart: contacts_upgraded 320.0x568.0 light 150%
+00:02 +83: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/upgrades_ui_test.dart: contacts_upgraded 320.0x568.0 light 150%
+00:03 +84: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/ui_test.dart: contacts layout 844.0x390.0 light large text
+00:03 +85: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/upgrades_ui_test.dart: contact_notes 320.0x568.0 light 150%
+00:03 +86: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/upgrades_ui_test.dart: contact_notes 320.0x568.0 light 150%
+00:03 +87: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/ui_test.dart: profile layout 844.0x390.0 light large text
+00:03 +88: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/upgrades_ui_test.dart: profile_qr 320.0x568.0 light 150%
+00:03 +89: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/ui_test.dart: contact_detail layout 844.0x390.0 light large text
+00:03 +90: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/upgrades_ui_test.dart: scan_qr 320.0x568.0 light 150%
+00:03 +91: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/ui_test.dart: edit_profile layout 844.0x390.0 light large text
+00:03 +92: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/upgrades_ui_test.dart: login_upgraded 844.0x390.0 dark 150%
+00:03 +93: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/ui_test.dart: login layout 1024.0x768.0 dark large text
+00:03 +94: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/upgrades_ui_test.dart: email_otp 844.0x390.0 dark 150%
+00:03 +95: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/ui_test.dart: register layout 1024.0x768.0 dark large text
+00:03 +96: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/upgrades_ui_test.dart: forgot_password 844.0x390.0 dark 150%
+00:03 +97: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/ui_test.dart: contacts layout 1024.0x768.0 dark large text
+00:03 +98: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/upgrades_ui_test.dart: account_security 844.0x390.0 dark 150%
+00:03 +99: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/ui_test.dart: search layout 1024.0x768.0 dark large text
+00:03 +100: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/upgrades_ui_test.dart: change_password 844.0x390.0 dark 150%
+00:03 +101: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/upgrades_ui_test.dart: change_password 844.0x390.0 dark 150%
+00:03 +102: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/upgrades_ui_test.dart: contacts_upgraded 844.0x390.0 dark 150%
+00:03 +103: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/upgrades_ui_test.dart: contacts_upgraded 844.0x390.0 dark 150%
+00:03 +104: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/ui_test.dart: edit_profile layout 1024.0x768.0 dark large text
+00:03 +105: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/upgrades_ui_test.dart: contact_notes 844.0x390.0 dark 150%
+00:03 +106: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/ui_test.dart: login layout 1024.0x768.0 light large text
+00:03 +107: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/upgrades_ui_test.dart: profile_qr 844.0x390.0 dark 150%
+00:03 +108: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/ui_test.dart: register layout 1024.0x768.0 light large text
+00:03 +109: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/upgrades_ui_test.dart: scan_qr 844.0x390.0 dark 150%
+00:03 +110: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/ui_test.dart: contacts layout 1024.0x768.0 light large text
+00:03 +111: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/upgrades_ui_test.dart: login_upgraded 844.0x390.0 light 150%
+00:03 +112: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/upgrades_ui_test.dart: login_upgraded 844.0x390.0 light 150%
+00:03 +113: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/ui_test.dart: profile layout 1024.0x768.0 light large text
+00:03 +114: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/upgrades_ui_test.dart: email_otp 844.0x390.0 light 150%
+00:03 +115: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/ui_test.dart: contact_detail layout 1024.0x768.0 light large text
+00:03 +116: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/upgrades_ui_test.dart: forgot_password 844.0x390.0 light 150%
+00:03 +117: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/ui_test.dart: edit_profile layout 1024.0x768.0 light large text
+00:04 +118: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/upgrades_ui_test.dart: account_security 844.0x390.0 light 150%
+00:04 +119: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/ui_test.dart: registration confirmation blocks mismatched password
+00:04 +120: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/ui_test.dart: registration confirmation blocks mismatched password
+00:04 +121: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/ui_test.dart: registration confirmation blocks mismatched password
+00:04 +122: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/ui_test.dart: registration confirmation blocks mismatched password
+00:04 +123: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/ui_test.dart: registration confirmation blocks mismatched password
+00:04 +124: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/ui_test.dart: registration confirmation blocks mismatched password
+00:04 +125: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/upgrades_ui_test.dart: login_upgraded 1024.0x768.0 dark 150%
+00:04 +126: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/ui_test.dart: live password feedback (register: false)
+00:04 +127: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/ui_test.dart: live password feedback (register: false)
+00:04 +128: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/ui_test.dart: live password feedback (register: false)
+00:04 +129: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/upgrades_ui_test.dart: account_security 1024.0x768.0 dark 150%
+00:04 +130: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/ui_test.dart: live password feedback (register: true)
+00:04 +131: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/ui_test.dart: live password feedback (register: true)
+00:04 +132: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/upgrades_ui_test.dart: contacts_upgraded 1024.0x768.0 dark 150%
+00:04 +133: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/ui_test.dart: contact detail passes peerUid to TV2 callback
+00:04 +134: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/ui_test.dart: contact detail passes peerUid to TV2 callback
+00:04 +135: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/upgrades_ui_test.dart: profile_qr 1024.0x768.0 dark 150%
+00:04 +136: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/ui_test.dart: own profile never offers chat with self
+00:04 +137: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/upgrades_ui_test.dart: scan_qr 1024.0x768.0 dark 150%
+00:04 +138: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/ui_test.dart: search discards stale results after query is cleared
+00:04 +139: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/ui_test.dart: search discards stale results after query is cleared
+00:05 +140: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/upgrades_ui_test.dart: email_otp 1024.0x768.0 light 150%
+00:05 +141: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/ui_test.dart: keyboard does not overflow register and submit can be scrolled into view
+00:05 +142: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/ui_test.dart: keyboard does not overflow register and submit can be scrolled into view
+00:05 +143: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/upgrades_ui_test.dart: account_security 1024.0x768.0 light 150%
+00:05 +144: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/ui_test.dart: offline contacts remain visible with cache label
+00:05 +145: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/upgrades_ui_test.dart: change_password 1024.0x768.0 light 150%
+00:05 +146: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/ui_test.dart: Firebase failure appears with retry and cached rows retained
+00:05 +147: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/ui_test.dart: Firebase failure appears with retry and cached rows retained
+00:05 +148: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/upgrades_ui_test.dart: contact_notes 1024.0x768.0 light 150%
+00:05 +149: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/upgrades_ui_test.dart: contact_notes 1024.0x768.0 light 150%
+00:05 +150: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/upgrades_ui_test.dart: profile_qr 1024.0x768.0 light 150%
+00:05 +151: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/upgrades_ui_test.dart: scan_qr 1024.0x768.0 light 150%
+00:05 +152: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/upgrades_ui_test.dart: OTP email, numeric validation, bad code and switch email
+00:05 +153: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/upgrades_ui_test.dart: Forgot password sends link and blocks repeat taps during cooldown
+00:05 +154: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/upgrades_ui_test.dart: Change password validates confirmation then updates
+00:06 +155: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/upgrades_ui_test.dart: Email verification request and refresh status
+00:06 +156: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/upgrades_ui_test.dart: Favorites, accent-insensitive search and class filter compose
+00:06 +157: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/upgrades_ui_test.dart: Private note dialog saves locally for current owner
+00:06 +158: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/upgrades_ui_test.dart: Scanner rejects external URL and accepts UID only once
+00:06 +159: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/upgrades_ui_test.dart: Upgrade screenshot evidence
+00:07 +160: C:/Users/THIS PC/.codex/visualizations/2026/11/18/01a1ed1f-fff8-7712-a2e0-aa3e9cfeb96b/tv1_verify/test/auth_contacts/upgrades_ui_test.dart: (tearDownAll)
+00:07 +160: All tests passed!

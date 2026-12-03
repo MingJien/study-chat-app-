@@ -1,0 +1,106 @@
+TV1 sources and tests synchronized into the isolated dev runner.
+Resolving dependencies...
+Downloading packages...
+  _flutterfire_internals 1.3.79 (1.4.0 available)
+  code_assets 1.2.1 (2.2.0 available)
+  firebase_auth 7.0.1 (7.1.0 available)
+  firebase_auth_platform_interface 9.1.2 (9.2.0 available)
+  firebase_auth_web 6.3.2 (6.4.0 available)
+  firebase_core 5.1.0 (5.2.0 available)
+  firebase_core_platform_interface 8.1.1 (8.2.0 available)
+  firebase_core_web 4.1.0 (4.2.0 available)
+  firebase_database 13.0.1 (13.1.0 available)
+  firebase_database_platform_interface 0.4.2+9 (0.4.3+10 available)
+  firebase_database_web 0.2.9+16 (0.2.10+17 available)
+  hooks 2.0.2 (2.2.0 available)
+  material_color_utilities 0.13.0 (0.13.1 available)
+  meta 1.18.3 (1.19.0 available)
+  native_toolchain_c 0.19.2 (0.19.6 available)
+  qr 3.0.3 (4.0.1 available)
+  record_use 0.6.0 (1.1.1 available)
+  sqflite 2.4.4+2 (2.4.6 available)
+  sqflite_android 2.4.5 (2.4.6 available)
+  sqflite_common_ffi 2.4.5 (2.4.7 available)
+  sqflite_darwin 2.4.4+1 (2.4.6 available)
+  sqflite_platform_interface 2.4.3 (2.4.4 available)
+  sqlite3 3.5.2 (3.9.2 available)
+  test_api 0.7.12 (0.7.15 available)
+  vector_math 2.4.0 (2.4.4 available)
+Got dependencies!
+25 packages have newer versions incompatible with dependency constraints.
+Try `flutter pub outdated` for more information.
+00:00 +0: loading C:/Users/THIS PC/AppData/Local/Temp/tv1_device_92d0ebfc4f16464382bf71375d403e6f/integration_test/auth_contacts_test.dart
+Running Gradle task 'assembleDebug'...
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by net.rubygrapefruit.platform.internal.NativeLibraryLoader in an unnamed module (file:/C:/Users/THIS%20PC/.gradle/wrapper/dists/gradle-9.3.1-all/9ot9r568e8zfvvd4mn8rbu1j0/gradle-9.3.1/lib/native-platform-0.22-milestone-29.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+
+WARNING: Your app uses the following plugins that apply Kotlin Gradle Plugin (KGP): firebase_auth, firebase_core, firebase_database
+Future versions of Flutter will fail to build if your app uses plugins that apply KGP.
+
+Please check the changelogs of these plugins and upgrade to a version that supports Built-in Kotlin.
+If no such version exists, report the issue to the plugin. If necessary, here is a guide on filing
+an issue against a plugin: https://docs.flutter.dev/release/breaking-changes/migrate-to-built-in-kotlin/for-app-developers#report-incompatible-kotlin-gradle-plugin-usage-to-plugin-authors
+
+If you are a plugin author, please migrate your plugin to Built-in Kotlin using this guide: https://docs.flutter.dev/release/breaking-changes/migrate-to-built-in-kotlin/for-plugin-authors
+Running Gradle task 'assembleDebug'...                             59.5s
+√ Built build\app\outputs\flutter-apk\app-debug.apk
+Installing build\app\outputs\flutter-apk\app-debug.apk...        2,782ms
+00:00 +0: C:/Users/THIS PC/AppData/Local/Temp/tv1_device_92d0ebfc4f16464382bf71375d403e6f/integration_test/auth_contacts_test.dart: TV1 Android native Auth, profile, contacts, SQLite offline and account isolation
+TV1 stage: initialize
+TV1 stage: registered
+TV1 stage: profile updated
+TV1 stage: contacts and permissions verified
+TV1 stage: live contacts ready
+TV1 stage: SQLite offline verified
+TV1 stage: A to B to A account isolation verified
+00:27 +1: C:/Users/THIS PC/AppData/Local/Temp/tv1_device_92d0ebfc4f16464382bf71375d403e6f/integration_test/auth_contacts_test.dart: (tearDownAll)
+00:28 +1: loading C:/Users/THIS PC/AppData/Local/Temp/tv1_device_92d0ebfc4f16464382bf71375d403e6f/integration_test/password_policy_test.dart
+Running Gradle task 'assembleDebug'...
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by net.rubygrapefruit.platform.internal.NativeLibraryLoader in an unnamed module (file:/C:/Users/THIS%20PC/.gradle/wrapper/dists/gradle-9.3.1-all/9ot9r568e8zfvvd4mn8rbu1j0/gradle-9.3.1/lib/native-platform-0.22-milestone-29.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+
+WARNING: Your app uses the following plugins that apply Kotlin Gradle Plugin (KGP): firebase_auth, firebase_core, firebase_database
+Future versions of Flutter will fail to build if your app uses plugins that apply KGP.
+
+Please check the changelogs of these plugins and upgrade to a version that supports Built-in Kotlin.
+If no such version exists, report the issue to the plugin. If necessary, here is a guide on filing
+an issue against a plugin: https://docs.flutter.dev/release/breaking-changes/migrate-to-built-in-kotlin/for-app-developers#report-incompatible-kotlin-gradle-plugin-usage-to-plugin-authors
+
+If you are a plugin author, please migrate your plugin to Built-in Kotlin using this guide: https://docs.flutter.dev/release/breaking-changes/migrate-to-built-in-kotlin/for-plugin-authors
+Running Gradle task 'assembleDebug'...                             19.7s
+√ Built build\app\outputs\flutter-apk\app-debug.apk
+Installing build\app\outputs\flutter-apk\app-debug.apk...          776ms
+00:54 +1: C:/Users/THIS PC/AppData/Local/Temp/tv1_device_92d0ebfc4f16464382bf71375d403e6f/integration_test/password_policy_test.dart: Firebase wrong passwords lock the Android login on attempt four
+00:58 +2: C:/Users/THIS PC/AppData/Local/Temp/tv1_device_92d0ebfc4f16464382bf71375d403e6f/integration_test/password_policy_test.dart: (tearDownAll)
+00:58 +2: loading C:/Users/THIS PC/AppData/Local/Temp/tv1_device_92d0ebfc4f16464382bf71375d403e6f/integration_test/upgrades_test.dart
+Running Gradle task 'assembleDebug'...
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by net.rubygrapefruit.platform.internal.NativeLibraryLoader in an unnamed module (file:/C:/Users/THIS%20PC/.gradle/wrapper/dists/gradle-9.3.1-all/9ot9r568e8zfvvd4mn8rbu1j0/gradle-9.3.1/lib/native-platform-0.22-milestone-29.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+
+WARNING: Your app uses the following plugins that apply Kotlin Gradle Plugin (KGP): firebase_auth, firebase_core, firebase_database
+Future versions of Flutter will fail to build if your app uses plugins that apply KGP.
+
+Please check the changelogs of these plugins and upgrade to a version that supports Built-in Kotlin.
+If no such version exists, report the issue to the plugin. If necessary, here is a guide on filing
+an issue against a plugin: https://docs.flutter.dev/release/breaking-changes/migrate-to-built-in-kotlin/for-app-developers#report-incompatible-kotlin-gradle-plugin-usage-to-plugin-authors
+
+If you are a plugin author, please migrate your plugin to Built-in Kotlin using this guide: https://docs.flutter.dev/release/breaking-changes/migrate-to-built-in-kotlin/for-plugin-authors
+Running Gradle task 'assembleDebug'...                             17.6s
+√ Built build\app\outputs\flutter-apk\app-debug.apk
+Installing build\app\outputs\flutter-apk\app-debug.apk...          840ms
+01:22 +2: C:/Users/THIS PC/AppData/Local/Temp/tv1_device_92d0ebfc4f16464382bf71375d403e6f/integration_test/upgrades_test.dart: TV1 upgrades: native OTP, verification, password link, preferences and QR decoder
+TV1 upgrade: email verification passed
+TV1 upgrade: password change passed
+TV1 upgrade: password reset link passed
+TV1 upgrade: OTP same UID and single use passed
+TV1 upgrade: SQLite preferences offline and owner isolation passed
+TV1 upgrade: native QR image decoding passed
+01:52 +3: C:/Users/THIS PC/AppData/Local/Temp/tv1_device_92d0ebfc4f16464382bf71375d403e6f/integration_test/upgrades_test.dart: (tearDownAll)
+01:53 +3: All tests passed!
+Verified Android TV1. Runner: C:\Users\THIS PC\AppData\Local\Temp\tv1_device_92d0ebfc4f16464382bf71375d403e6f

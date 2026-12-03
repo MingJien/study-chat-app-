@@ -1,0 +1,18 @@
+✔ authenticated owner reads/updates own profile; another signed-in student can view (85.0002ms)
+✔ anonymous access to profiles and contacts is denied (11.6733ms)
+✔ another account cannot edit or delete the owner profile (22.1373ms)
+✔ forged UID/email, unsupported avatar and extra field are denied (17.1221ms)
+✔ empty/whitespace names and all field limits enforced server-side (20.2792ms)
+✔ owner can add contact once, relationship is one-way, server timestamp resolves (39.1447ms)
+✔ cannot add self, nonexistent student, client timestamp, or write another owner contacts (22.4902ms)
+✔ other users cannot read contacts even when they know the owner UID (2.9701ms)
+✔ prefix queries have indexes and authenticated read access (34.1161ms)
+✔ removing contact leaves student profiles intact and chat paths denied by TV1 fragment (22.427ms)
+ℹ tests 10
+ℹ suites 0
+ℹ pass 10
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 374.5984

@@ -1,0 +1,39 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "profilePhotos": {
+      "$uid": {
+        ".read": "auth != null",
+        ".write": "auth != null && auth.uid === $uid && root.child('profiles').child($uid).exists()",
+        ".validate": "newData.isString() && newData.val().length <= 140000 && newData.val().beginsWith('iVBORw0KGgo')"
+      }
+    },
+    "profiles": {
+      ".read": "auth != null",
+      ".indexOn": ["displayName", "email"],
+      "$uid": {
+        ".write": "auth != null && auth.uid === $uid && newData.exists()",
+        ".validate": "newData.hasChildren(['uid','displayName','email','avatarId','className','bio'])",
+        "uid": { ".validate": "newData.isString() && newData.val() === $uid" },
+        "displayName": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 50 && newData.val().matches(/.*[^ \\t\\n\\r].*/)" },
+        "email": { ".validate": "newData.isString() && newData.val() === auth.token.email" },
+        "avatarId": { ".validate": "newData.isString() && (newData.val() === 'avatar_01' || newData.val() === 'avatar_02' || newData.val() === 'avatar_03' || newData.val() === 'avatar_04')" },
+        "className": { ".validate": "newData.isString() && newData.val().length <= 50" },
+        "bio": { ".validate": "newData.isString() && newData.val().length <= 150" },
+        "$other": { ".validate": false }
+      }
+    },
+    "userContacts": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        "$contactUid": {
+          ".write": "auth != null && auth.uid === $uid && $contactUid !== $uid && (!newData.exists() || root.child('profiles').child($contactUid).exists())",
+          ".validate": "newData.hasChildren(['updatedAt'])",
+          "updatedAt": { ".validate": "newData.isNumber() && ((!data.exists() && newData.val() === now) || (data.exists() && newData.val() === data.val()))" },
+          "$other": { ".validate": false }
+        }
+      }
+    }
+  }
+}

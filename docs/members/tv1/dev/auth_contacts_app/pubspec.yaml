@@ -1,0 +1,31 @@
+name: auth_contacts_dev
+description: Isolated TV1 verification runner. Do not overwrite the group pubspec.
+publish_to: none
+version: 1.0.0+1
+environment:
+  sdk: '>=3.8.0 <4.0.0'
+dependencies:
+  flutter:
+    sdk: flutter
+  firebase_core: 5.1.0
+  firebase_auth: 7.0.1
+  firebase_database: 13.0.1
+  sqflite: 2.4.4+2
+  path: 1.9.1
+  http: 1.6.0
+  qr_flutter: 4.1.0
+  mobile_scanner: 7.5.0
+  image_picker: 1.2.4
+  share_plus: 13.3.1
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  integration_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  sqflite_common_ffi: 2.4.5
+flutter:
+  uses-material-design: true
+  assets:
+    - lib/features/auth_contacts/assets/avatars/
+    - lib/features/auth_contacts/assets/classroom_logo.png

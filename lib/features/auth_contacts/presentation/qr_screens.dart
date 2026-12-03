@@ -1,0 +1,323 @@
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:qr_flutter/qr_flutter.dart';
+import 'package:share_plus/share_plus.dart' show ShareParams, SharePlus;
+
+import '../domain/contracts.dart';
+import '../domain/enhancements.dart';
+import '../domain/models.dart';
+import 'widgets.dart';
+
+/// Renders the shareable code with a white margin for camera and photo scanning.
+Future<Uint8List> renderProfileQrPng(String link) async {
+  const codeSize = 400.0;
+  const margin = 32.0;
+  const imageSize = 464;
+  final recorder = ui.PictureRecorder();
+  final canvas = Canvas(recorder)
+    ..drawColor(Colors.white, BlendMode.src)
+    ..translate(margin, margin);
+  QrPainter(
+    data: link,
+    version: QrVersions.auto,
+    errorCorrectionLevel: QrErrorCorrectLevel.M,
+  ).paint(canvas, const Size.square(codeSize));
+  final picture = recorder.endRecording();
+  try {
+    final image = await picture.toImage(imageSize, imageSize);
+    try {
+      final png = await image.toByteData(format: ui.ImageByteFormat.png);
+      if (png == null) throw StateError('Không thể tạo ảnh QR.');
+      return png.buffer.asUint8List(png.offsetInBytes, png.lengthInBytes);
+    } finally {
+      image.dispose();
+    }
+  } finally {
+    picture.dispose();
+  }
+}
+
+class ProfileQrScreen extends StatefulWidget {
+  const ProfileQrScreen({super.key, required this.profile, this.api});
+  final StudentProfile profile;
+  final AuthContactsApi? api;
+  @override
+  State<ProfileQrScreen> createState() => _ProfileQrScreenState();
+}
+
+class _ProfileQrScreenState extends State<ProfileQrScreen> {
+  bool _sharing = false;
+
+  Future<void> _share(String link) async {
+    if (_sharing) return;
+    setState(() => _sharing = true);
+    try {
+      final png = await renderProfileQrPng(link);
+      if (!mounted) return;
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [XFile.fromData(png, mimeType: 'image/png')],
+          fileNameOverrides: ['classmate-qr.png'],
+          title: 'QR hồ sơ Classmate',
+        ),
+      );
+    } catch (_) {
+      if (mounted) {
+        showModuleMessage(
+          context,
+          'Không thể chia sẻ ảnh QR. Bạn có thể sao chép liên kết hồ sơ.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _sharing = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final profile = widget.profile;
+    final link = ProfileQrCodec.encode(profile.uid);
+    return Scaffold(
+      appBar: AppBar(title: const Text('QR hồ sơ bạn học')),
+      body: ModuleBody(
+        maxWidth: 480,
+        child: ListView(
+          padding: const EdgeInsets.only(bottom: 32),
+          children: [
+            const SectionLabel(
+              'Kết nối bằng một lần quét',
+              'Bạn học mở tab Bạn học, chọn Quét QR trong Classmate để xem hồ sơ của bạn.',
+            ),
+            Center(
+              child: StudentAvatar(
+                avatarId: profile.avatarId,
+                radius: 38,
+                api: widget.api,
+                uid: profile.uid,
+              ),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              profile.displayName,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            const SizedBox(height: 24),
+            Center(
+              child: Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Semantics(
+                  label: 'Mã QR hồ sơ ${profile.displayName}',
+                  child: QrImageView(
+                    data: link,
+                    size: 220,
+                    errorCorrectionLevel: QrErrorCorrectLevel.M,
+                    backgroundColor: Colors.white,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 24),
+            BusyButton(
+              busy: _sharing,
+              onPressed: () => _share(link),
+              icon: Icons.share_outlined,
+              label: 'Chia sẻ ảnh QR',
+            ),
+            const SizedBox(height: 20),
+            SelectableText(link, textAlign: TextAlign.center),
+            const SizedBox(height: 20),
+            OutlinedButton.icon(
+              onPressed: () async {
+                await Clipboard.setData(ClipboardData(text: link));
+                if (context.mounted) {
+                  showModuleMessage(context, 'Đã sao chép liên kết hồ sơ.');
+                }
+              },
+              icon: const Icon(Icons.copy_rounded),
+              label: const Text('Sao chép liên kết hồ sơ'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class ScanProfileScreen extends StatefulWidget {
+  const ScanProfileScreen({
+    super.key,
+    required this.onFound,
+    this.scannerBuilder,
+    this.readImage,
+  });
+  final ValueChanged<String> onFound;
+
+  /// Injection for widget tests; real builds use the native camera below.
+  final Widget Function(ValueChanged<String>)? scannerBuilder;
+
+  /// Injection for widget tests; real builds pick and analyze a native image.
+  final Future<Iterable<String>?> Function()? readImage;
+  @override
+  State<ScanProfileScreen> createState() => _ScanProfileScreenState();
+}
+
+class _ScanProfileScreenState extends State<ScanProfileScreen> {
+  final _input = TextEditingController();
+  bool _accepted = false;
+  bool _readingImage = false;
+  String? _error;
+  @override
+  void dispose() {
+    _input.dispose();
+    super.dispose();
+  }
+
+  void _read(String text) => _readCodes([text]);
+
+  void _readCodes(Iterable<String> values, {String? emptyMessage}) {
+    if (_accepted) return;
+    String? message = emptyMessage;
+    for (final text in values) {
+      final String uid;
+      try {
+        uid = ProfileQrCodec.decode(text);
+      } catch (error) {
+        message = errorText(error);
+        continue;
+      }
+      _accepted = true;
+      widget.onFound(uid);
+      return;
+    }
+    if (message != null && message != _error) {
+      setState(() => _error = message);
+    }
+  }
+
+  Future<Iterable<String>?> _scanGallery() async {
+    final image = await ImagePicker().pickImage(
+      source: ImageSource.gallery,
+      maxWidth: 2048,
+      maxHeight: 2048,
+      requestFullMetadata: false,
+    );
+    if (image == null || !mounted) return null;
+    final reader = MobileScannerController(autoStart: false);
+    try {
+      final capture = await reader.analyzeImage(
+        image.path,
+        formats: const [BarcodeFormat.qrCode],
+      );
+      return capture?.barcodes.map((code) => code.rawValue).nonNulls ?? [];
+    } finally {
+      await reader.dispose();
+    }
+  }
+
+  Future<void> _readGallery() async {
+    if (_accepted || _readingImage) return;
+    setState(() {
+      _readingImage = true;
+      _error = null;
+    });
+    try {
+      final values = await (widget.readImage ?? _scanGallery)();
+      if (mounted && values != null) {
+        _readCodes(values, emptyMessage: 'Không tìm thấy mã QR trong ảnh.');
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _error = 'Không đọc được ảnh. Hãy thử một ảnh QR rõ hơn.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _readingImage = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Quét QR bạn học')),
+    body: ModuleBody(
+      maxWidth: 560,
+      child: ListView(
+        padding: const EdgeInsets.only(bottom: 32),
+        children: [
+          const SectionLabel(
+            'Đưa mã QR vào khung',
+            'Quét mã bằng camera, chọn ảnh QR đã lưu hoặc dán liên kết hồ sơ.',
+          ),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(20),
+            child: SizedBox(
+              height: 280,
+              child:
+                  widget.scannerBuilder?.call(_read) ??
+                  MobileScanner(
+                    onDetect: (capture) {
+                      if (_readingImage) return;
+                      _readCodes(
+                        capture.barcodes
+                            .where(
+                              (code) => code.format == BarcodeFormat.qrCode,
+                            )
+                            .map((code) => code.rawValue)
+                            .nonNulls,
+                      );
+                    },
+                    errorBuilder: (context, error) => const Center(
+                      child: Padding(
+                        padding: EdgeInsets.all(20),
+                        child: Text(
+                          'Chưa thể dùng camera. Bạn có thể chọn ảnh QR hoặc dán liên kết hồ sơ bên dưới.',
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    ),
+                  ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          OutlinedButton.icon(
+            onPressed: _readingImage ? null : _readGallery,
+            icon: const Icon(Icons.photo_library_outlined),
+            label: Text(_readingImage ? 'Đang đọc ảnh…' : 'Chọn ảnh QR'),
+          ),
+          const SizedBox(height: 20),
+          TextField(
+            controller: _input,
+            decoration: const InputDecoration(
+              labelText: 'Liên kết hồ sơ',
+              prefixIcon: Icon(Icons.link_rounded),
+            ),
+          ),
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 14),
+              child: Text(
+                _error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ),
+          const SizedBox(height: 20),
+          BusyButton(
+            busy: _readingImage,
+            label: 'Mở hồ sơ',
+            onPressed: () => _read(_input.text),
+            icon: Icons.person_search_outlined,
+          ),
+        ],
+      ),
+    ),
+  );
+}

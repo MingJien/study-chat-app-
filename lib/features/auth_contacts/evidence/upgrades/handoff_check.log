@@ -1,0 +1,7 @@
+TV1 handoff 2026-11-21
+Protected files checked by SHA-256: 71
+Protected file content changes: 0
+PowerShell parser errors: 0
+Flutter clone runner: analyze clean, 155 tests passed
+Git branch/index preserved; no TV1 stage/commit/push performed.
+Shared AppShell/dependencies/Firebase/Android integration remains with TV3; see docs/members/tv1/README.md.

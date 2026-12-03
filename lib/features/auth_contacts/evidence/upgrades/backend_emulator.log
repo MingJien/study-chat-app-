@@ -1,0 +1,15 @@
+
+> test:emulator
+> node --test test/emulator-flow.integration.mjs
+
+✔ real Firebase UID is preserved through OTP and codes remain inaccessible to clients (161.059ms)
+✔ password reset mail link opens two-field form and updates Firebase password exactly once (39.8036ms)
+✔ verification mail uses signed-in identity and Firebase marks email verified (29.2824ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 577.6701

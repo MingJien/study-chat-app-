@@ -1,0 +1,34 @@
+
+> test
+> node --test test/*.test.mjs
+
+✔ action page contains exactly new-password and confirmation fields (28.0637ms)
+✔ requests have JSON size and origin boundaries (16.021ms)
+✔ verification endpoint needs token and ignores attacker-supplied target email (9.6676ms)
+✔ expired reset link returns actionable error without changing a password (5.6615ms)
+✔ OTP is delivered only to the registered email, response contains no code/token/UID (2.4152ms)
+✔ only an HMAC digest is stored; no raw OTP is persisted in Firebase paths (0.3851ms)
+✔ unknown email has same public response shape and cannot mint tokens (2.0945ms)
+✔ valid OTP reuses Firebase UID, verifies email and is single use (0.6138ms)
+✔ two simultaneous correct submissions mint exactly one token (0.6853ms)
+✔ expired code cannot log in (0.3847ms)
+✔ five wrong attempts lock the challenge even if the next code is correct (0.5747ms)
+✔ resend cooldown is enforced by server and new challenge invalidates old code (0.5446ms)
+✔ wrong challenge or another email cannot use a correct code (0.3175ms)
+✔ IP request quota cannot be bypassed using different email addresses (1.7645ms)
+✔ mail delivery failure invalidates the challenge and reveals no SMTP secret (0.3838ms)
+✔ reset request emails a web link and hides whether account exists (0.3294ms)
+✔ new password + confirmation is sufficient; old password not requested; link consumed (0.3312ms)
+✔ password mismatch or weak password does not consume reset link (0.2467ms)
+✔ verification recipient is derived from authenticated UID; already verified does not resend (0.3454ms)
+✔ invalid email and malformed OTP/action codes fail before token issuance (0.1173ms)
+✔ SMTP adapter sends OTP through an actual local SMTP connection (155.5629ms)
+✔ preview delivery is rejected in production or without Emulator (0.2872ms)
+ℹ tests 22
+ℹ suites 0
+ℹ pass 22
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 534.1025
