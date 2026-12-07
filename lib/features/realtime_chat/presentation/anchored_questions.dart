@@ -164,7 +164,7 @@ class _QuestionTextState extends State<_QuestionText> {
         if (selected case final anchor?)
           TextButton.icon(
             onPressed: () => widget.onAsk!(anchor),
-            icon: const Icon(Icons.add_comment_outlined, size: 17),
+            icon: const Icon(PhosphorIconsRegular.chatTeardropText, size: 17),
             label: const Text('Hỏi về đoạn này'),
           ),
       ],
@@ -287,7 +287,7 @@ class _MarkedImageState extends State<_MarkedImage> {
                         : 'Mở câu hỏi tại điểm ${i + 1}',
                     onPressed: () => widget.onMark(item.key),
                     icon: Icon(
-                      item.key == '' ? Icons.add_location : Icons.location_on,
+                      item.key == '' ? PhosphorIconsRegular.mapPinPlus : PhosphorIconsFill.mapPin,
                     ),
                   ),
                 ),
@@ -490,7 +490,7 @@ extension _AnchoredQuestions on _ChatScreenState {
                                   ListTile(
                                     selected: focused == e.key,
                                     leading: const Icon(
-                                      Icons.question_answer_outlined,
+                                      PhosphorIconsRegular.chatsCircle,
                                     ),
                                     title: Text(
                                       e.value.excerpt(live.content) ??

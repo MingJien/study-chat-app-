@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/material.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../domain/chat.dart';
 import '../data/chat_repository.dart';
@@ -88,13 +89,14 @@ class ChatAvatar extends StatefulWidget {
     this.avatar = '',
     this.repo,
     this.uid,
+    this.roomId,
     this.encodedPhoto,
     this.radius = 20,
   });
   final String name, avatar;
   final bool group, online;
   final ChatRepository? repo;
-  final String? uid, encodedPhoto;
+  final String? uid, roomId, encodedPhoto;
   final double radius;
 
   @override
@@ -103,14 +105,21 @@ class ChatAvatar extends StatefulWidget {
 
 class _ChatAvatarState extends State<ChatAvatar> {
   late var photo = watchPhoto();
-  Stream<Object?>? watchPhoto() => widget.uid == null
-      ? null
-      : widget.repo?.value('profilePhotos/${widget.uid}');
+  Stream<Object?>? watchPhoto() {
+    if (widget.group && widget.roomId != null) {
+      return widget.repo?.value('roomPhotos/${widget.roomId}');
+    }
+    if (widget.uid == null) return null;
+    return widget.repo?.value('profilePhotos/${widget.uid}');
+  }
 
   @override
   void didUpdateWidget(ChatAvatar oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.uid != widget.uid || oldWidget.repo != widget.repo) {
+    if (oldWidget.uid != widget.uid ||
+        oldWidget.roomId != widget.roomId ||
+        oldWidget.group != widget.group ||
+        oldWidget.repo != widget.repo) {
       photo = watchPhoto();
     }
   }
@@ -123,17 +132,19 @@ class _ChatAvatarState extends State<ChatAvatar> {
   );
 
   Widget avatarView(BuildContext context, String? encodedPhoto) {
-    final name = widget.name, avatar = widget.avatar;
+    final name = widget.name;
     final group = widget.group, online = widget.online;
     Uint8List? pixels;
-    if (encodedPhoto != null && !group) {
+    if (encodedPhoto != null && encodedPhoto.isNotEmpty) {
       try {
         pixels = base64Decode(encodedPhoto);
       } on FormatException {
         // Older or invalid uploads fall back to initials.
       }
     }
-    final colors = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
     final words = name
         .trim()
         .split(RegExp(r'\s+'))
@@ -143,20 +154,35 @@ class _ChatAvatarState extends State<ChatAvatar> {
         ? '?'
         : '${words.first.characters.first}${words.length > 1 ? words.last.characters.first : ''}'
               .toUpperCase();
-    final alt =
-        avatar.isNotEmpty && avatar.codeUnits.fold(0, (a, b) => a + b).isOdd;
+    const lightPalettes = <(Color, Color)>[
+      (Color(0xFFD8E6FF), Color(0xFF1A4B9C)),
+      (Color(0xFFFCE2E9), Color(0xFF9C2550)),
+      (Color(0xFFDDF3E4), Color(0xFF1B6B3A)),
+      (Color(0xFFFFE8D6), Color(0xFF9C4212)),
+      (Color(0xFFE9E2FC), Color(0xFF513199)),
+      (Color(0xFFDDF4F7), Color(0xFF0E6470)),
+    ];
+    const darkPalettes = <(Color, Color)>[
+      (Color(0xFF21354E), Color(0xFFB3D1FF)),
+      (Color(0xFF472533), Color(0xFFF9B8CC)),
+      (Color(0xFF1E3B2B), Color(0xFFA8E5BC)),
+      (Color(0xFF462B1D), Color(0xFFFFC9A8)),
+      (Color(0xFF33284D), Color(0xFFD2C4FA)),
+      (Color(0xFF1A3A40), Color(0xFFA6E5EC)),
+    ];
+    final hash = name.trim().toLowerCase().codeUnits.fold(
+      0,
+      (a, b) => (a * 31 + b) & 0x7fffffff,
+    );
+    final pair = (isDark ? darkPalettes : lightPalettes)[hash % 6];
     return Stack(
       children: [
         CircleAvatar(
           radius: widget.radius,
-          backgroundColor: group || alt
-              ? colors.tertiaryContainer
-              : colors.secondaryContainer,
-          foregroundColor: group || alt
-              ? colors.onTertiaryContainer
-              : colors.onSecondaryContainer,
+          backgroundColor: group ? colors.tertiaryContainer : pair.$1,
+          foregroundColor: group ? colors.onTertiaryContainer : pair.$2,
           child: group
-              ? const Icon(Icons.forum_outlined)
+              ? const Icon(PhosphorIconsRegular.chatsCircle)
               : Text(
                   initials,
                   style: const TextStyle(
@@ -170,6 +196,23 @@ class _ChatAvatarState extends State<ChatAvatar> {
             child: ClipOval(
               child: Image.memory(
                 pixels,
+                fit: BoxFit.cover,
+                semanticLabel: 'Ảnh đại diện $name',
+                errorBuilder: (_, error, stack) => const SizedBox.shrink(),
+              ),
+            ),
+          )
+        else if (!group &&
+            const {
+              'avatar_01',
+              'avatar_02',
+              'avatar_03',
+              'avatar_04',
+            }.contains(widget.avatar))
+          Positioned.fill(
+            child: ClipOval(
+              child: Image.asset(
+                'lib/features/auth_contacts/assets/avatars/${widget.avatar}.png',
                 fit: BoxFit.cover,
                 semanticLabel: 'Ảnh đại diện $name',
                 errorBuilder: (_, error, stack) => const SizedBox.shrink(),
@@ -202,7 +245,7 @@ class StatePanel extends StatelessWidget {
   const StatePanel(
     this.text, {
     super.key,
-    this.icon = Icons.chat_bubble_outline,
+    this.icon = PhosphorIconsRegular.chatCircle,
     this.action,
   });
   final String text;

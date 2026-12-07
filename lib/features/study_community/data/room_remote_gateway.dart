@@ -13,8 +13,14 @@ abstract interface class RoomRemoteGateway {
   /// Generates a unique room identifier prefixed with `room_`.
   String generateRoomId();
 
-  /// Streams child map of `/rooms` (`roomId -> roomJson`).
-  Stream<Map<String, Object?>> watchRoomsMap();
+  /// Streams only this account's membership index (`roomId -> true`).
+  Stream<Map<String, Object?>> watchOwnMembershipIndex(String uid);
+
+  /// Streams only this account's invitation index (`roomId -> true`).
+  Stream<Map<String, Object?>> watchOwnInvitationIndex(String uid);
+
+  /// Streams one room's metadata after an indexed membership or invitation.
+  Stream<Map<String, Object?>?> watchRoomMap(String roomId);
 
   /// Streams child map of `/roomMembers/{roomId}` (`uid -> memberJson`).
   Stream<Map<String, Object?>> watchRoomMembersMap(String roomId);
@@ -27,6 +33,21 @@ abstract interface class RoomRemoteGateway {
 
   /// Streams map of `/roomNotices/{roomId}`, or `null` when absent/cleared.
   Stream<Map<String, Object?>?> watchRoomNoticeMap(String roomId);
+
+  /// Streams own request without granting access to the room's private data.
+  Stream<Map<String, Object?>?> watchOwnJoinRequestMap(
+    String roomId,
+    String uid,
+  );
+
+  /// Only the room owner subscribes to all pending requests.
+  Stream<Map<String, Object?>> watchRoomJoinRequestsMap(String roomId);
+
+  /// Streams the signed-in recipient's invitation only.
+  Stream<Map<String, Object?>?> watchOwnInvitationMap(
+    String roomId,
+    String uid,
+  );
 
   /// Streams child map of `/profiles` (`uid -> profileJson`).
   Stream<Map<String, Object?>> watchProfilesMap();
@@ -103,6 +124,26 @@ RoomMember? parseRoomMemberMap(String key, Object? raw) {
   if (role == null) return null;
 
   return RoomMember(uid: resolvedUid, role: role);
+}
+
+RoomJoinRequest? parseRoomJoinRequestMap(String uid, Object? raw) {
+  final map = _asStringKeyMap(raw);
+  if (map == null || _readTrimmedString(map, 'uid') != uid) return null;
+  return RoomJoinRequest(
+    uid: uid,
+    createdAt: _readEpochMillisUtc(map['createdAt']),
+  );
+}
+
+RoomInvitation? parseRoomInvitationMap(Object? raw) {
+  final map = _asStringKeyMap(raw);
+  if (map == null) return null;
+  final inviterId = _readTrimmedString(map, 'inviterId');
+  if (inviterId.isEmpty) return null;
+  return RoomInvitation(
+    inviterId: inviterId,
+    createdAt: _readEpochMillisUtc(map['createdAt']),
+  );
 }
 
 RoomNotice? parseRoomNoticeMap(String roomId, Object? raw) {

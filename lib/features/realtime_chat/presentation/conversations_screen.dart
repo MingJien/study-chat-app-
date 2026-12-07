@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../data/chat_repository.dart';
 import '../domain/chat.dart';
@@ -17,6 +18,19 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
   String keyword = '';
   ChatType? filter;
   bool archived = false, pinned = false;
+
+  String _previewLastMessage(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return 'Chưa có tin nhắn';
+    if (RegExp(
+      r'\.(png|jpe?g|webp|gif)$',
+      caseSensitive: false,
+    ).hasMatch(trimmed)) {
+      return '[Hình ảnh]';
+    }
+    return trimmed;
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
@@ -24,85 +38,76 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(20, 14, 20, 8),
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
           child: Row(
             children: [
               Expanded(
-                child: Text(
-                  'Hội thoại',
-                  style: Theme.of(context).textTheme.headlineMedium
-                      ?.copyWith(fontWeight: FontWeight.bold),
-                ),
-              ),
-              IconButton.filledTonal(
-                tooltip: 'Hội thoại đã lưu trữ',
-                onPressed: () => setState(() {
-                  archived = !archived;
-                  pinned = false;
-                  filter = null;
-                }),
-                icon: Icon(
-                  archived ? Icons.inventory_2 : Icons.inventory_2_outlined,
+                child: TextField(
+                  decoration: const InputDecoration(
+                    prefixIcon: Icon(PhosphorIconsRegular.magnifyingGlass),
+                    hintText: 'Tìm hội thoại',
+                  ),
+                  onChanged: (v) =>
+                      setState(() => keyword = v.trim().toLowerCase()),
                 ),
               ),
               const SizedBox(width: 8),
               IconButton.filledTonal(
                 tooltip: 'Trò chuyện mới',
                 onPressed: widget.onNew,
-                icon: const Icon(Icons.edit_square),
+                icon: const Icon(PhosphorIconsRegular.notePencil),
               ),
             ],
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: TextField(
-            decoration: const InputDecoration(
-              prefixIcon: Icon(Icons.search),
-              hintText: 'Tìm hội thoại',
-            ),
-            onChanged: (v) => setState(() => keyword = v.trim().toLowerCase()),
-          ),
-        ),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.fromLTRB(20, 10, 20, 4),
-          child: Row(
-            spacing: 8,
-            children: [
-              for (final (value, name) in [
-                (null, 'Tất cả'),
-                (ChatType.direct, 'Chat riêng'),
-                (ChatType.group, 'Phòng học'),
-              ])
+        ShaderMask(
+          shaderCallback: (bounds) => const LinearGradient(
+            begin: Alignment.centerLeft,
+            end: Alignment.centerRight,
+            colors: [Colors.white, Colors.white, Colors.transparent],
+            stops: [0.0, 0.93, 1.0],
+          ).createShader(bounds),
+          blendMode: BlendMode.dstIn,
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.fromLTRB(16, 10, 24, 4),
+            child: Row(
+              spacing: 8,
+              children: [
+                for (final (value, name) in [
+                  (null, 'Tất cả'),
+                  (ChatType.direct, 'Chat riêng'),
+                  (ChatType.group, 'Phòng học'),
+                ])
+                  ChoiceChip(
+                    label: Text(name),
+                    selected: !archived && !pinned && filter == value,
+                    onSelected: (_) => setState(() {
+                      filter = value;
+                      archived = false;
+                      pinned = false;
+                    }),
+                  ),
                 ChoiceChip(
-                  label: Text(name),
-                  selected: !archived && !pinned && filter == value,
+                  label: const Text("Đã ghim"),
+                  selected: pinned,
                   onSelected: (_) => setState(() {
-                    filter = value;
+                    pinned = true;
                     archived = false;
-                    pinned = false;
+                    filter = null;
                   }),
                 ),
-              ChoiceChip(
-                label: const Text("Đã ghim"),
-                selected: pinned,
-                onSelected: (_) => setState(() {
-                  pinned = true;
-                  archived = false;
-                  filter = null;
-                }),
-              ),
-              ChoiceChip(
-                label: const Text("Lưu trữ"),
-                selected: archived,
-                onSelected: (_) => setState(() {
-                  archived = true;
-                  pinned = false;
-                  filter = null;
-                }),
-              ),
-            ],
+                ChoiceChip(
+                  label: const Text("Lưu trữ"),
+                  selected: archived,
+                  onSelected: (_) => setState(() {
+                    archived = true;
+                    pinned = false;
+                    filter = null;
+                  }),
+                ),
+              ],
+            ),
           ),
         ),
         Expanded(
@@ -155,18 +160,15 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                 separatorBuilder: (_, _) => const SizedBox(height: 7),
                 itemBuilder: (_, i) {
                   final r = items[i];
-                  return DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: colors.surfaceContainerLow,
+                  return Material(
+                    color: colors.surfaceContainerLow,
+                    shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(16),
-                      boxShadow: [
-                        BoxShadow(
-                          color: colors.shadow.withValues(alpha: .05),
-                          blurRadius: 5,
-                          offset: const Offset(0, 2),
-                        ),
-                      ],
+                      side: BorderSide(
+                        color: colors.outlineVariant.withValues(alpha: 0.5),
+                      ),
                     ),
+                    clipBehavior: Clip.antiAlias,
                     child: ListTile(
                       leading: ChatAvatar(
                         r.title,
@@ -175,12 +177,13 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                         avatar: r.avatar,
                         repo: widget.repo,
                         uid: r.peerUid,
+                        roomId: r.id,
                       ),
                       title: Row(
                         children: [
                           if (r.pinned) ...[
                             const Icon(
-                              Icons.push_pin,
+                              PhosphorIconsFill.pushPin,
                               size: 16,
                               semanticLabel: 'Đã ghim hội thoại',
                             ),
@@ -199,77 +202,93 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                         ],
                       ),
                       subtitle: Text(
-                        r.last.isEmpty ? 'Chưa có tin nhắn' : r.last,
+                        _previewLastMessage(r.last),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
-                      trailing: PopupMenuButton<String>(
-                        tooltip: 'Quản lý hội thoại',
-                        onSelected: (action) async {
-                          try {
-                            if (action == 'clear') {
-                              await clearChatHistory(
-                                context,
-                                widget.repo,
-                                r.id,
-                              );
-                            } else {
-                              await widget.repo.preference(
-                                r.id,
-                                action,
-                                action == 'pinned'
-                                    ? (r.pinned ? null : true)
-                                    : (r.archived ? null : true),
-                              );
-                              if (action == 'archived' &&
-                                  !r.archived &&
-                                  context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: const Text(
-                                      'Đã lưu trữ hội thoại.',
-                                    ),
-                                    action: SnackBarAction(
-                                      label: 'Mở lưu trữ',
-                                      onPressed: () {
-                                        if (!mounted) return;
-                                        setState(() {
-                                          archived = true;
-                                          pinned = false;
-                                          filter = null;
-                                        });
-                                      },
-                                    ),
-                                  ),
-                                );
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (r.time > 0)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 2),
+                              child: Text(
+                                timeLabel(r.time),
+                                style: Theme.of(context).textTheme.labelSmall
+                                    ?.copyWith(color: colors.onSurfaceVariant),
+                              ),
+                            ),
+                          PopupMenuButton<String>(
+                            tooltip: 'Quản lý hội thoại',
+                            onSelected: (action) async {
+                              try {
+                                if (action == 'clear') {
+                                  await clearChatHistory(
+                                    context,
+                                    widget.repo,
+                                    r.id,
+                                  );
+                                } else {
+                                  await widget.repo.preference(
+                                    r.id,
+                                    action,
+                                    action == 'pinned'
+                                        ? (r.pinned ? null : true)
+                                        : (r.archived ? null : true),
+                                  );
+                                  if (action == 'archived' &&
+                                      !r.archived &&
+                                      context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: const Text(
+                                          'Đã lưu trữ hội thoại.',
+                                        ),
+                                        action: SnackBarAction(
+                                          label: 'Mở lưu trữ',
+                                          onPressed: () {
+                                            if (!mounted) return;
+                                            setState(() {
+                                              archived = true;
+                                              pinned = false;
+                                              filter = null;
+                                            });
+                                          },
+                                        ),
+                                      ),
+                                    );
+                                  }
+                                }
+                              } catch (e) {
+                                if (context.mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(content: Text(readableError(e))),
+                                  );
+                                }
                               }
-                            }
-                          } catch (e) {
-                            if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(content: Text(readableError(e))),
-                              );
-                            }
-                          }
-                        },
-                        itemBuilder: (_) => [
-                          PopupMenuItem(
-                            value: 'pinned',
-                            child: Text(
-                              r.pinned ? 'Bỏ ghim hội thoại' : 'Ghim hội thoại',
-                            ),
-                          ),
-                          PopupMenuItem(
-                            value: 'archived',
-                            child: Text(
-                              r.archived
-                                  ? 'Đưa về hộp thư'
-                                  : 'Lưu trữ hội thoại',
-                            ),
-                          ),
-                          const PopupMenuItem(
-                            value: 'clear',
-                            child: Text('Xóa hội thoại phía tôi'),
+                            },
+                            itemBuilder: (_) => [
+                              PopupMenuItem(
+                                value: 'pinned',
+                                child: Text(
+                                  r.pinned
+                                      ? 'Bỏ ghim hội thoại'
+                                      : 'Ghim hội thoại',
+                                ),
+                              ),
+                              PopupMenuItem(
+                                value: 'archived',
+                                child: Text(
+                                  r.archived
+                                      ? 'Đưa về hộp thư'
+                                      : 'Lưu trữ hội thoại',
+                                ),
+                              ),
+                              const PopupMenuItem(
+                                value: 'clear',
+                                child: Text('Xóa hội thoại phía tôi'),
+                              ),
+                            ],
                           ),
                         ],
                       ),

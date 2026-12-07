@@ -107,7 +107,7 @@ extension QuestionFollows on ChatRepository {
         final pair = fields(raw);
         final peer = pair['first'] == uid ? pair['second'] : pair['first'];
         if (peer is! String) return Stream<ChatSummary?>.value(null);
-        return value('profiles/$peer/displayName').map(
+        return value(profileReadPath(uid, peer, field: 'displayName')).map(
           (name) => ChatSummary(
             id: cid,
             title: name as String? ?? 'Chat riêng',

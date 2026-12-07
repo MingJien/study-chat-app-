@@ -34,16 +34,33 @@ class RoomRepository extends ChangeNotifier implements StudyCommunityContract {
   final List<StudyRoom> _rooms;
   final _membersByRoom = <String, Map<String, RoomMember>>{};
   final _noticesByRoom = <String, RoomNotice>{};
+  final _requestsByRoom = <String, Map<String, RoomJoinRequest>>{};
+  final _invitationsByRoom = <String, Map<String, RoomInvitation>>{};
   final Map<String, UserProfile> _profiles;
   final Future<void> Function()? onLoad;
   final RoomRemoteGateway? _remoteGateway;
 
   String? _activeUserId;
-  StreamSubscription<Map<String, Object?>>? _roomsSub;
+  StreamSubscription<Map<String, Object?>>? _membershipIndexSub;
+  StreamSubscription<Map<String, Object?>>? _invitationIndexSub;
+  final _roomMetadataSubs =
+      <String, StreamSubscription<Map<String, Object?>?>>{};
+  final _roomMetadata = <String, Map<String, Object?>>{};
+  final _indexedMemberships = <String>{};
+  final _indexedInvitations = <String>{};
+  bool _memberIndexLoaded = false;
+  bool _inviteIndexLoaded = false;
+  int _sessionEpoch = 0;
   StreamSubscription<Map<String, Object?>>? _profilesSub;
   final _memberSubs = <String, StreamSubscription<Map<String, Object?>>>{};
   final _ownMemberSubs = <String, StreamSubscription<Map<String, Object?>?>>{};
   final _noticeSubs = <String, StreamSubscription<Map<String, Object?>?>>{};
+  final _ownRequestSubs = <String, StreamSubscription<Map<String, Object?>?>>{};
+  final _codeRequestSubs =
+      <String, StreamSubscription<Map<String, Object?>?>>{};
+  final _roomRequestSubs = <String, StreamSubscription<Map<String, Object?>>>{};
+  final _ownInvitationSubs =
+      <String, StreamSubscription<Map<String, Object?>?>>{};
   Completer<void>? _pendingInitialLoad;
   bool _disposed = false;
 
@@ -68,13 +85,33 @@ class RoomRepository extends ChangeNotifier implements StudyCommunityContract {
     _pendingInitialLoad = null;
   }
 
+  void _clearRemoteState() {
+    _rooms.clear();
+    _membersByRoom.clear();
+    _noticesByRoom.clear();
+    _requestsByRoom.clear();
+    _invitationsByRoom.clear();
+    _profiles.clear();
+  }
+
   void _cancelAllRemoteSubscriptions() {
     _completePendingLoad();
-    final roomsSub = _roomsSub;
-    _roomsSub = null;
-    if (roomsSub != null) {
-      unawaited(roomsSub.cancel());
+    _sessionEpoch++;
+    final membershipSub = _membershipIndexSub;
+    _membershipIndexSub = null;
+    if (membershipSub != null) unawaited(membershipSub.cancel());
+    final invitationSub = _invitationIndexSub;
+    _invitationIndexSub = null;
+    if (invitationSub != null) unawaited(invitationSub.cancel());
+    for (final sub in _roomMetadataSubs.values) {
+      unawaited(sub.cancel());
     }
+    _roomMetadataSubs.clear();
+    _roomMetadata.clear();
+    _indexedMemberships.clear();
+    _indexedInvitations.clear();
+    _memberIndexLoaded = false;
+    _inviteIndexLoaded = false;
 
     final profilesSub = _profilesSub;
     _profilesSub = null;
@@ -96,6 +133,22 @@ class RoomRepository extends ChangeNotifier implements StudyCommunityContract {
       unawaited(sub.cancel());
     }
     _noticeSubs.clear();
+    for (final sub in _ownRequestSubs.values) {
+      unawaited(sub.cancel());
+    }
+    _ownRequestSubs.clear();
+    for (final sub in _codeRequestSubs.values) {
+      unawaited(sub.cancel());
+    }
+    _codeRequestSubs.clear();
+    for (final sub in _roomRequestSubs.values) {
+      unawaited(sub.cancel());
+    }
+    _roomRequestSubs.clear();
+    for (final sub in _ownInvitationSubs.values) {
+      unawaited(sub.cancel());
+    }
+    _ownInvitationSubs.clear();
   }
 
   void setActiveUser(String? uid) {
@@ -105,10 +158,7 @@ class RoomRepository extends ChangeNotifier implements StudyCommunityContract {
 
     if (_remoteGateway != null) {
       _cancelAllRemoteSubscriptions();
-      _rooms.clear();
-      _membersByRoom.clear();
-      _noticesByRoom.clear();
-      _profiles.clear();
+      _clearRemoteState();
       _loadStatus = RoomsLoadStatus.idle;
     }
     _safeNotifyListeners();
@@ -119,7 +169,7 @@ class RoomRepository extends ChangeNotifier implements StudyCommunityContract {
     if (uid == null) return false;
     final room = roomOf(roomId);
     if (room == null) return false;
-    return room.ownerId == uid || memberOf(roomId, uid) != null;
+    return memberOf(roomId, uid) != null;
   }
 
   void _syncNoticeSubscriptionForRoom(String roomId) {
@@ -127,11 +177,19 @@ class RoomRepository extends ChangeNotifier implements StudyCommunityContract {
     if (gateway == null) return;
 
     if (_canReadNotice(roomId)) {
-      if (_roomsSub == null || _noticeSubs.containsKey(roomId)) return;
+      if (_membershipIndexSub == null || _noticeSubs.containsKey(roomId)) {
+        return;
+      }
+      final sessionUid = _activeUserId;
       _noticeSubs[roomId] = gateway
           .watchRoomNoticeMap(roomId)
           .listen(
             (rawNotice) {
+              if (_disposed ||
+                  _activeUserId != sessionUid ||
+                  !_canReadNotice(roomId)) {
+                return;
+              }
               final parsed = parseRoomNoticeMap(roomId, rawNotice);
               if (parsed == null) {
                 _noticesByRoom.remove(roomId);
@@ -141,6 +199,7 @@ class RoomRepository extends ChangeNotifier implements StudyCommunityContract {
               _safeNotifyListeners();
             },
             onError: (Object _) {
+              if (_disposed || _activeUserId != sessionUid) return;
               final sub = _noticeSubs.remove(roomId);
               if (sub != null) {
                 unawaited(sub.cancel());
@@ -165,7 +224,7 @@ class RoomRepository extends ChangeNotifier implements StudyCommunityContract {
     final uid = _activeUserId;
     if (gateway == null ||
         uid == null ||
-        _roomsSub == null ||
+        _membershipIndexSub == null ||
         _ownMemberSubs.containsKey(roomId)) {
       return;
     }
@@ -174,9 +233,12 @@ class RoomRepository extends ChangeNotifier implements StudyCommunityContract {
         .watchOwnRoomMemberMap(roomId, uid)
         .listen(
           (rawMember) {
+            if (_disposed || _activeUserId != uid) return;
             final parsed = parseRoomMemberMap(uid, rawMember);
             if (parsed == null) {
               _membersByRoom[roomId]?.remove(uid);
+              _indexedMemberships.remove(roomId);
+              _reconcileIndexedRooms();
             } else {
               _membersByRoom.putIfAbsent(roomId, () => {})[uid] = parsed;
             }
@@ -185,6 +247,7 @@ class RoomRepository extends ChangeNotifier implements StudyCommunityContract {
             _safeNotifyListeners();
           },
           onError: (Object _) {
+            if (_disposed || _activeUserId != uid) return;
             final sub = _ownMemberSubs.remove(roomId);
             if (sub != null) {
               unawaited(sub.cancel());
@@ -198,11 +261,19 @@ class RoomRepository extends ChangeNotifier implements StudyCommunityContract {
     if (gateway == null) return;
 
     if (_canReadNotice(roomId)) {
-      if (_roomsSub == null || _memberSubs.containsKey(roomId)) return;
+      if (_membershipIndexSub == null || _memberSubs.containsKey(roomId)) {
+        return;
+      }
+      final sessionUid = _activeUserId;
       _memberSubs[roomId] = gateway
           .watchRoomMembersMap(roomId)
           .listen(
             (rawMembers) {
+              if (_disposed ||
+                  _activeUserId != sessionUid ||
+                  !_canReadNotice(roomId)) {
+                return;
+              }
               final parsed = <String, RoomMember>{};
               for (final entry in rawMembers.entries) {
                 final member = parseRoomMemberMap(entry.key, entry.value);
@@ -216,6 +287,7 @@ class RoomRepository extends ChangeNotifier implements StudyCommunityContract {
               _safeNotifyListeners();
             },
             onError: (Object _) {
+              if (_disposed || _activeUserId != sessionUid) return;
               final sub = _memberSubs.remove(roomId);
               if (sub != null) {
                 unawaited(sub.cancel());
@@ -227,7 +299,144 @@ class RoomRepository extends ChangeNotifier implements StudyCommunityContract {
       if (sub != null) {
         unawaited(sub.cancel());
       }
+      // A cancelled private stream must not retain the old roster in memory.
+      _membersByRoom.remove(roomId);
     }
+  }
+
+  void _syncAdmissionSubscriptions(String roomId) {
+    final gateway = _remoteGateway;
+    final uid = _activeUserId;
+    if (gateway == null || uid == null || _membershipIndexSub == null) return;
+    if (!_ownRequestSubs.containsKey(roomId)) {
+      _ownRequestSubs[roomId] = gateway
+          .watchOwnJoinRequestMap(roomId, uid)
+          .listen(
+            (raw) {
+              if (_disposed || _activeUserId != uid) return;
+              final request = parseRoomJoinRequestMap(uid, raw);
+              final entries = _requestsByRoom.putIfAbsent(roomId, () => {});
+              if (request == null) {
+                entries.remove(uid);
+              } else {
+                entries[uid] = request;
+              }
+              _safeNotifyListeners();
+            },
+            onError: (Object _) {
+              if (_disposed || _activeUserId != uid) return;
+              _ownRequestSubs.remove(roomId);
+            },
+          );
+    }
+    if (!_ownInvitationSubs.containsKey(roomId)) {
+      _ownInvitationSubs[roomId] = gateway
+          .watchOwnInvitationMap(roomId, uid)
+          .listen(
+            (raw) {
+              if (_disposed || _activeUserId != uid) return;
+              final invitation = parseRoomInvitationMap(raw);
+              final entries = _invitationsByRoom.putIfAbsent(roomId, () => {});
+              if (invitation == null) {
+                entries.remove(uid);
+                _indexedInvitations.remove(roomId);
+                _reconcileIndexedRooms();
+              } else {
+                entries[uid] = invitation;
+              }
+              _safeNotifyListeners();
+            },
+            onError: (Object _) {
+              if (_disposed || _activeUserId != uid) return;
+              _ownInvitationSubs.remove(roomId);
+            },
+          );
+    }
+    final isOwner = roomOf(roomId)?.ownerId == uid;
+    if (isOwner && !_roomRequestSubs.containsKey(roomId)) {
+      _roomRequestSubs[roomId] = gateway
+          .watchRoomJoinRequestsMap(roomId)
+          .listen(
+            (raw) {
+              if (_disposed ||
+                  _activeUserId != uid ||
+                  roomOf(roomId)?.ownerId != uid) {
+                return;
+              }
+              final entries = <String, RoomJoinRequest>{};
+              for (final entry in raw.entries) {
+                final request = parseRoomJoinRequestMap(entry.key, entry.value);
+                if (request != null) entries[entry.key] = request;
+              }
+              _requestsByRoom[roomId] = entries;
+              _safeNotifyListeners();
+            },
+            onError: (Object _) {
+              if (_disposed || _activeUserId != uid) return;
+              _roomRequestSubs.remove(roomId);
+            },
+          );
+    } else if (!isOwner) {
+      final sub = _roomRequestSubs.remove(roomId);
+      if (sub != null) unawaited(sub.cancel());
+      _requestsByRoom[roomId]?.removeWhere((key, _) => key != uid);
+    }
+  }
+
+  void _reconcileIndexedRooms() {
+    final gateway = _remoteGateway;
+    final uid = _activeUserId;
+    if (gateway == null || uid == null) return;
+    final allowed = {..._indexedMemberships, ..._indexedInvitations};
+    for (final roomId in _roomMetadataSubs.keys.toList()) {
+      if (allowed.contains(roomId)) continue;
+      unawaited(_roomMetadataSubs.remove(roomId)!.cancel());
+      _roomMetadata.remove(roomId);
+      _membersByRoom.remove(roomId);
+      _noticesByRoom.remove(roomId);
+      final ownRequest = _requestsByRoom[roomId]?[uid];
+      _requestsByRoom.remove(roomId);
+      if (ownRequest != null) _requestsByRoom[roomId] = {uid: ownRequest};
+      _invitationsByRoom.remove(roomId);
+    }
+    _applyRoomsSnapshot(_roomMetadata);
+    final epoch = _sessionEpoch;
+    for (final roomId in allowed) {
+      if (_roomMetadataSubs.containsKey(roomId)) continue;
+      _roomMetadataSubs[roomId] = gateway
+          .watchRoomMap(roomId)
+          .listen(
+            (raw) {
+              if (_disposed ||
+                  _sessionEpoch != epoch ||
+                  _activeUserId != uid ||
+                  !(_indexedMemberships.contains(roomId) ||
+                      _indexedInvitations.contains(roomId))) {
+                return;
+              }
+              if (raw == null || parseStudyRoomMap(roomId, raw) == null) {
+                _roomMetadata.remove(roomId);
+              } else {
+                _roomMetadata[roomId] = raw;
+              }
+              _applyRoomsSnapshot(_roomMetadata);
+              _safeNotifyListeners();
+            },
+            onError: (Object _) {
+              if (_sessionEpoch != epoch || _activeUserId != uid) return;
+              final sub = _roomMetadataSubs.remove(roomId);
+              if (sub != null) unawaited(sub.cancel());
+              _roomMetadata.remove(roomId);
+              _applyRoomsSnapshot(_roomMetadata);
+              _safeNotifyListeners();
+            },
+          );
+    }
+    if (_memberIndexLoaded && _inviteIndexLoaded) {
+      _loadStatus = RoomsLoadStatus.loaded;
+      _completePendingLoad();
+    }
+    _safeNotifyListeners();
   }
 
   void _applyRoomsSnapshot(Map<String, Object?> rawRooms) {
@@ -275,10 +484,33 @@ class RoomRepository extends ChangeNotifier implements StudyCommunityContract {
       _noticesByRoom.remove(staleId);
     }
 
+    for (final staleId in {
+      ..._ownRequestSubs.keys,
+      ..._roomRequestSubs.keys,
+      ..._ownInvitationSubs.keys,
+    }.where((id) => !activeIds.contains(id)).toList()) {
+      for (final subs in [
+        _ownRequestSubs,
+        _roomRequestSubs,
+        _ownInvitationSubs,
+      ]) {
+        final sub = subs.remove(staleId);
+        if (sub != null) unawaited(sub.cancel());
+      }
+      final uid = _activeUserId;
+      final ownRequest = uid == null ? null : _requestsByRoom[staleId]?[uid];
+      _requestsByRoom.remove(staleId);
+      if (uid != null && ownRequest != null) {
+        _requestsByRoom[staleId] = {uid: ownRequest};
+      }
+      _invitationsByRoom.remove(staleId);
+    }
+
     for (final room in _rooms) {
       _ensureOwnMemberSubscription(room.roomId);
       _syncMemberSubscriptionForRoom(room.roomId);
       _syncNoticeSubscriptionForRoom(room.roomId);
+      _syncAdmissionSubscriptions(room.roomId);
     }
   }
 
@@ -316,32 +548,408 @@ class RoomRepository extends ChangeNotifier implements StudyCommunityContract {
     return room;
   }
 
+  void _requireSession(String uid) {
+    if (_remoteGateway != null && _activeUserId != uid) {
+      throw const RoomMembershipException('Phiên đăng nhập đã thay đổi.');
+    }
+  }
+
+  bool hasJoinRequest(String roomId, String uid) =>
+      _requestsByRoom[roomId]?.containsKey(uid) ?? false;
+
+  List<RoomJoinRequest> pendingRequestsOf(String roomId) => List.unmodifiable(
+    _requestsByRoom[roomId]?.values ?? const <RoomJoinRequest>[],
+  );
+
+  RoomInvitation? invitationOf(String roomId, String uid) =>
+      _invitationsByRoom[roomId]?[uid];
+
+  bool hasInvitationIndex(String roomId) =>
+      _indexedInvitations.contains(roomId);
+
+  List<String> get unavailableInvitationCodes => List.unmodifiable(
+    _indexedInvitations.where((roomId) => roomOf(roomId) == null),
+  );
+
+  Future<void> refreshCodeRequestStatus(
+    String roomId, {
+    required String currentUserId,
+  }) async {
+    final uid = currentUserId.trim();
+    if (!RegExp(r'^room_[A-Za-z0-9_-]{1,100}$').hasMatch(roomId)) {
+      throw const RoomMembershipException(
+        'Không thể kiểm tra yêu cầu. Vui lòng thử lại.',
+      );
+    }
+    _requireSession(uid);
+    final gateway = _remoteGateway;
+    if (gateway == null) return;
+    final epoch = _sessionEpoch;
+    try {
+      final raw = await gateway.watchOwnJoinRequestMap(roomId, uid).first;
+      if (_disposed || _sessionEpoch != epoch || _activeUserId != uid) return;
+      final request = parseRoomJoinRequestMap(uid, raw);
+      if (request == null) {
+        _requestsByRoom[roomId]?.remove(uid);
+      } else {
+        _requestsByRoom.putIfAbsent(roomId, () => {})[uid] = request;
+      }
+      trackCodeRequest(roomId, currentUserId: uid);
+      _safeNotifyListeners();
+    } catch (_) {
+      throw const RoomMembershipException(
+        'Không thể kiểm tra yêu cầu. Vui lòng thử lại.',
+      );
+    }
+  }
+
+  Stream<bool> watchOwnJoinRequest(String roomId, String uid) =>
+      _watchAdmissionState(() => hasJoinRequest(roomId, uid));
+
+  Stream<RoomInvitation?> watchOwnInvitation(String roomId, String uid) =>
+      _watchAdmissionState(() => invitationOf(roomId, uid));
+
+  Stream<List<RoomJoinRequest>> watchPendingRequests(String roomId) =>
+      _watchAdmissionState(() => pendingRequestsOf(roomId));
+
+  Stream<T> _watchAdmissionState<T>(T Function() read) {
+    late final StreamController<T> controller;
+    void emit() {
+      if (!controller.isClosed) controller.add(read());
+    }
+
+    controller = StreamController<T>(
+      onListen: () {
+        emit();
+        addListener(emit);
+      },
+      onCancel: () async {
+        removeListener(emit);
+        await controller.close();
+      },
+    );
+    return controller.stream;
+  }
+
+  List<UserProfile> inviteCandidates(String roomId, String currentUserId) {
+    final invited = _invitationsByRoom[roomId];
+    return List.unmodifiable(
+      _profiles.values.where(
+        (profile) =>
+            profile.uid != currentUserId &&
+            memberOf(roomId, profile.uid) == null &&
+            !(invited?.containsKey(profile.uid) ?? false),
+      ),
+    );
+  }
+
+  /// Tracks only the signed-in account's request for a code not in the directory.
+  void trackCodeRequest(String roomId, {required String currentUserId}) {
+    final uid = currentUserId.trim();
+    _requireSession(uid);
+    final gateway = _remoteGateway;
+    if (gateway == null ||
+        _codeRequestSubs.containsKey(roomId) ||
+        _ownRequestSubs.containsKey(roomId)) {
+      return;
+    }
+    final epoch = _sessionEpoch;
+    _codeRequestSubs[roomId] = gateway
+        .watchOwnJoinRequestMap(roomId, uid)
+        .listen(
+          (raw) {
+            if (_disposed || _sessionEpoch != epoch || _activeUserId != uid) {
+              return;
+            }
+            final request = parseRoomJoinRequestMap(uid, raw);
+            if (request == null) {
+              _requestsByRoom[roomId]?.remove(uid);
+            } else {
+              _requestsByRoom.putIfAbsent(roomId, () => {})[uid] = request;
+            }
+            _safeNotifyListeners();
+          },
+          onError: (Object _) {
+            if (_sessionEpoch != epoch || _activeUserId != uid) return;
+            final sub = _codeRequestSubs.remove(roomId);
+            if (sub != null) unawaited(sub.cancel());
+            _requestsByRoom[roomId]?.remove(uid);
+            _safeNotifyListeners();
+          },
+        );
+  }
+
+  void stopTrackingCodeRequest(String roomId) {
+    final sub = _codeRequestSubs.remove(roomId);
+    if (sub != null) unawaited(sub.cancel());
+  }
+
+  /// Submits a blind code request; never reads room metadata to validate the code.
+  Future<void> requestRoomByCode(
+    String roomId, {
+    required String currentUserId,
+  }) async {
+    final code = roomId.trim();
+    final uid = currentUserId.trim();
+    if (!RegExp(r'^room_[A-Za-z0-9_-]{1,100}$').hasMatch(code) || uid.isEmpty) {
+      throw const RoomMembershipException(
+        'Không thể gửi yêu cầu. Vui lòng kiểm tra mã và thử lại.',
+      );
+    }
+    _requireSession(uid);
+    final gateway = _remoteGateway;
+    final session = _activeUserId;
+    try {
+      // Only the caller's own request status is read; room metadata is never fetched.
+      if (gateway != null) {
+        final existing = await gateway.watchOwnJoinRequestMap(code, uid).first;
+        if (existing != null) {
+          if (!_disposed && _activeUserId == session) {
+            final parsed = parseRoomJoinRequestMap(uid, existing);
+            if (parsed != null) {
+              _requestsByRoom.putIfAbsent(code, () => {})[uid] = parsed;
+              _safeNotifyListeners();
+            }
+          }
+          return;
+        }
+      }
+      if (_disposed || _activeUserId != session) return;
+      await gateway?.updateMultiPath({
+        'roomJoinRequests/$code/$uid': {
+          'uid': uid,
+          'createdAt': gateway.serverTimestamp,
+        },
+      });
+    } catch (_) {
+      throw const RoomMembershipException(
+        'Không thể gửi yêu cầu. Vui lòng kiểm tra mã và thử lại.',
+      );
+    }
+    if (_disposed || _activeUserId != session) return;
+    _requestsByRoom.putIfAbsent(code, () => {})[uid] = RoomJoinRequest(
+      uid: uid,
+      createdAt: DateTime.now().toUtc(),
+    );
+    _safeNotifyListeners();
+  }
+
   @override
   Future<void> joinRoom(String roomId, {required String currentUserId}) async {
     final room = _requireRoom(roomId, currentUserId);
     final uid = currentUserId.trim();
-    if (memberOf(roomId, uid) != null) return;
-
-    final role = room.ownerId == uid ? RoomRole.owner : RoomRole.member;
+    _requireSession(uid);
+    if (memberOf(roomId, uid) != null || hasJoinRequest(roomId, uid)) return;
+    if (room.ownerId == uid) {
+      throw const RoomMembershipException(
+        'Chủ phòng cần khôi phục quyền sở hữu.',
+      );
+    }
     final sessionUser = _activeUserId;
     final gateway = _remoteGateway;
     if (gateway != null) {
       await gateway.updateMultiPath({
-        'roomMembers/$roomId/$uid': {
+        'roomJoinRequests/$roomId/$uid': {
           'uid': uid,
-          'role': role == RoomRole.owner ? 'owner' : 'member',
+          'createdAt': gateway.serverTimestamp,
         },
       });
       if (_disposed || _activeUserId != sessionUser) return;
     }
-
-    _membersByRoom.putIfAbsent(roomId, () => {})[uid] = RoomMember(
+    _requestsByRoom.putIfAbsent(roomId, () => {})[uid] = RoomJoinRequest(
       uid: uid,
-      role: role,
+      createdAt: DateTime.now().toUtc(),
     );
+    _safeNotifyListeners();
+  }
+
+  Future<void> cancelJoinRequest(
+    String roomId, {
+    required String currentUserId,
+  }) async {
+    final uid = currentUserId.trim();
+    _requireSession(uid);
+    if (!hasJoinRequest(roomId, uid) && _remoteGateway == null) return;
+    final sessionUser = _activeUserId;
+    await _remoteGateway?.updateMultiPath({
+      'roomJoinRequests/$roomId/$uid': null,
+    });
+    if (_disposed || _activeUserId != sessionUser) return;
+    _requestsByRoom[roomId]?.remove(uid);
+    _safeNotifyListeners();
+  }
+
+  Future<void> inviteToRoom(
+    String roomId,
+    String inviteeUid, {
+    required String currentUserId,
+  }) async {
+    _requireRoom(roomId, currentUserId);
+    final uid = currentUserId.trim();
+    final invitee = inviteeUid.trim();
+    _requireSession(uid);
+    if (memberOf(roomId, uid) == null ||
+        invitee.isEmpty ||
+        uid == invitee ||
+        memberOf(roomId, invitee) != null) {
+      throw const RoomMembershipException(
+        'Không thể mời tài khoản này vào phòng.',
+      );
+    }
+    if (_invitationsByRoom[roomId]?.containsKey(invitee) ?? false) {
+      throw const RoomMembershipException(
+        'Bạn học này đã được mời vào phòng trước đó.',
+      );
+    }
+    final sessionUser = _activeUserId;
+    final gateway = _remoteGateway;
+    await gateway?.updateMultiPath({
+      'roomInvitations/$roomId/$invitee': {
+        'inviterId': uid,
+        'createdAt': gateway.serverTimestamp,
+      },
+      'userRoomInvitations/$invitee/$roomId': true,
+    });
+    if (_disposed || _activeUserId != sessionUser) return;
+    _invitationsByRoom.putIfAbsent(roomId, () => {})[invitee] = RoomInvitation(
+      inviterId: uid,
+      createdAt: DateTime.now().toUtc(),
+    );
+    _safeNotifyListeners();
+  }
+
+  Future<void> acceptRoomInvitation(
+    String roomId, {
+    required String currentUserId,
+  }) async {
+    final room = _requireRoom(roomId, currentUserId);
+    final uid = currentUserId.trim();
+    _requireSession(uid);
+    final invitation = invitationOf(roomId, uid);
+    if (invitation == null ||
+        (_remoteGateway == null &&
+            memberOf(roomId, invitation.inviterId) == null)) {
+      throw const RoomMembershipException('Lời mời không còn hiệu lực.');
+    }
+    final ownerInvite = room.ownerId == invitation.inviterId;
+    if (!ownerInvite && hasJoinRequest(roomId, uid)) {
+      throw const RoomMembershipException(
+        'Yêu cầu tham gia đang chờ chủ phòng duyệt.',
+      );
+    }
+    final sessionUser = _activeUserId;
+    final gateway = _remoteGateway;
+    final updates = <String, Object?>{
+      'roomInvitations/$roomId/$uid': null,
+      'userRoomInvitations/$uid/$roomId': null,
+      if (ownerInvite) 'userRoomMemberships/$uid/$roomId': true,
+      if (ownerInvite) 'roomJoinRequests/$roomId/$uid': null,
+      if (ownerInvite)
+        'roomMembers/$roomId/$uid': {'uid': uid, 'role': 'member'},
+      if (!ownerInvite)
+        'roomJoinRequests/$roomId/$uid': {
+          'uid': uid,
+          'createdAt': gateway?.serverTimestamp ?? kServerTimestampPlaceholder,
+        },
+    };
+    await gateway?.updateMultiPath(updates);
+    if (_disposed || _activeUserId != sessionUser) return;
+    _invitationsByRoom[roomId]?.remove(uid);
     if (gateway != null) {
+      _indexedInvitations.remove(roomId);
+      if (ownerInvite) _indexedMemberships.add(roomId);
+      _reconcileIndexedRooms();
+    }
+    if (ownerInvite) {
+      _requestsByRoom[roomId]?.remove(uid);
+      _membersByRoom.putIfAbsent(roomId, () => {})[uid] = RoomMember(
+        uid: uid,
+        role: RoomRole.member,
+      );
       _syncMemberSubscriptionForRoom(roomId);
       _syncNoticeSubscriptionForRoom(roomId);
+    } else {
+      _requestsByRoom.putIfAbsent(roomId, () => {})[uid] = RoomJoinRequest(
+        uid: uid,
+        createdAt: DateTime.now().toUtc(),
+      );
+    }
+    _safeNotifyListeners();
+  }
+
+  Future<void> declineRoomInvitation(
+    String roomId, {
+    required String currentUserId,
+  }) async {
+    final uid = currentUserId.trim();
+    _requireSession(uid);
+    if (_remoteGateway == null && invitationOf(roomId, uid) == null) return;
+    final sessionUser = _activeUserId;
+    await _remoteGateway?.updateMultiPath({
+      'roomInvitations/$roomId/$uid': null,
+      'userRoomInvitations/$uid/$roomId': null,
+    });
+    if (_disposed || _activeUserId != sessionUser) return;
+    _invitationsByRoom[roomId]?.remove(uid);
+    if (_remoteGateway != null) {
+      _indexedInvitations.remove(roomId);
+      _reconcileIndexedRooms();
+    }
+    _safeNotifyListeners();
+  }
+
+  Future<void> approveJoinRequest(
+    String roomId,
+    String requesterUid, {
+    required String currentUserId,
+  }) => _reviewJoinRequest(
+    roomId,
+    requesterUid,
+    currentUserId: currentUserId,
+    approve: true,
+  );
+
+  Future<void> rejectJoinRequest(
+    String roomId,
+    String requesterUid, {
+    required String currentUserId,
+  }) => _reviewJoinRequest(
+    roomId,
+    requesterUid,
+    currentUserId: currentUserId,
+    approve: false,
+  );
+
+  Future<void> _reviewJoinRequest(
+    String roomId,
+    String requesterUid, {
+    required String currentUserId,
+    required bool approve,
+  }) async {
+    final room = _requireRoom(roomId, currentUserId);
+    final uid = currentUserId.trim();
+    _requireSession(uid);
+    if (room.ownerId != uid || memberOf(roomId, uid) == null) {
+      throw const RoomMembershipException('Chỉ chủ phòng được duyệt yêu cầu.');
+    }
+    final requester = requesterUid.trim();
+    if (!hasJoinRequest(roomId, requester)) {
+      throw const RoomMembershipException('Yêu cầu không còn hiệu lực.');
+    }
+    final sessionUser = _activeUserId;
+    await _remoteGateway?.updateMultiPath({
+      'roomJoinRequests/$roomId/$requester': null,
+      if (approve)
+        'roomMembers/$roomId/$requester': {'uid': requester, 'role': 'member'},
+      if (approve) 'userRoomMemberships/$requester/$roomId': true,
+    });
+    if (_disposed || _activeUserId != sessionUser) return;
+    _requestsByRoom[roomId]?.remove(requester);
+    if (approve) {
+      _membersByRoom.putIfAbsent(roomId, () => {})[requester] = RoomMember(
+        uid: requester,
+        role: RoomRole.member,
+      );
     }
     _safeNotifyListeners();
   }
@@ -357,12 +965,17 @@ class RoomRepository extends ChangeNotifier implements StudyCommunityContract {
     final sessionUser = _activeUserId;
     final gateway = _remoteGateway;
     if (gateway != null) {
-      await gateway.updateMultiPath({'roomMembers/$roomId/$uid': null});
+      await gateway.updateMultiPath({
+        'roomMembers/$roomId/$uid': null,
+        'userRoomMemberships/$uid/$roomId': null,
+      });
       if (_disposed || _activeUserId != sessionUser) return;
     }
 
     final removed = _membersByRoom[roomId]?.remove(uid) != null;
     if (gateway != null) {
+      _indexedMemberships.remove(roomId);
+      _reconcileIndexedRooms();
       _syncMemberSubscriptionForRoom(roomId);
       _syncNoticeSubscriptionForRoom(roomId);
     }
@@ -567,12 +1180,14 @@ class RoomRepository extends ChangeNotifier implements StudyCommunityContract {
       if (inFlight != null) {
         return inFlight.future;
       }
-      if (_roomsSub != null && _loadStatus == RoomsLoadStatus.loaded) {
+      if (_membershipIndexSub != null &&
+          _loadStatus == RoomsLoadStatus.loaded) {
         return;
       }
     }
 
     _cancelAllRemoteSubscriptions();
+    _clearRemoteState();
     final initialLoad = Completer<void>();
     _pendingInitialLoad = initialLoad;
     _loadStatus = RoomsLoadStatus.loading;
@@ -592,8 +1207,17 @@ class RoomRepository extends ChangeNotifier implements StudyCommunityContract {
       return;
     }
 
+    final uid = _activeUserId;
+    if (uid == null) {
+      _loadStatus = RoomsLoadStatus.error;
+      _completePendingLoad();
+      _safeNotifyListeners();
+      return initialLoad.future;
+    }
+    final epoch = _sessionEpoch;
     _profilesSub = gateway.watchProfilesMap().listen(
       (rawProfiles) {
+        if (_disposed || _sessionEpoch != epoch || _activeUserId != uid) return;
         final parsed = <String, UserProfile>{};
         for (final entry in rawProfiles.entries) {
           final profile = parseUserProfileMap(entry.key, entry.value);
@@ -607,25 +1231,45 @@ class RoomRepository extends ChangeNotifier implements StudyCommunityContract {
         _safeNotifyListeners();
       },
       onError: (Object _) {
+        if (_disposed || _sessionEpoch != epoch || _activeUserId != uid) return;
         final sub = _profilesSub;
         _profilesSub = null;
         if (sub != null) unawaited(sub.cancel());
       },
     );
 
-    _roomsSub = gateway.watchRoomsMap().listen(
-      (rawRooms) {
-        _applyRoomsSnapshot(rawRooms);
-        _loadStatus = RoomsLoadStatus.loaded;
-        _completePendingLoad();
-        _safeNotifyListeners();
-      },
-      onError: (Object _) {
-        _cancelAllRemoteSubscriptions();
-        _loadStatus = RoomsLoadStatus.error;
-        _safeNotifyListeners();
-      },
-    );
+    void fail(Object _) {
+      if (_sessionEpoch != epoch || _activeUserId != uid) return;
+      _cancelAllRemoteSubscriptions();
+      _clearRemoteState();
+      _loadStatus = RoomsLoadStatus.error;
+      _safeNotifyListeners();
+    }
+
+    _membershipIndexSub = gateway.watchOwnMembershipIndex(uid).listen((raw) {
+      if (_sessionEpoch != epoch || _activeUserId != uid) return;
+      _indexedMemberships
+        ..clear()
+        ..addAll(
+          raw.entries
+              .where((entry) => entry.value == true)
+              .map((entry) => entry.key),
+        );
+      _memberIndexLoaded = true;
+      _reconcileIndexedRooms();
+    }, onError: fail);
+    _invitationIndexSub = gateway.watchOwnInvitationIndex(uid).listen((raw) {
+      if (_sessionEpoch != epoch || _activeUserId != uid) return;
+      _indexedInvitations
+        ..clear()
+        ..addAll(
+          raw.entries
+              .where((entry) => entry.value == true)
+              .map((entry) => entry.key),
+        );
+      _inviteIndexLoaded = true;
+      _reconcileIndexedRooms();
+    }, onError: fail);
 
     return initialLoad.future;
   }
@@ -722,6 +1366,7 @@ class RoomRepository extends ChangeNotifier implements StudyCommunityContract {
         'createdAt': gateway.serverTimestamp,
       },
       'roomMembers/$roomId/$ownerId': {'uid': ownerId, 'role': 'owner'},
+      'userRoomMemberships/$ownerId/$roomId': true,
     });
 
     final fallbackRoom = StudyRoom(
@@ -738,6 +1383,16 @@ class RoomRepository extends ChangeNotifier implements StudyCommunityContract {
 
     final optimistic = roomOf(roomId) ?? fallbackRoom;
     _upsertRoomLocally(optimistic);
+    _roomMetadata[roomId] = {
+      'roomId': roomId,
+      'roomName': trimmedName,
+      'subject': trimmedSubject,
+      'description': trimmedDescription,
+      'ownerId': ownerId,
+      'createdAt': fallbackRoom.createdAt.millisecondsSinceEpoch,
+    };
+    _indexedMemberships.add(roomId);
+    _reconcileIndexedRooms();
     _membersByRoom.putIfAbsent(roomId, () => {})[ownerId] = RoomMember(
       uid: ownerId,
       role: RoomRole.owner,

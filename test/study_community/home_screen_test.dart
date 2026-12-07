@@ -1,12 +1,15 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:study_chat_app/features/study_community/study_community.dart';
 
 void main() {
   testWidgets(
-    'displays student greeting, joined rooms, featured rooms, and recent conversations',
+    'shows joined classroom cards first and recent conversations below',
     (tester) async {
       final repository = createPreviewRoomRepository();
       addTearDown(repository.dispose);
@@ -49,21 +52,19 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Xin chào, Bạn (TV3)'), findsOneWidget);
-      expect(find.text('Phòng đã tham gia'), findsOneWidget);
+      expect(find.text('Chào Bạn (TV3)'), findsOneWidget);
+      expect(find.text('Lớp của bạn'), findsOneWidget);
       expect(find.text('Mobile'), findsOneWidget);
       expect(find.text('Ôn tập Cơ sở dữ liệu'), findsOneWidget);
-
-      await tester.scrollUntilVisible(find.text('Frontend căn bản'), 200);
-      expect(find.text('Phòng mới & nổi bật'), findsOneWidget);
-      expect(find.text('Frontend căn bản'), findsOneWidget);
+      expect(find.text('Frontend căn bản'), findsNothing);
 
       await tester.scrollUntilVisible(find.text('Nguyễn Khánh Linh'), 200);
+      await tester.ensureVisible(find.text('Nguyễn Khánh Linh'));
+      await tester.pumpAndSettle();
       expect(find.text('Hội thoại gần đây'), findsOneWidget);
       expect(find.text('Nhóm Mobile Flutter'), findsOneWidget);
       expect(find.text('Nguyễn Khánh Linh'), findsOneWidget);
       expect(find.text('Nhóm'), findsOneWidget);
-      expect(find.text('Cá nhân'), findsAtLeastNWidgets(1));
 
       await tester.tap(find.text('Nguyễn Khánh Linh'));
       await tester.pumpAndSettle();
@@ -117,13 +118,17 @@ void main() {
 
       await repository.joinRoom('room_1', currentUserId: 'student_uid');
       await tester.pumpAndSettle();
+      expect(find.text('Bạn chưa tham gia phòng học nào'), findsOneWidget);
+      await repository.approveJoinRequest(
+        'room_1',
+        'student_uid',
+        currentUserId: 'owner_uid',
+      );
+      await tester.pumpAndSettle();
 
       expect(find.text('Bạn chưa tham gia phòng học nào'), findsNothing);
-      expect(
-        find.text('Bạn đã tham gia tất cả phòng hiện có.'),
-        findsOneWidget,
-      );
-      expect(find.text('Đã tham gia'), findsOneWidget);
+      expect(find.text('Cấu trúc dữ liệu'), findsOneWidget);
+      expect(find.text('Chủ phòng: Chủ phòng'), findsOneWidget);
 
       await repository.leaveRoom('room_1', currentUserId: 'student_uid');
       await tester.pumpAndSettle();
@@ -195,20 +200,64 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.widgetWithText(OutlinedButton, 'Phòng học'));
-      await tester.tap(find.widgetWithText(OutlinedButton, 'Tin nhắn'));
-      await tester.tap(find.widgetWithText(OutlinedButton, 'Bạn học'));
-      await tester.tap(find.widgetWithText(OutlinedButton, 'Cá nhân'));
+      await tester.ensureVisible(find.text('Khám phá phòng học'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Khám phá phòng học'));
+      await tester.ensureVisible(find.text('Xem tất cả').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Xem tất cả').last);
       await tester.tap(find.byTooltip('Cài đặt'));
       await tester.pumpAndSettle();
 
-      expect(tapped, ['rooms', 'chats', 'contacts', 'profile', 'settings']);
+      expect(tapped, ['rooms', 'chats', 'settings']);
 
-      await tester.tap(find.text('Frontend căn bản'));
+      await tester.ensureVisible(find.text('Mobile'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Mobile'));
       await tester.pumpAndSettle();
       expect(find.byType(RoomDetailScreen), findsOneWidget);
     },
   );
+
+  testWidgets('corner decoration keeps settings tappable in light and dark', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final repository = createPreviewRoomRepository();
+    addTearDown(repository.dispose);
+
+    for (final brightness in [Brightness.light, Brightness.dark]) {
+      var opened = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(brightness: brightness),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(1.5)),
+            child: child!,
+          ),
+          home: HomeScreen(
+            repository: repository,
+            currentUserId: tv3PreviewUserId,
+            onNavigateToSettings: () => opened++,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Trang chủ'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      final settings = find.byTooltip('Cài đặt');
+      expect(settings, findsOneWidget);
+      expect(tester.getSize(settings).width, greaterThanOrEqualTo(48));
+      await tester.tap(settings);
+      await tester.pumpAndSettle();
+      expect(opened, 1);
+      expect(tester.takeException(), isNull);
+    }
+  });
 
   testWidgets(
     'fits narrow Android viewport with scaled text and long content',
@@ -266,6 +315,75 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('renders joined class cards without a KPI dashboard', (
+    tester,
+  ) async {
+    final repository = createPreviewRoomRepository();
+    addTearDown(repository.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomeScreen(
+          repository: repository,
+          currentUserId: tv3PreviewUserId,
+          recentConversations: [
+            RecentConversationSummary(
+              conversationId: 'room_preview_mobile',
+              title: 'Mobile Flutter',
+              lastMessage: 'Học nhóm tối nay',
+              isGroup: true,
+              updatedAt: DateTime.utc(2026, 12, 3),
+            ),
+          ],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Lớp của bạn'), findsOneWidget);
+    expect(find.text('Tổng phòng'), findsNothing);
+    expect(find.byType(StudyRoomCard), findsNWidgets(2));
+  });
+
+  testWidgets(
+    'renders custom home greeting background photo from HomeBannerStore without edit button',
+    (tester) async {
+      HomeBannerStore.instance.clearMemoryCache();
+      SharedPreferences.setMockInitialValues({});
+      final repository = createPreviewRoomRepository();
+      addTearDown(repository.dispose);
+
+      final pngBytes = Uint8List.fromList(
+        base64Decode(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a1Z8AAAAASUVORK5CYII=',
+        ),
+      );
+
+      await HomeBannerStore.instance.save(tv3PreviewUserId, pngBytes);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: HomeScreen(
+            repository: repository,
+            currentUserId: tv3PreviewUserId,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      Finder memoryBanner() =>
+          find.byWidgetPredicate((w) => w is Image && w.image is MemoryImage);
+
+      expect(find.byTooltip('Đổi ảnh nền'), findsNothing);
+      expect(memoryBanner(), findsOneWidget);
+
+      await HomeBannerStore.instance.save(tv3PreviewUserId, null);
+      await tester.pumpAndSettle();
+
+      expect(memoryBanner(), findsNothing);
     },
   );
 }

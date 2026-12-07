@@ -7,7 +7,7 @@ extension _CatchUpTools on _ChatScreenState {
   bool get canMarkRead =>
       repo.online &&
       WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
-      ModalRoute.of(context)?.isCurrent == true;
+      _routeIsCurrent;
 
   void trackReading(ChatPageData? data, ChatReadPoint? stored, bool inView) {
     if (!inView || data == null || data.cached || !canMarkRead) {
@@ -163,12 +163,13 @@ extension _CatchUpTools on _ChatScreenState {
                   for (final (label, m) in entries)
                     ListTile(
                       contentPadding: EdgeInsets.zero,
-                      leading: const Icon(Icons.chat_bubble_outline),
+                      leading: const Icon(PhosphorIconsRegular.chatCircle),
                       title: Text(label),
                       subtitle: StreamBuilder(
                         stream: profiles.putIfAbsent(
                           m.senderId,
-                          () => repo.value('profiles/${m.senderId}'),
+                          () =>
+                              repo.value(profileReadPath(repo.uid, m.senderId)),
                         ),
                         builder: (_, s) => Text(
                           '${fields(s.data)['displayName'] ?? 'Bạn học'} · ${timeLabel(m.createdAt, full: true)}\n${m.content}',
@@ -176,7 +177,7 @@ extension _CatchUpTools on _ChatScreenState {
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
-                      trailing: const Icon(Icons.chevron_right),
+                      trailing: const Icon(PhosphorIconsRegular.caretRight),
                       onTap: () => perform(
                         () => m.anchor != null
                             ? openAnchorSource(m)

@@ -5,3 +5,5 @@ analyzer:
     - build/**
     - android/**
     - web/**
+    # Standalone TV1 runner: sync and analyze within its own package.
+    - docs/members/tv1/dev/auth_contacts_app/**

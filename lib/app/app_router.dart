@@ -10,6 +10,7 @@ import '../features/study_community/study_community.dart';
 import 'app_session_controller.dart';
 import 'app_shell.dart';
 import 'chat_directory.dart';
+import 'contacts.dart';
 
 String resolveProfileUid(Object? args, {required String fallbackUid}) {
   if (args is ProfileRouteArgs && args.uid.trim().isNotEmpty) {
@@ -37,6 +38,9 @@ String? _extractPeerUidFromDirectId(
   if (second == currentUserId && first.isNotEmpty) return first;
   return null;
 }
+
+/// A saved TV1 contact alone never grants TV2 chat permission.
+bool canOpenTv1DirectChat(String? friendship) => friendship == 'friends';
 
 ChatArgs? resolveChatArgsForTv2(
   Object? args, {
@@ -80,6 +84,7 @@ class AppRouter {
     this.chatRepository,
     this.currentUserIdOverride,
     this.onSignOut,
+    this.authContacts,
     this.knownSummariesLookup,
   });
 
@@ -89,6 +94,7 @@ class AppRouter {
   final ChatRepository? chatRepository;
   final String? currentUserIdOverride;
   final Future<void> Function()? onSignOut;
+  final AuthContactsApi? authContacts;
   final Map<String, ChatSummary> Function()? knownSummariesLookup;
 
   String get _currentUserId {
@@ -157,6 +163,7 @@ class AppRouter {
       chatRepository: repo,
       currentUserIdOverride: uid,
       onSignOut: _signOut,
+      authContacts: authContacts,
       initialIndex: initialIndex,
     );
 
@@ -216,13 +223,70 @@ class AppRouter {
             onOpenProfile: ({required uid}) => openProfile(context, uid: uid),
             onOpenDirectMessage: ({required peerUid}) =>
                 openDirectMessage(context, peerUid: peerUid),
+            loadFriendUids: () async {
+              final raw = await repo.value('contacts/$uid').first;
+              return fields(raw).entries
+                  .where((e) => e.value == 'friends')
+                  .map((e) => e.key)
+                  .toSet();
+            },
           );
         },
       ),
       AppRoutes.profile => MaterialPageRoute<void>(
         settings: settings,
-        builder: (_) =>
-            PublicProfile(repo, resolveProfileUid(args, fallbackUid: uid)),
+        builder: (context) {
+          final peer = resolveProfileUid(args, fallbackUid: uid);
+          final api = authContacts;
+          if (api == null) return PublicProfile(repo, peer);
+          return Scaffold(
+            body: Column(
+              children: [
+                Expanded(
+                  child: ProfileScreen(
+                    api: api,
+                    uid: peer,
+                    onSignOut: _signOut,
+                    onMessage: peer == uid
+                        ? null
+                        : (target) async {
+                            final relation = await repo
+                                .value('contacts/$uid/$target')
+                                .first;
+                            if (!canOpenTv1DirectChat(
+                              relation is String ? relation : null,
+                            )) {
+                              throw const AuthContactsException(
+                                'friendship-required',
+                                'Cần kết bạn ở mục Bạn bè trước khi nhắn tin.',
+                              );
+                            }
+                            if (!context.mounted) return;
+                            await openDirectMessage(context, peerUid: target);
+                          },
+                    onBeforeAddContact: peer == uid
+                        ? null
+                        : (target) async {
+                            final relation = await repo
+                                .value('contacts/$uid/$target')
+                                .first;
+                            if (!canOpenTv1DirectChat(
+                              relation is String ? relation : null,
+                            )) {
+                              throw const AuthContactsException(
+                                'friendship-required',
+                                'Cần kết bạn trước khi thêm vào danh bạ.',
+                              );
+                            }
+                          },
+                  ),
+                ),
+                if (peer != uid)
+                  SafeArea(top: false, child: ContactButton(repo, peer)),
+              ],
+            ),
+          );
+        },
       ),
       AppRoutes.chat => MaterialPageRoute<void>(
         settings: settings,
@@ -266,6 +330,7 @@ class AppRouter {
       sessionController: session,
       currentUserIdOverride: uid,
       onSignOut: _signOut,
+      authContacts: authContacts,
       initialIndex: initialIndex,
     );
 
@@ -378,7 +443,11 @@ class _OpenChatState extends State<_OpenChat> {
     if (peer != null) {
       final id = await repo.openDirectConversation(peer);
       final profile = fields(
-        await repo.rest.request(repo.uid, 'GET', 'profiles/$peer'),
+        await repo.rest.request(
+          repo.uid,
+          'GET',
+          profileReadPath(repo.uid, peer),
+        ),
       );
       return ChatSummary(
         id: id,

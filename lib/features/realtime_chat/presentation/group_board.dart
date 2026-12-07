@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:rxdart/rxdart.dart';
 
 import '../../../app/chat_directory.dart' show askText;
@@ -146,7 +147,7 @@ class _GroupBoardState extends State<GroupBoard> {
           ? null
           : IconButton(
               tooltip: 'Xóa mục',
-              icon: const Icon(Icons.delete_outline),
+              icon: const Icon(PhosphorIconsRegular.trash),
               onPressed: remove,
             ),
     ),
@@ -172,7 +173,7 @@ class _GroupBoardState extends State<GroupBoard> {
         if (group)
           PopupMenuButton<String>(
             tooltip: 'Thêm vào bảng tin',
-            icon: const Icon(Icons.add),
+            icon: const Icon(PhosphorIconsRegular.plus),
             onSelected: add,
             itemBuilder: (_) => const [
               PopupMenuItem(value: 'note', child: Text('Viết ghi chú')),
@@ -183,7 +184,7 @@ class _GroupBoardState extends State<GroupBoard> {
         else
           IconButton(
             tooltip: 'Tạo nhắc hẹn',
-            icon: const Icon(Icons.add_alarm),
+            icon: const Icon(PhosphorIconsRegular.alarm),
             onPressed: () => add('reminder'),
           ),
       ],
@@ -197,26 +198,36 @@ class _GroupBoardState extends State<GroupBoard> {
               if (group)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        for (final (key, label) in [
-                          ('all', 'Tất cả'),
-                          ('pins', 'Tin ghim'),
-                          ('notes', 'Ghi chú'),
-                          ('polls', 'Bình chọn'),
-                          ('reminders', 'Nhắc hẹn'),
-                        ])
-                          Padding(
-                            padding: const EdgeInsets.only(right: 6),
-                            child: ChoiceChip(
-                              label: Text(label),
-                              selected: tab == key,
-                              onSelected: (_) => setState(() => tab = key),
+                  child: ShaderMask(
+                    shaderCallback: (bounds) => const LinearGradient(
+                      begin: Alignment.centerLeft,
+                      end: Alignment.centerRight,
+                      colors: [Colors.white, Colors.white, Colors.transparent],
+                      stops: [0.0, 0.93, 1.0],
+                    ).createShader(bounds),
+                    blendMode: BlendMode.dstIn,
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.only(right: 12),
+                      child: Row(
+                        children: [
+                          for (final (key, label) in [
+                            ('all', 'Tất cả'),
+                            ('pins', 'Tin ghim'),
+                            ('notes', 'Ghi chú'),
+                            ('polls', 'Bình chọn'),
+                            ('reminders', 'Nhắc hẹn'),
+                          ])
+                            Padding(
+                              padding: const EdgeInsets.only(right: 6),
+                              child: ChoiceChip(
+                                label: Text(label),
+                                selected: tab == key,
+                                onSelected: (_) => setState(() => tab = key),
+                              ),
                             ),
-                          ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -255,7 +266,7 @@ class _GroupBoardState extends State<GroupBoard> {
                         removableCard(
                           rows[6]['content'] as String,
                           'Thông báo ghim',
-                          Icons.campaign_outlined,
+                          PhosphorIconsRegular.megaphone,
                           null,
                         ),
                       if (showing('pins'))
@@ -293,7 +304,7 @@ class _GroupBoardState extends State<GroupBoard> {
                           removableCard(
                             fields(e.value)['text'] as String,
                             'Ghi chú · ${timeLabel(fields(e.value)['createdAt'] as int, full: true)}',
-                            Icons.notes_outlined,
+                            PhosphorIconsRegular.note,
                             canManage || fields(e.value)['author'] == repo.uid
                                 ? remove(
                                     'roomNotes/${chat.id}/${e.key}',
@@ -306,7 +317,7 @@ class _GroupBoardState extends State<GroupBoard> {
                           removableCard(
                             reminder.text,
                             '${personal ? 'Chỉ mình tôi' : 'Cả nhóm'} · ${_boardDate(reminder.surrounding(now).$2 ?? reminder.at)}\n${reminder.surrounding(now).$2 == null ? 'Đã đến giờ' : reminder.repeat.label}',
-                            Icons.alarm_outlined,
+                            PhosphorIconsRegular.alarm,
                             personal || canManage || reminder.author == repo.uid
                                 ? remove(
                                     '${repo.reminderPath(chat.id, personal)}/${reminder.id}',
@@ -320,7 +331,7 @@ class _GroupBoardState extends State<GroupBoard> {
                             group
                                 ? 'Chưa có mục nào trong phần này.'
                                 : 'Bạn chưa có nhắc hẹn.',
-                            icon: Icons.dashboard_outlined,
+                            icon: PhosphorIconsRegular.squaresFour,
                           )
                         : ListView(
                             padding: const EdgeInsets.fromLTRB(12, 4, 12, 18),
@@ -383,7 +394,7 @@ class _BoardPinState extends State<_BoardPin> {
       }
       return Card(
         child: ListTile(
-          leading: const Icon(Icons.push_pin_outlined),
+          leading: const Icon(PhosphorIconsRegular.pushPin),
           title: Text(m.content),
           subtitle: const Text('Xem tin nhắn gốc'),
           onTap: () => widget.onOpen(m),
@@ -453,7 +464,7 @@ class _PollCardState extends State<_PollCard> {
             Row(
               children: [
                 if (poll['pinned'] == true)
-                  const Icon(Icons.push_pin_outlined, size: 18),
+                  const Icon(PhosphorIconsRegular.pushPin, size: 18),
                 const SizedBox(width: 4),
                 Expanded(
                   child: Text(
@@ -495,9 +506,18 @@ class _PollCardState extends State<_PollCard> {
             if (!closed)
               Wrap(
                 spacing: 8,
-                runSpacing: 4,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   FilledButton.tonal(
+                    style: FilledButton.styleFrom(
+                      disabledBackgroundColor: Theme.of(context)
+                          .colorScheme
+                          .surfaceContainerHighest,
+                      disabledForegroundColor: Theme.of(context)
+                          .colorScheme
+                          .onSurfaceVariant,
+                    ),
                     onPressed: busy || mask == 0 || mask == mine
                         ? null
                         : () => vote(mask),

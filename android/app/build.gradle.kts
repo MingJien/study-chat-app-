@@ -41,8 +41,14 @@ android {
             keyPassword = credentials.getProperty("keyPassword")
         }
     }
+    lint {
+        checkReleaseBuilds = false
+    }
+
     buildTypes {
         release {
+            isMinifyEnabled = false
+            isShrinkResources = false
             signingConfig = signingConfigs.findByName("upload") ?: signingConfigs.getByName("debug")
         }
     }

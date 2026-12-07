@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { randomUUID } from 'node:crypto';
+import { withRoomIndexes } from './room_index_fixtures.mjs';
 
 const base = 'http://127.0.0.1:9000';
 const namespace = 'demo-classroom-tv2-default-rtdb';
@@ -13,6 +14,10 @@ function url(path, user, query = {}) {
 }
 async function request(user, method, path, body, query) {
   return fetch(url(path, user, query), {method, headers:{'Content-Type':'application/json'}, body: body === undefined ? undefined : JSON.stringify(body)});
+}
+function indexedRequest(user, method, path, body) {
+  const entries = method === 'PATCH' && path === '' ? body : { [path]: method === 'DELETE' ? null : body };
+  return request(user, 'PATCH', '', withRoomIndexes(entries));
 }
 async function ok(response) {
   const res = await response;
@@ -36,6 +41,24 @@ test('TV2 · Firebase Auth, RTDB và quyền theo hội thoại',async t=>{
   const dm={['directChats/'+id]:{first,second},['userDirectChats/'+first+'/'+id]:true,['userDirectChats/'+second+'/'+id]:true};
   const list={orderBy:'"createdAt"',limitToLast:'30'};
   const msg=(sender,content)=>({senderId:sender.localId,content,createdAt:stamp});
+  await t.test('TV1 · danh bạ riêng, không tự cấp quan hệ bạn bè và giữ hồ sơ legacy',async()=>{
+    const saved='userContacts/'+a.localId+'/'+b.localId;
+    await denied(request(null,'GET','userContacts/'+a.localId));
+    await denied(request(b,'GET','userContacts/'+a.localId));
+    await denied(request(b,'PUT',saved,{updatedAt:stamp}));
+    await denied(request(a,'PUT','userContacts/'+a.localId+'/'+a.localId,{updatedAt:stamp}));
+    await denied(request(a,'PUT','userContacts/'+a.localId+'/missing',{updatedAt:stamp}));
+    await denied(request(a,'PUT',saved,{updatedAt:1}));
+    const created=await ok(request(a,'PUT',saved,{updatedAt:stamp}));
+    assert.equal(typeof created.updatedAt,'number');
+    assert.equal(await ok(request(b,'GET','userContacts/'+b.localId)),null);
+    assert.equal(await ok(request(a,'GET','contacts/'+a.localId+'/'+b.localId)),null);
+    await denied(request(a,'PUT',saved,{updatedAt:stamp}));
+    await ok(request(a,'PATCH','profiles/'+a.localId,{description:'Legacy bio',avatarId:'avatar_default'}));
+    await ok(request(a,'PATCH','profiles/'+a.localId,{displayName:'An mới',email:a.email,avatarId:'avatar_default',className:'',bio:''}));
+    assert.equal((await ok(request(a,'GET','profiles/'+a.localId))).description,'Legacy bio');
+    await ok(request(a,'DELETE',saved));
+  });
   await t.test('T05/T06 · hai chiều đồng thời dùng chung hội thoại và hai chỉ mục',async()=>{
     await Promise.all([a,b].map(u=>ok(request(u,'PATCH','',dm))));
     for(const uid of [a,b]) assert.equal((await ok(request(uid,'GET','userDirectChats/'+uid.localId)))[id],true);
@@ -73,8 +96,11 @@ test('TV2 · Firebase Auth, RTDB và quyền theo hội thoại',async t=>{
   });
   await t.test('T15–T18 · thành viên phòng, rời phòng và thông báo ghim',async()=>{
     const roomInfo={roomId:room,roomName:'Lập trình mobile',subject:'Flutter',ownerId:a.localId,createdAt:stamp};
-    await ok(request(a,'PATCH','',{['rooms/'+room]:roomInfo,['roomMembers/'+room+'/'+a.localId]:{uid:a.localId,role:'owner'}}));
-    await ok(request(b,'PUT','roomMembers/'+room+'/'+b.localId,{uid:b.localId,role:'member'}));
+    await ok(indexedRequest(a,'PATCH','',{['rooms/'+room]:roomInfo,['roomMembers/'+room+'/'+a.localId]:{uid:a.localId,role:'owner'}}));
+    await denied(indexedRequest(b,'PUT','roomMembers/'+room+'/'+b.localId,{uid:b.localId,role:'member'}));
+    await ok(request(b,'PUT','roomJoinRequests/'+room+'/'+b.localId,{uid:b.localId,createdAt:stamp}));
+    await denied(request(b,'GET','roomMembers/'+room));
+    await ok(indexedRequest(a,'PATCH','',{['roomMembers/'+room+'/'+b.localId]:{uid:b.localId,role:'member'},['roomJoinRequests/'+room+'/'+b.localId]:null}));
     const members=await ok(request(b,'GET','roomMembers/'+room));
     assert.equal(members[a.localId].role,'owner');
     assert.equal(members[b.localId].role,'member');
@@ -89,9 +115,9 @@ test('TV2 · Firebase Auth, RTDB và quyền theo hội thoại',async t=>{
     await denied(request(b,'DELETE','roomNotices/'+room));
     await ok(request(a,'DELETE','roomNotices/'+room));
     assert.equal(await ok(request(a,'GET','roomNotices/'+room)),null);
-    await ok(request(b,'DELETE','roomMembers/'+room+'/'+b.localId));
+    await ok(indexedRequest(b,'DELETE','roomMembers/'+room+'/'+b.localId));
     await denied(request(b,'GET','messages/'+room,undefined,list));
-    await denied(request(a,'DELETE','roomMembers/'+room+'/'+a.localId));
+    await denied(indexedRequest(a,'DELETE','roomMembers/'+room+'/'+a.localId));
   });
   await t.test('Study questions, attachments, recall and private preferences',async()=>{
     const path='messages/'+id+'/';
@@ -166,7 +192,8 @@ test('TV2 · Firebase Auth, RTDB và quyền theo hội thoại',async t=>{
   });
   await t.test('Question follows · count, private schedule, permissions and leaving a room',async()=>{
     const path='messages/'+room+'/';
-    await ok(request(b,'PUT','roomMembers/'+room+'/'+b.localId,{uid:b.localId,role:'member'}));
+    await ok(request(b,'PUT','roomJoinRequests/'+room+'/'+b.localId,{uid:b.localId,createdAt:stamp}));
+    await ok(indexedRequest(a,'PATCH','',{['roomMembers/'+room+'/'+b.localId]:{uid:b.localId,role:'member'},['roomJoinRequests/'+room+'/'+b.localId]:null}));
     await ok(request(a,'PUT',path+'help',{...msg(a,'Question'),kind:'question'}));
     const publicFlag=(u,mid='help')=>'interactions/'+room+'/'+mid+'/followers/'+u.localId;
     const privateRow=(u,mid='help')=>'questionFollows/'+u.localId+'/'+room+'/'+mid;
@@ -186,7 +213,7 @@ test('TV2 · Firebase Auth, RTDB và quyền theo hội thoại',async t=>{
     await ok(request(b,'PUT',privateRow(b)+'/seen','solution'));
     await ok(request(b,'PUT',privateRow(b)+'/reviewAt',Date.now()+86400000));
     await denied(request(a,'PUT',privateRow(b)+'/reviewAt',0));
-    await ok(request(b,'DELETE','roomMembers/'+room+'/'+b.localId));
+    await ok(indexedRequest(b,'DELETE','roomMembers/'+room+'/'+b.localId));
     await denied(request(b,'GET',path+'solution'));
     await denied(request(b,'DELETE',publicFlag(b)));
     await ok(request(b,'PATCH','',{[publicFlag(b)]:null,[privateRow(b)]:null}));
@@ -228,15 +255,17 @@ test('TV2 · Firebase Auth, RTDB và quyền theo hội thoại',async t=>{
     const cid='room_board_'+unique;
     const membership=(u)=>'roomMembers/'+cid+'/'+u.localId;
     const roomInfo={roomId:cid,roomName:'Bảng tin',subject:'TV2',ownerId:a.localId,createdAt:stamp};
-    await ok(request(a,'PATCH','',{['rooms/'+cid]:roomInfo,[membership(a)]:{uid:a.localId,role:'owner'}}));
+    await ok(indexedRequest(a,'PATCH','',{['rooms/'+cid]:roomInfo,[membership(a)]:{uid:a.localId,role:'owner'}}));
     await denied(request(c,'GET','roomMembers/'+cid));
-    await denied(request(a,'PUT',membership(b),{uid:b.localId,role:'member'}));
+    await denied(indexedRequest(a,'PUT',membership(b),{uid:b.localId,role:'member'}));
     const ab='contacts/'+a.localId+'/'+b.localId,ba='contacts/'+b.localId+'/'+a.localId;
     await ok(request(a,'PATCH','',{[ab]:'sent',[ba]:'received'}));
     await ok(request(b,'PATCH','',{[ab]:'friends',[ba]:'friends'}));
-    await ok(request(a,'PUT',membership(b),{uid:b.localId,role:'member'}));
+    await denied(indexedRequest(a,'PUT',membership(b),{uid:b.localId,role:'member'}));
+    await ok(indexedRequest(a,'PUT','roomInvitations/'+cid+'/'+b.localId,{inviterId:a.localId,createdAt:stamp}));
+    await ok(indexedRequest(b,'PATCH','',{[membership(b)]:{uid:b.localId,role:'member'},['roomInvitations/'+cid+'/'+b.localId]:null}));
     assert.equal(Object.keys(await ok(request(b,'GET','roomMembers/'+cid))).length,2);
-    await denied(request(b,'PUT',membership(b)+'/role','deputy'));
+    await denied(indexedRequest(b,'PUT',membership(b)+'/role','deputy'));
     await ok(request(a,'PUT',membership(b)+'/role','deputy'));
     const note='roomNotes/'+cid+'/n1';
     await ok(request(b,'PUT',note,{text:'Mang laptop',author:b.localId,createdAt:stamp}));
@@ -265,15 +294,16 @@ test('TV2 · Firebase Auth, RTDB và quyền theo hội thoại',async t=>{
     assert.equal((await ok(request(b,'GET',shared))).text,'Họp nhóm');
     await denied(request(b,'GET',personal));
     await denied(request(c,'GET',shared));
-    await denied(request(a,'DELETE',membership(a)));
+    await denied(indexedRequest(a,'DELETE',membership(a)));
     const owner='rooms/'+cid+'/ownerId';
     await denied(request(a,'PUT',owner,b.localId));
-    await ok(request(a,'PATCH','',{[owner]:b.localId,[membership(a)+'/role']:'member',[membership(b)+'/role']:'owner'}));
-    assert.equal(await ok(request(c,'GET',owner)),b.localId);
-    await denied(request(a,'PUT',membership(a)+'/role','deputy'));
-    await ok(request(a,'DELETE',membership(a)));
+    await ok(indexedRequest(a,'PATCH','',{[owner]:b.localId,[membership(a)+'/role']:'member',[membership(b)+'/role']:'owner'}));
+    await denied(request(c,'GET',owner));
+    assert.equal(await ok(request(b,'GET',owner)),b.localId);
+    await denied(indexedRequest(a,'PUT',membership(a)+'/role','deputy'));
+    await ok(indexedRequest(a,'DELETE',membership(a)));
     await denied(request(a,'GET',shared));
-    await denied(request(b,'DELETE',membership(b)));
+    await denied(indexedRequest(b,'DELETE',membership(b)));
     const sid='own-sticker';
     const art='stickerArt/'+a.localId+'/'+sid, item='stickers/'+a.localId+'/'+sid;
     await ok(request(a,'PATCH','',{[item]:{label:'Học vui'},[art]:'YWJj'}));

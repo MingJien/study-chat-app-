@@ -1,0 +1,8 @@
+{
+  "name": "auth-contacts-emulator-checks",
+  "private": true,
+  "scripts": {
+    "test:rules": "firebase emulators:exec --project demo-auth-contacts --only auth,database \"node --test test/auth_contacts/firebase_rules.test.mjs\""
+  },
+  "devDependencies": { "firebase-tools": "^14.0.0" }
+}

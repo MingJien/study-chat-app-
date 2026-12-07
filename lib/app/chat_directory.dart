@@ -1,5 +1,7 @@
 import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/material.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
+import 'package:rxdart/rxdart.dart';
 
 import 'contacts.dart';
 import 'profile_editor.dart';
@@ -37,18 +39,51 @@ Future<String?> askText(
   );
 }
 
+List<String> visibleProfileDetails(
+  Map<String, dynamic> profile, {
+  required bool owner,
+}) => [
+  if (profile['className'] is String) profile['className'] as String,
+  if (owner && profile['description'] is String)
+    profile['description'] as String,
+  if (owner && profile['bio'] is String) profile['bio'] as String,
+];
+
 /// Integration entry points backed by TV1 profiles and TV3 rooms on the TV2 branch.
 class ChatDirectory extends StatefulWidget {
-  const ChatDirectory(this.repo, {super.key, required this.rooms});
+  const ChatDirectory(
+    this.repo, {
+    super.key,
+    required this.rooms,
+    this.showTitle = true,
+  });
   final ChatRepository repo;
   final bool rooms;
+  final bool showTitle;
   @override
   State<ChatDirectory> createState() => _ChatDirectoryState();
 }
 
 class _ChatDirectoryState extends State<ChatDirectory> {
-  late final source = widget.repo.value(widget.rooms ? 'rooms' : 'profiles');
-  final memberships = <String, Stream<Object?>>{};
+  late Stream<Object?> source = _source();
+  late Stream<Object?> _contacts = widget.repo.value(
+    'contacts/${widget.repo.uid}',
+  );
+  Stream<Object?> _source() => widget.rooms
+      ? widget.repo.watchVisibleRooms()
+      : widget.repo.value('publicProfiles');
+  final admissions = <String, Stream<List<Object?>>>{};
+
+  @override
+  void didUpdateWidget(covariant ChatDirectory oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.repo != widget.repo || oldWidget.rooms != widget.rooms) {
+      admissions.clear();
+      source = _source();
+      _contacts = widget.repo.value('contacts/${widget.repo.uid}');
+    }
+  }
+
   String search = '';
   bool busy = false;
   Future<void> run(Future<void> Function() task) async {
@@ -73,17 +108,12 @@ class _ChatDirectoryState extends State<ChatDirectory> {
     final name = await askText(context, 'Tên phòng học', 60);
     if (name == null || name.isEmpty || !mounted) return;
     final r = widget.repo, id = 'room_${r.db.ref('rooms').push().key}';
-    await r.rest.request(r.uid, 'PATCH', '', {
-      'rooms/$id': {
-        'roomId': id,
-        'roomName': name,
-        'ownerId': r.uid,
-        'subject': name,
-        'description': '',
-        'createdAt': ServerValue.timestamp,
-      },
-      'roomMembers/$id/${r.uid}': {'uid': r.uid, 'role': 'owner'},
-    });
+    await r.rest.request(
+      r.uid,
+      'PATCH',
+      '',
+      roomCreationUpdates(id, name, r.uid),
+    );
   }
 
   @override
@@ -92,239 +122,298 @@ class _ChatDirectoryState extends State<ChatDirectory> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 14, 20, 12),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  widget.rooms ? 'Phòng học' : 'Bạn học',
-                  style: Theme.of(context).textTheme.headlineMedium
-                      ?.copyWith(fontWeight: FontWeight.bold),
+        if (widget.showTitle)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 12),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    widget.rooms ? 'Phòng học' : 'Bạn học',
+                    style: Theme.of(context).textTheme.headlineMedium
+                        ?.copyWith(fontWeight: FontWeight.bold),
+                  ),
                 ),
-              ),
-              if (widget.rooms) ...[
-                IconButton(
-                  tooltip: 'Mở lời mời nhóm',
-                  icon: const Icon(Icons.link),
-                  onPressed: busy
-                      ? null
-                      : () => run(() async {
-                          final input = await askText(
-                            context,
-                            'Dán liên kết hoặc mã nhóm',
-                            500,
-                          );
-                          if (input == null || !context.mounted) return;
-                          final id = roomInviteId(input);
-                          if (id == null) {
-                            throw const ChatFailure(
-                              'Liên kết hoặc mã nhóm không hợp lệ.',
+                if (widget.rooms) ...[
+                  IconButton(
+                    tooltip: 'Mở lời mời nhóm',
+                    icon: const Icon(PhosphorIconsRegular.link),
+                    onPressed: busy
+                        ? null
+                        : () => run(() async {
+                            final input = await askText(
+                              context,
+                              'Dán liên kết hoặc mã nhóm',
+                              500,
                             );
-                          }
-                          await Navigator.pushNamed(
-                            context,
-                            '/join-room',
-                            arguments: id,
-                          );
-                        }),
-                ),
-                IconButton.filledTonal(
-                  tooltip: 'Tạo phòng',
-                  onPressed: busy ? null : () => run(createRoom),
-                  icon: const Icon(Icons.add),
-                ),
+                            if (input == null || !context.mounted) return;
+                            final id = roomInviteId(input);
+                            if (id == null) {
+                              throw const ChatFailure(
+                                'Liên kết hoặc mã nhóm không hợp lệ.',
+                              );
+                            }
+                            await Navigator.pushNamed(
+                              context,
+                              '/join-room',
+                              arguments: id,
+                            );
+                          }),
+                  ),
+                  IconButton.filledTonal(
+                    tooltip: 'Tạo phòng',
+                    onPressed: busy ? null : () => run(createRoom),
+                    icon: const Icon(PhosphorIconsRegular.plus),
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
-        ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
           child: TextField(
             decoration: InputDecoration(
               labelText: widget.rooms ? 'Tìm phòng học' : 'Tìm sinh viên',
-              prefixIcon: const Icon(Icons.search),
+              prefixIcon: const Icon(PhosphorIconsRegular.magnifyingGlass),
             ),
             onChanged: (v) => setState(() => search = v.trim().toLowerCase()),
           ),
         ),
         Expanded(
-          child: StreamBuilder(
-            stream: source,
-            builder: (_, s) {
-              if (s.hasError) return StatePanel(readableError(s.error));
-              if (s.connectionState == ConnectionState.waiting) {
-                return const Center(child: CircularProgressIndicator());
-              }
-              final list = fields(s.data).entries
-                  .where(
-                    (e) =>
-                        e.key != repo.uid &&
-                        ((fields(e.value)[widget.rooms
-                                        ? 'roomName'
-                                        : 'displayName']
-                                    as String? ??
-                                '')
+          child: !widget.rooms && search.isEmpty
+              ? const StatePanel(
+                  'Nhập tên hoặc lớp để tìm bạn học, hoặc dùng Mời kết bạn / Mở mã mời ở trên.',
+                  icon: PhosphorIconsRegular.magnifyingGlass,
+                )
+              : StreamBuilder(
+                  stream: source,
+                  builder: (_, s) {
+                    if (s.hasError) return StatePanel(readableError(s.error));
+                    if (s.connectionState == ConnectionState.waiting) {
+                      return const Center(child: CircularProgressIndicator());
+                    }
+                    final list = fields(s.data).entries.where((e) {
+                      if (e.key == repo.uid) return false;
+                      final row = fields(e.value);
+                      if (widget.rooms) {
+                        return (row['roomName'] as String? ?? '')
                             .toLowerCase()
-                            .contains(search)),
-                  )
-                  .toList();
-              if (list.isEmpty) {
-                return StatePanel(
-                  widget.rooms
-                      ? 'Chưa tìm thấy phòng học.'
-                      : 'Chưa tìm thấy bạn học.',
-                  icon: widget.rooms
-                      ? Icons.school_outlined
-                      : Icons.people_outline,
-                );
-              }
-              return ListView.builder(
-                itemCount: list.length,
-                itemBuilder: (_, i) {
-                  final id = list[i].key, d = fields(list[i].value);
-                  if (!widget.rooms) {
-                    final name = d['displayName'] as String? ?? id;
-                    return ListTile(
-                      leading: ChatAvatar(
-                        name,
-                        repo: repo,
-                        uid: id,
-                        avatar: d['avatarId'] as String? ?? '',
-                      ),
-                      title: Text(name),
-                      subtitle: Text(d['className'] as String? ?? 'Sinh viên'),
-                      trailing: IconButton(
-                        tooltip: 'Nhắn tin với $name',
-                        icon: const Icon(Icons.chat_bubble_outline),
-                        onPressed: () => Navigator.pushNamed(
-                          context,
-                          '/chat',
-                          arguments: ChatArgs.direct(id),
-                        ),
-                      ),
-                      onTap: () => Navigator.pushNamed(
-                        context,
-                        '/profile',
-                        arguments: id,
-                      ),
-                    );
-                  }
-                  final name = d['roomName'] as String,
-                      memberPath = 'roomMembers/$id/${repo.uid}';
-                  return StreamBuilder(
-                    stream: memberships.putIfAbsent(
-                      id,
-                      () => repo.value(memberPath),
-                    ),
-                    builder: (_, m) {
-                      final joined = m.data != null;
-                      final owner = d['ownerId'] == repo.uid;
-                      return ListTile(
-                        leading: ChatAvatar(name, group: true),
-                        title: Text(name),
-                        subtitle: Text(
-                          joined ? 'Đã tham gia' : 'Phòng công khai',
-                        ),
-                        onTap: busy
-                            ? null
-                            : () => run(() async {
-                                if (!joined) {
-                                  await repo.joinRoom(id);
-                                }
-                                if (context.mounted) {
-                                  await Navigator.pushNamed(
-                                    context,
-                                    '/chat',
-                                    arguments: ChatArgs.room(id),
-                                  );
-                                }
-                              }),
-                        trailing: !joined
-                            ? const Icon(Icons.group_add_outlined)
-                            : PopupMenuButton<String>(
-                                tooltip: 'Tùy chọn phòng',
-                                onSelected: (v) => run(() async {
-                                  if (v == 'rename') {
-                                    final name = await askText(
-                                      context,
-                                      'Tên mới của phòng',
-                                      60,
-                                    );
-                                    if (name != null && name.isNotEmpty) {
-                                      await repo.write(
-                                        'rooms/$id/roomName',
-                                        name,
-                                      );
-                                    }
-                                    return;
-                                  }
-                                  if (v == 'leave') {
-                                    if (await confirmChatAction(
-                                      context,
-                                      'Rời nhóm?',
-                                      'Bạn có thể tham gia lại qua danh sách phòng hoặc liên kết nhóm.',
-                                      'Rời nhóm',
-                                    )) {
-                                      await repo.leaveRoom(id);
-                                    }
-                                    return;
-                                  }
-                                  if (v == 'unpin') {
-                                    await repo.rest.request(
-                                      repo.uid,
-                                      'DELETE',
-                                      'roomNotices/$id',
-                                    );
-                                    return;
-                                  }
-                                  final content = await askText(
-                                    context,
-                                    'Thông báo ghim',
-                                    300,
-                                  );
-                                  if (content != null && content.isNotEmpty) {
-                                    await repo.rest.request(
-                                      repo.uid,
-                                      'PUT',
-                                      'roomNotices/$id',
-                                      {
-                                        'roomId': id,
-                                        'content': content,
-                                        'updatedBy': repo.uid,
-                                        'updatedAt': ServerValue.timestamp,
-                                      },
-                                    );
-                                  }
-                                }),
-                                itemBuilder: (_) => [
-                                  if (owner) ...[
-                                    const PopupMenuItem(
-                                      value: "rename",
-                                      child: Text("Đổi tên phòng"),
-                                    ),
-                                    const PopupMenuItem(
-                                      value: 'pin',
-                                      child: Text('Ghim thông báo'),
-                                    ),
-                                    const PopupMenuItem(
-                                      value: 'unpin',
-                                      child: Text('Bỏ ghim'),
-                                    ),
-                                  ] else
-                                    const PopupMenuItem(
-                                      value: 'leave',
-                                      child: Text('Rời phòng'),
-                                    ),
-                                ],
-                              ),
+                            .contains(search);
+                      }
+                      final name = (row['displayName'] as String? ?? '')
+                          .toLowerCase();
+                      final className = (row['className'] as String? ?? '')
+                          .toLowerCase();
+                      return name.contains(search) ||
+                          className.contains(search);
+                    }).toList();
+                    if (list.isEmpty) {
+                      return StatePanel(
+                        widget.rooms
+                            ? 'Chưa tìm thấy phòng học.'
+                            : 'Chưa tìm thấy bạn học phù hợp.',
+                        icon: widget.rooms
+                            ? PhosphorIconsRegular.graduationCap
+                            : PhosphorIconsRegular.users,
                       );
-                    },
-                  );
-                },
-              );
-            },
-          ),
+                    }
+                    if (!widget.rooms) {
+                      return StreamBuilder(
+                        stream: _contacts,
+                        builder: (_, cSnap) {
+                          final contactMap = fields(cSnap.data);
+                          return ListView.builder(
+                            itemCount: list.length,
+                            itemBuilder: (_, i) {
+                              final id = list[i].key, d = fields(list[i].value);
+                              final name = d['displayName'] as String? ?? id;
+                              final isFriend = contactMap[id] == 'friends';
+                              return ListTile(
+                                leading: ChatAvatar(
+                                  name,
+                                  repo: repo,
+                                  uid: id,
+                                  avatar: d['avatarId'] as String? ?? '',
+                                ),
+                                title: Text(name),
+                                subtitle: Text(
+                                  d['className'] as String? ?? 'Sinh viên',
+                                ),
+                                trailing: isFriend
+                                    ? IconButton(
+                                        tooltip: 'Nhắn tin với $name',
+                                        icon: const Icon(
+                                          PhosphorIconsRegular.chatCircle,
+                                        ),
+                                        onPressed: () => Navigator.pushNamed(
+                                          context,
+                                          '/chat',
+                                          arguments: ChatArgs.direct(id),
+                                        ),
+                                      )
+                                    : const Icon(PhosphorIconsRegular.caretRight),
+                                onTap: () => Navigator.pushNamed(
+                                  context,
+                                  '/profile',
+                                  arguments: id,
+                                ),
+                              );
+                            },
+                          );
+                        },
+                      );
+                    }
+                    return ListView.builder(
+                      itemCount: list.length,
+                      itemBuilder: (_, i) {
+                        final id = list[i].key, d = fields(list[i].value);
+                        final name = d['roomName'] as String;
+                        return StreamBuilder<List<Object?>>(
+                          stream: admissions.putIfAbsent(
+                            id,
+                            () => Rx.combineLatestList<Object?>([
+                              repo.value('roomMembers/$id/${repo.uid}'),
+                              repo.value('roomJoinRequests/$id/${repo.uid}'),
+                              repo.value('roomInvitations/$id/${repo.uid}'),
+                            ]),
+                          ),
+                          builder: (_, m) {
+                            if (m.hasError) {
+                              return StatePanel(readableError(m.error));
+                            }
+                            final state = m.data;
+                            final joined = state != null && state[0] != null;
+                            final pending = state != null && state[1] != null;
+                            final invitation = state == null
+                                ? <String, dynamic>{}
+                                : fields(state[2]);
+                            final invited = invitation.isNotEmpty;
+                            final ownerInvite =
+                                invited &&
+                                invitation['inviterId'] == d['ownerId'];
+                            final owner = d['ownerId'] == repo.uid;
+                            return ListTile(
+                              leading: ChatAvatar(name, group: true),
+                              title: Text(name),
+                              subtitle: Text(
+                                joined
+                                    ? 'Đã tham gia'
+                                    : ownerInvite
+                                    ? 'Lời mời trưởng nhóm · vào phòng ngay'
+                                    : pending
+                                    ? 'Chờ duyệt'
+                                    : invited
+                                    ? 'Lời mời thành viên · chờ duyệt'
+                                    : 'Phòng riêng · yêu cầu tham gia',
+                              ),
+                              onTap: busy || state == null
+                                  ? null
+                                  : () => run(() async {
+                                      if (context.mounted) {
+                                        await Navigator.pushNamed(
+                                          context,
+                                          joined ? '/chat' : '/join-room',
+                                          arguments: joined
+                                              ? ChatArgs.room(id)
+                                              : id,
+                                        );
+                                      }
+                                    }),
+                              trailing: !joined
+                                  ? Icon(
+                                      ownerInvite
+                                          ? PhosphorIconsRegular.envelopeSimple
+                                          : pending
+                                          ? PhosphorIconsRegular.hourglassHigh
+                                          : invited
+                                          ? PhosphorIconsRegular.envelopeSimple
+                                          : PhosphorIconsRegular.userPlus,
+                                    )
+                                  : PopupMenuButton<String>(
+                                      tooltip: 'Tùy chọn phòng',
+                                      onSelected: (v) => run(() async {
+                                        if (v == 'rename') {
+                                          final name = await askText(
+                                            context,
+                                            'Tên mới của phòng',
+                                            60,
+                                          );
+                                          if (name != null && name.isNotEmpty) {
+                                            await repo.write(
+                                              'rooms/$id/roomName',
+                                              name,
+                                            );
+                                          }
+                                          return;
+                                        }
+                                        if (v == 'leave') {
+                                          if (await confirmChatAction(
+                                            context,
+                                            'Rời nhóm?',
+                                            'Bạn có thể tham gia lại qua danh sách phòng hoặc liên kết nhóm.',
+                                            'Rời nhóm',
+                                          )) {
+                                            await repo.leaveRoom(id);
+                                          }
+                                          return;
+                                        }
+                                        if (v == 'unpin') {
+                                          await repo.rest.request(
+                                            repo.uid,
+                                            'DELETE',
+                                            'roomNotices/$id',
+                                          );
+                                          return;
+                                        }
+                                        final content = await askText(
+                                          context,
+                                          'Thông báo ghim',
+                                          300,
+                                        );
+                                        if (content != null &&
+                                            content.isNotEmpty) {
+                                          await repo.rest.request(
+                                            repo.uid,
+                                            'PUT',
+                                            'roomNotices/$id',
+                                            {
+                                              'roomId': id,
+                                              'content': content,
+                                              'updatedBy': repo.uid,
+                                              'updatedAt':
+                                                  ServerValue.timestamp,
+                                            },
+                                          );
+                                        }
+                                      }),
+                                      itemBuilder: (_) => [
+                                        if (owner) ...[
+                                          const PopupMenuItem(
+                                            value: "rename",
+                                            child: Text("Đổi tên phòng"),
+                                          ),
+                                          const PopupMenuItem(
+                                            value: 'pin',
+                                            child: Text('Ghim thông báo'),
+                                          ),
+                                          const PopupMenuItem(
+                                            value: 'unpin',
+                                            child: Text('Bỏ ghim'),
+                                          ),
+                                        ] else
+                                          const PopupMenuItem(
+                                            value: 'leave',
+                                            child: Text('Rời phòng'),
+                                          ),
+                                      ],
+                                    ),
+                            );
+                          },
+                        );
+                      },
+                    );
+                  },
+                ),
         ),
       ],
     );
@@ -340,7 +429,18 @@ class PublicProfile extends StatefulWidget {
 }
 
 class _PublicProfileState extends State<PublicProfile> {
-  late final profile = widget.repo.value('profiles/${widget.uid}');
+  late Stream<Object?> profile = widget.repo.value(
+    profileReadPath(widget.repo.uid, widget.uid),
+  );
+
+  @override
+  void didUpdateWidget(covariant PublicProfile oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.repo != widget.repo || oldWidget.uid != widget.uid) {
+      profile = widget.repo.value(profileReadPath(widget.repo.uid, widget.uid));
+    }
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Hồ sơ sinh viên')),
@@ -369,12 +469,14 @@ class _PublicProfileState extends State<PublicProfile> {
                 ),
                 const SizedBox(height: 12),
                 Text(name, style: Theme.of(context).textTheme.headlineSmall),
-                if (p['className'] != null) Text(p['className']),
-                if (p['description'] != null) Text(p['description']),
-                if (p['bio'] != null) Text(p['bio']),
+                for (final detail in visibleProfileDetails(
+                  p,
+                  owner: widget.uid == widget.repo.uid,
+                ))
+                  Text(detail),
                 if (widget.uid == widget.repo.uid) ...[
                   TextButton.icon(
-                    icon: const Icon(Icons.edit),
+                    icon: const Icon(PhosphorIconsRegular.pencilSimple),
                     label: const Text('Chỉnh sửa hồ sơ'),
                     onPressed: () => Navigator.push(
                       context,
@@ -384,7 +486,7 @@ class _PublicProfileState extends State<PublicProfile> {
                     ),
                   ),
                   TextButton.icon(
-                    icon: const Icon(Icons.link),
+                    icon: const Icon(PhosphorIconsRegular.link),
                     label: const Text('Mời kết bạn'),
                     onPressed: () => showInvite(context, widget.uid),
                   ),
@@ -399,7 +501,7 @@ class _PublicProfileState extends State<PublicProfile> {
                         '/chat',
                         arguments: ChatArgs.direct(widget.uid),
                       ),
-                      icon: const Icon(Icons.chat_bubble_outline),
+                      icon: const Icon(PhosphorIconsRegular.chatCircle),
                       label: const Text('Nhắn tin'),
                     ),
                   ),

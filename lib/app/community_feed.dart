@@ -6,6 +6,7 @@ import 'package:file_picker/file_picker.dart';
 
 import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/material.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../features/realtime_chat/data/chat_repository.dart';
 import '../features/realtime_chat/domain/chat.dart';
@@ -32,11 +33,11 @@ class _FeedPhotoState extends State<FeedPhoto> {
         height: 180,
         cacheWidth: 540,
         fit: BoxFit.contain,
-        errorBuilder: (_, e, stack) => const Icon(Icons.broken_image_outlined),
+        errorBuilder: (_, e, stack) => const Icon(PhosphorIconsRegular.imageBroken),
       );
     }
     return TextButton.icon(
-      icon: const Icon(Icons.image_outlined),
+      icon: const Icon(PhosphorIconsRegular.image),
       label: Text(loading ? 'Đang tải ảnh…' : 'Xem ảnh'),
       onPressed: loading
           ? null
@@ -70,7 +71,17 @@ class CommunityFeed extends StatefulWidget {
 class _CommunityFeedState extends State<CommunityFeed> {
   bool stories = false;
   late Stream<List<DataSnapshot>> feed = source();
-  late final profiles = widget.repo.value('profiles');
+  late Stream<Object?> profiles = widget.repo.value('publicProfiles');
+
+  @override
+  void didUpdateWidget(covariant CommunityFeed oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.repo != widget.repo) {
+      profiles = widget.repo.value('publicProfiles');
+      feed = source();
+    }
+  }
+
   late final Timer timer;
   int get cutoff =>
       DateTime.now().subtract(const Duration(hours: 24)).millisecondsSinceEpoch;
@@ -169,8 +180,8 @@ class _CommunityFeedState extends State<CommunityFeed> {
                       tooltip: photo == null ? 'Thêm ảnh · 128 KiB' : 'Gỡ ảnh',
                       icon: Icon(
                         photo == null
-                            ? Icons.add_photo_alternate_outlined
-                            : Icons.hide_image_outlined,
+                            ? PhosphorIconsRegular.imageSquare
+                            : PhosphorIconsRegular.eyeSlash,
                       ),
                       onPressed: () async {
                         if (photo != null) {
@@ -218,7 +229,7 @@ class _CommunityFeedState extends State<CommunityFeed> {
                     height: 75,
                     cacheWidth: 180,
                     errorBuilder: (_, e, stack) =>
-                        const Icon(Icons.broken_image),
+                        const Icon(PhosphorIconsRegular.imageBroken),
                   ),
                 TextField(
                   style: TextStyle(
@@ -294,7 +305,7 @@ class _CommunityFeedState extends State<CommunityFeed> {
           IconButton.filledTonal(
             tooltip: stories ? 'Tạo story' : 'Viết bài',
             onPressed: compose,
-            icon: const Icon(Icons.edit_outlined),
+            icon: const Icon(PhosphorIconsRegular.pencilSimple),
           ),
         ],
       ),
@@ -336,10 +347,10 @@ class _CommunityFeedState extends State<CommunityFeed> {
                         child: ListTile(
                           leading: Icon(
                             style == 'question'
-                                ? Icons.help_outline
+                                ? PhosphorIconsRegular.question
                                 : style == 'checklist'
-                                ? Icons.checklist
-                                : Icons.article_outlined,
+                                ? PhosphorIconsRegular.listChecks
+                                : PhosphorIconsRegular.article,
                           ),
                           title: Text(
                             '$name · ${timeLabel(post['createdAt'])}',
@@ -381,7 +392,7 @@ class _CommunityFeedState extends State<CommunityFeed> {
                               ? null
                               : IconButton(
                                   tooltip: 'Xóa bài của tôi',
-                                  icon: const Icon(Icons.delete_outline),
+                                  icon: const Icon(PhosphorIconsRegular.trash),
                                   onPressed: () => socialAction(c, () async {
                                     final yes = await showDialog<bool>(
                                       context: c,

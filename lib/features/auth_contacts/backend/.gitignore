@@ -1,0 +1,9 @@
+# Keep these exclusions with TV1 when it is copied into the group repository.
+node_modules/
+.env
+.env.*
+!.env.example
+.local-mail/
+.local-data/
+*debug.log
+service-account*.json

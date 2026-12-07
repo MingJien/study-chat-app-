@@ -1,11 +1,99 @@
-import 'package:flutter/material.dart';
+import 'dart:typed_data';
 
+import 'package:flutter/material.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
+
+import '../data/home_banner_store.dart';
 import '../data/room_repository.dart';
 import '../domain/study_room_models.dart';
 import 'member_avatar.dart';
 import 'room_detail_screen.dart';
 import 'rooms_screen.dart';
 import 'study_community_decorations.dart';
+import 'study_room_card.dart';
+
+/// Decorative, non-interactive layers behind the settings action only.
+class _HomeCornerDecoration extends StatelessWidget {
+  const _HomeCornerDecoration();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return IgnorePointer(
+      child: ExcludeSemantics(
+        child: LayoutBuilder(
+          builder: (context, constraints) => Align(
+            alignment: Alignment.topRight,
+            child: SizedBox(
+              width: 136,
+              height: constraints.maxHeight,
+              child: CustomPaint(
+                painter: _HomeCornerPainter(
+                  base: dark ? colors.primaryContainer : colors.primary,
+                  middle: dark
+                      ? const Color(0xFF356D5E)
+                      : const Color(0xFF4FA779),
+                  accent: dark
+                      ? const Color(0xFF765F52)
+                      : const Color(0xFFB7826F),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _HomeCornerPainter extends CustomPainter {
+  const _HomeCornerPainter({
+    required this.base,
+    required this.middle,
+    required this.accent,
+  });
+
+  final Color base;
+  final Color middle;
+  final Color accent;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    // The bottom edge bends upward to leave the page title untouched.
+    final basePath = Path()
+      ..moveTo(w * .27, 0)
+      ..cubicTo(w * .48, h * .17, w * .32, h * .45, w * .62, h * .61)
+      ..quadraticBezierTo(w * .86, h * .7, w, h * .78)
+      ..lineTo(w, 0)
+      ..close();
+    canvas.drawPath(basePath, Paint()..color = base);
+
+    final middlePath = Path()
+      ..moveTo(w * .44, 0)
+      ..cubicTo(w * .56, h * .27, w * .5, h * .38, w * .68, h * .46)
+      ..quadraticBezierTo(w * .84, h * .52, w, h * .46)
+      ..lineTo(w, 0)
+      ..close();
+    canvas.drawPath(middlePath, Paint()..color = middle);
+
+    final accentPath = Path()
+      ..moveTo(w * .49, 0)
+      ..cubicTo(w * .55, h * .2, w * .63, h * .32, w * .8, h * .3)
+      ..quadraticBezierTo(w * .92, h * .3, w, h * .35)
+      ..lineTo(w, 0)
+      ..close();
+    canvas.drawPath(accentPath, Paint()..color = accent);
+  }
+
+  @override
+  bool shouldRepaint(covariant _HomeCornerPainter oldDelegate) =>
+      base != oldDelegate.base ||
+      middle != oldDelegate.middle ||
+      accent != oldDelegate.accent;
+}
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
@@ -23,6 +111,7 @@ class HomeScreen extends StatefulWidget {
     this.onOpenProfile,
     this.onOpenDirectMessage,
     this.onOpenConversation,
+    this.loadFriendUids,
   });
 
   final RoomRepository repository;
@@ -38,6 +127,7 @@ class HomeScreen extends StatefulWidget {
   final OpenUserProfile? onOpenProfile;
   final OpenDirectMessage? onOpenDirectMessage;
   final OpenConversationSummary? onOpenConversation;
+  final Future<Set<String>> Function()? loadFriendUids;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -49,6 +139,15 @@ class _HomeScreenState extends State<HomeScreen> {
     super.initState();
     if (widget.repository.loadStatus == RoomsLoadStatus.idle) {
       widget.repository.loadRooms();
+    }
+    HomeBannerStore.instance.load(widget.currentUserId);
+  }
+
+  @override
+  void didUpdateWidget(covariant HomeScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.currentUserId != widget.currentUserId) {
+      HomeBannerStore.instance.load(widget.currentUserId);
     }
   }
 
@@ -73,6 +172,7 @@ class _HomeScreenState extends State<HomeScreen> {
           onOpenDiscussion: widget.onOpenDiscussion,
           onOpenProfile: widget.onOpenProfile,
           onOpenDirectMessage: widget.onOpenDirectMessage,
+          loadFriendUids: widget.loadFriendUids,
         ),
       ),
     );
@@ -88,6 +188,7 @@ class _HomeScreenState extends State<HomeScreen> {
           onOpenDiscussion: widget.onOpenDiscussion,
           onOpenProfile: widget.onOpenProfile,
           onOpenDirectMessage: widget.onOpenDirectMessage,
+          loadFriendUids: widget.loadFriendUids,
         ),
       ),
     );
@@ -135,15 +236,23 @@ class _HomeScreenState extends State<HomeScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Trang chủ'),
+        flexibleSpace: const _HomeCornerDecoration(),
         actions: [
           IconButton(
             tooltip: 'Cài đặt',
-            icon: const Icon(Icons.settings_outlined),
+            style: IconButton.styleFrom(
+              backgroundColor: theme.colorScheme.surfaceContainerLowest,
+              foregroundColor: theme.colorScheme.onSurface,
+              minimumSize: const Size(48, 48),
+              shape: const CircleBorder(),
+            ),
+            icon: const Icon(PhosphorIconsRegular.gear),
             onPressed: () => _invokeOrPreview(
               widget.onNavigateToSettings,
               'Bản preview chưa nối màn hình Cài đặt.',
             ),
           ),
+          const SizedBox(width: 8),
         ],
       ),
       body: SafeArea(
@@ -173,94 +282,35 @@ class _HomeScreenState extends State<HomeScreen> {
     required String displayName,
     required String avatarId,
   }) {
-    final allRooms = widget.repository.rooms;
-    final joinedRooms = allRooms.where(_isJoinedOrOwned).toList();
-    final featuredRooms = allRooms
-        .where((room) => !_isJoinedOrOwned(room))
+    final joinedRooms = widget.repository.rooms
+        .where(_isJoinedOrOwned)
         .take(3)
         .toList();
-
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
       children: [
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: studyCommunityCardDecoration(theme, highlighted: true),
-          child: Row(
-            children: [
-              MemberAvatar(
-                avatarId: avatarId,
-                displayName: displayName,
-                radius: 24,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Xin chào, $displayName',
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      'Không gian học tập của bạn',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
+        ListenableBuilder(
+          listenable: HomeBannerStore.instance,
+          builder: (context, child) => _GreetingBanner(
+            displayName: displayName,
+            avatarId: avatarId,
+            uid: widget.currentUserId,
+            bannerBytes: HomeBannerStore.instance.peek(widget.currentUserId),
+          ),
+        ),
+        const SizedBox(height: 24),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Lớp của bạn',
+                style: theme.textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w700,
                 ),
               ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 16),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            OutlinedButton.icon(
-              onPressed: _openRooms,
-              icon: const Icon(Icons.school_outlined, size: 18),
-              label: const Text('Phòng học'),
             ),
-            OutlinedButton.icon(
-              onPressed: () => _invokeOrPreview(
-                widget.onNavigateToChats,
-                'Bản preview chưa nối danh sách Tin nhắn TV2.',
-              ),
-              icon: const Icon(Icons.chat_outlined, size: 18),
-              label: const Text('Tin nhắn'),
-            ),
-            OutlinedButton.icon(
-              onPressed: () => _invokeOrPreview(
-                widget.onNavigateToContacts,
-                'Bản preview chưa nối danh bạ Bạn học TV1.',
-              ),
-              icon: const Icon(Icons.contacts_outlined, size: 18),
-              label: const Text('Bạn học'),
-            ),
-            OutlinedButton.icon(
-              onPressed: () => _invokeOrPreview(
-                widget.onNavigateToProfile,
-                'Bản preview chưa nối màn hình Cá nhân TV1.',
-              ),
-              icon: const Icon(Icons.person_outline, size: 18),
-              label: const Text('Cá nhân'),
-            ),
+            TextButton(onPressed: _openRooms, child: const Text('Xem tất cả')),
           ],
-        ),
-        const SizedBox(height: 20),
-        Text(
-          'Phòng đã tham gia',
-          style: theme.textTheme.titleMedium?.copyWith(
-            fontWeight: FontWeight.w600,
-          ),
         ),
         const SizedBox(height: 8),
         if (joinedRooms.isEmpty)
@@ -274,7 +324,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 const SizedBox(height: 8),
                 FilledButton.icon(
                   onPressed: _openRooms,
-                  icon: const Icon(Icons.explore_outlined),
+                  icon: const Icon(PhosphorIconsRegular.compass),
                   label: const Text('Khám phá phòng'),
                 ),
               ],
@@ -282,65 +332,41 @@ class _HomeScreenState extends State<HomeScreen> {
           )
         else
           for (final room in joinedRooms) ...[
-            _HomeRoomTile(
+            StudyRoomCard(
               room: room,
               repository: widget.repository,
               currentUserId: widget.currentUserId,
-              onTap: () => _openRoomDetail(room),
+              onOpenOverview: () => _openRoomDetail(room),
+              onOpenDiscussion: widget.onOpenDiscussion,
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 12),
           ],
         const SizedBox(height: 16),
-        Text(
-          'Phòng mới & nổi bật',
-          style: theme.textTheme.titleMedium?.copyWith(
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        const SizedBox(height: 8),
-        if (featuredRooms.isEmpty)
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: studyCommunityCardDecoration(theme),
-            child: const Text('Bạn đã tham gia tất cả phòng hiện có.'),
-          )
-        else
-          for (final room in featuredRooms) ...[
-            _HomeRoomTile(
-              room: room,
-              repository: widget.repository,
-              currentUserId: widget.currentUserId,
-              onTap: () => _openRoomDetail(room),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Hội thoại gần đây',
+                style: theme.textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
             ),
-            const SizedBox(height: 8),
+            TextButton(
+              onPressed: () => _invokeOrPreview(
+                widget.onNavigateToChats,
+                'Bản preview chưa nối danh sách Tin nhắn TV2.',
+              ),
+              child: const Text('Xem tất cả'),
+            ),
           ],
-        const SizedBox(height: 16),
-        Text(
-          'Hội thoại gần đây',
-          style: theme.textTheme.titleMedium?.copyWith(
-            fontWeight: FontWeight.w600,
-          ),
         ),
         const SizedBox(height: 8),
         if (widget.recentConversations.isEmpty)
           Container(
             padding: const EdgeInsets.all(16),
             decoration: studyCommunityCardDecoration(theme),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('Chưa có hội thoại gần đây.'),
-                const SizedBox(height: 8),
-                OutlinedButton.icon(
-                  onPressed: () => _invokeOrPreview(
-                    widget.onNavigateToChats,
-                    'Bản preview chưa nối danh sách Tin nhắn TV2.',
-                  ),
-                  icon: const Icon(Icons.chat_outlined),
-                  label: const Text('Mở Tin nhắn'),
-                ),
-              ],
-            ),
+            child: const Text('Chưa có hội thoại gần đây.'),
           )
         else
           for (final conversation in widget.recentConversations) ...[
@@ -350,107 +376,16 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             const SizedBox(height: 8),
           ],
-      ],
-    );
-  }
-}
-
-class _HomeRoomTile extends StatelessWidget {
-  const _HomeRoomTile({
-    required this.room,
-    required this.repository,
-    required this.currentUserId,
-    required this.onTap,
-  });
-
-  final StudyRoom room;
-  final RoomRepository repository;
-  final String currentUserId;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final membership = repository.memberOf(room.roomId, currentUserId);
-    final isOwner =
-        room.ownerId == currentUserId || membership?.role == RoomRole.owner;
-    final badge = isOwner
-        ? 'Chủ phòng'
-        : membership != null
-        ? 'Đã tham gia'
-        : null;
-
-    return Container(
-      decoration: studyCommunityCardDecoration(theme),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      room.roomName,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  const Icon(Icons.chevron_right),
-                ],
-              ),
-              if (room.subject.isNotEmpty) ...[
-                const SizedBox(height: 4),
-                Text(
-                  room.subject,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.primary,
-                  ),
-                ),
-              ],
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Text(
-                    '${repository.memberCountOf(room.roomId)} thành viên',
-                    style: theme.textTheme.bodySmall,
-                  ),
-                  if (badge != null)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.secondaryContainer,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Text(
-                        badge,
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: theme.colorScheme.onSecondaryContainer,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ],
+        const SizedBox(height: 12),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: _openRooms,
+            icon: const Icon(PhosphorIconsRegular.compass),
+            label: const Text('Khám phá phòng học'),
           ),
         ),
-      ),
+      ],
     );
   }
 }
@@ -460,6 +395,27 @@ class _ConversationTile extends StatelessWidget {
 
   final RecentConversationSummary conversation;
   final VoidCallback onTap;
+
+  String _formatUpdatedAt(DateTime dt) {
+    final local = dt.toLocal();
+    final now = DateTime.now();
+    if (DateUtils.isSameDay(local, now)) {
+      return '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+    }
+    return '${local.day}/${local.month}';
+  }
+
+  String _previewLastMessage(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return 'Chưa có tin nhắn';
+    if (RegExp(
+      r'\.(png|jpe?g|webp|gif)$',
+      caseSensitive: false,
+    ).hasMatch(trimmed)) {
+      return '[Hình ảnh]';
+    }
+    return trimmed;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -473,10 +429,27 @@ class _ConversationTile extends StatelessWidget {
           padding: const EdgeInsets.all(14),
           child: Row(
             children: [
-              MemberAvatar(
-                avatarId: conversation.avatarId,
-                displayName: conversation.title,
-              ),
+              if (conversation.isGroup)
+                RoomPhotoAvatar(
+                  roomId: conversation.conversationId,
+                  size: 40,
+                  isCircle: true,
+                  fallback: CircleAvatar(
+                    radius: 20,
+                    backgroundColor: theme.colorScheme.tertiaryContainer,
+                    foregroundColor: theme.colorScheme.onTertiaryContainer,
+                    child: const Icon(
+                      PhosphorIconsRegular.chatsCircle,
+                      size: 20,
+                    ),
+                  ),
+                )
+              else
+                MemberAvatar(
+                  avatarId: conversation.avatarId,
+                  displayName: conversation.title,
+                  uid: conversation.peerUid,
+                ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -487,12 +460,12 @@ class _ConversationTile extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      conversation.lastMessage,
+                      _previewLastMessage(conversation.lastMessage),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodySmall?.copyWith(
@@ -503,19 +476,35 @@ class _ConversationTile extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.secondaryContainer,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Text(
-                  conversation.isGroup ? 'Nhóm' : 'Cá nhân',
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: theme.colorScheme.onSecondaryContainer,
-                    fontWeight: FontWeight.w600,
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    _formatUpdatedAt(conversation.updatedAt),
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
                   ),
-                ),
+                  const SizedBox(height: 4),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.secondaryContainer,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      conversation.isGroup ? 'Nhóm' : 'Cá nhân',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: theme.colorScheme.onSecondaryContainer,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
@@ -550,27 +539,150 @@ class _HomeErrorState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
+        child: Container(
+          padding: const EdgeInsets.all(20),
+          decoration: studyCommunityCardDecoration(theme),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                PhosphorIconsRegular.cloudSlash,
+                size: 48,
+                color: theme.colorScheme.error,
+              ),
+              const SizedBox(height: 14),
+              const Text(
+                'Không thể tải dữ liệu trang chủ.',
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 14),
+              OutlinedButton.icon(
+                onPressed: onRetry,
+                icon: const Icon(PhosphorIconsRegular.arrowsClockwise),
+                label: const Text('Thử lại'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _GreetingBanner extends StatelessWidget {
+  const _GreetingBanner({
+    required this.displayName,
+    required this.avatarId,
+    required this.uid,
+    required this.bannerBytes,
+  });
+
+  final String displayName;
+  final String avatarId;
+  final String uid;
+  final Uint8List? bannerBytes;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final bytes = bannerBytes;
+    final hasBanner = bytes != null;
+
+    final avatar = MemberAvatar(
+      avatarId: avatarId,
+      displayName: displayName,
+      uid: uid,
+      radius: 22,
+      useAssetImage: true,
+    );
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(18),
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 88),
+        decoration: BoxDecoration(
+          color: colors.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(18),
+          border: hasBanner ? null : Border.all(color: colors.outlineVariant),
+        ),
+        child: Stack(
           children: [
-            Icon(
-              Icons.cloud_off_outlined,
-              size: 48,
-              color: Theme.of(context).colorScheme.error,
-            ),
-            const SizedBox(height: 16),
-            const Text(
-              'Không thể tải dữ liệu trang chủ.',
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 16),
-            OutlinedButton.icon(
-              onPressed: onRetry,
-              icon: const Icon(Icons.refresh),
-              label: const Text('Thử lại'),
+            if (hasBanner) ...[
+              Positioned.fill(
+                child: Image.memory(
+                  bytes,
+                  fit: BoxFit.cover,
+                  gaplessPlayback: true,
+                  errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                ),
+              ),
+              Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.centerLeft,
+                      end: Alignment.centerRight,
+                      colors: [
+                        Colors.black.withValues(alpha: 0.62),
+                        Colors.black.withValues(alpha: 0.28),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+              child: Row(
+                children: [
+                  if (hasBanner)
+                    Container(
+                      padding: const EdgeInsets.all(2),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.9),
+                          width: 1.5,
+                        ),
+                      ),
+                      child: avatar,
+                    )
+                  else
+                    avatar,
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          'Chào $displayName',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            color: hasBanner ? Colors.white : colors.onSurface,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Hôm nay bạn học gì?',
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: hasBanner
+                                ? Colors.white.withValues(alpha: 0.88)
+                                : colors.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
           ],
         ),

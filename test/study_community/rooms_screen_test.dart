@@ -30,6 +30,35 @@ Widget appFor(RoomRepository repository) {
 }
 
 void main() {
+  testWidgets(
+    'code entry shows pending and can cancel without exposing room metadata',
+    (tester) async {
+      final repository = RoomRepository();
+      addTearDown(repository.dispose);
+      await tester.pumpWidget(appFor(repository));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Nhập mã phòng'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.byType(TextField),
+        ),
+        'room_secret',
+      );
+      await tester
+          .pump(); // Rebuild the dialog with the entered code before tapping.
+      await tester.tap(find.text('Gửi yêu cầu'));
+      await tester.pumpAndSettle();
+      expect(repository.rooms, isEmpty);
+      expect(repository.hasJoinRequest('room_secret', currentUserId), isTrue);
+      expect(find.text('Chờ duyệt'), findsOneWidget);
+      await tester.tap(find.text('Hủy yêu cầu'));
+      await tester.pumpAndSettle();
+      expect(repository.hasJoinRequest('room_secret', currentUserId), isFalse);
+    },
+  );
+
   testWidgets('shows creator names and membership labels', (tester) async {
     final repository = RoomRepository(
       initialRooms: [
@@ -76,9 +105,9 @@ void main() {
 
     expect(find.text('Mobile nâng cao'), findsOneWidget);
     expect(find.text('Flutter'), findsOneWidget);
-    expect(find.text('Người tạo: Bạn (TV3)'), findsOneWidget);
-    expect(find.text('Người tạo: Nguyễn An'), findsOneWidget);
-    expect(find.text('Người tạo: Trần Bình'), findsOneWidget);
+    expect(find.text('Chủ phòng: Bạn (TV3)'), findsOneWidget);
+    expect(find.text('Chủ phòng: Nguyễn An'), findsOneWidget);
+    expect(find.text('Chủ phòng: Trần Bình'), findsOneWidget);
     expect(find.text('Chủ phòng'), findsOneWidget);
     expect(find.text('Đã tham gia'), findsOneWidget);
   });
@@ -214,4 +243,60 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.textContaining('Phòng học có tên rất dài'), findsOneWidget);
   });
+
+  testWidgets(
+    'category filter chips filter Tất cả, Của tôi, and Chưa vào rooms',
+    (tester) async {
+      final repository = RoomRepository(
+        initialRooms: [
+          room(
+            id: 'room_joined',
+            name: 'Cơ sở dữ liệu',
+            subject: 'SQL',
+            ownerId: 'owner_an',
+          ),
+          room(
+            id: 'room_discover',
+            name: 'Thiết kế web',
+            subject: 'Frontend',
+            ownerId: 'owner_binh',
+          ),
+        ],
+        initialMembers: const {
+          'room_joined': [
+            RoomMember(uid: currentUserId, role: RoomRole.member),
+          ],
+        },
+        profiles: const {
+          'owner_an': UserProfile(uid: 'owner_an', displayName: 'Nguyễn An'),
+          'owner_binh': UserProfile(
+            uid: 'owner_binh',
+            displayName: 'Trần Bình',
+          ),
+        },
+      );
+      addTearDown(repository.dispose);
+
+      await tester.pumpWidget(appFor(repository));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Cơ sở dữ liệu'), findsOneWidget);
+      expect(find.text('Thiết kế web'), findsOneWidget);
+
+      await tester.tap(find.text('Của tôi'));
+      await tester.pumpAndSettle();
+      expect(find.text('Cơ sở dữ liệu'), findsOneWidget);
+      expect(find.text('Thiết kế web'), findsNothing);
+
+      await tester.tap(find.text('Lời mời'));
+      await tester.pumpAndSettle();
+      expect(find.text('Cơ sở dữ liệu'), findsNothing);
+      expect(find.text('Thiết kế web'), findsOneWidget);
+
+      await tester.tap(find.text('Tất cả'));
+      await tester.pumpAndSettle();
+      expect(find.text('Cơ sở dữ liệu'), findsOneWidget);
+      expect(find.text('Thiết kế web'), findsOneWidget);
+    },
+  );
 }

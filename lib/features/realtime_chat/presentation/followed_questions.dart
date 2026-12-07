@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../app/contacts.dart' show socialAction;
 import '../data/chat_repository.dart';
@@ -61,8 +62,8 @@ class FollowedQuestionsPage extends StatelessWidget {
                   ListTile(
                     leading: Icon(
                       item.answer == null
-                          ? Icons.hourglass_empty
-                          : Icons.school_outlined,
+                          ? PhosphorIconsRegular.hourglass
+                          : PhosphorIconsRegular.graduationCap,
                     ),
                     title: Text(
                       item.question.content,
@@ -76,7 +77,7 @@ class FollowedQuestionsPage extends StatelessWidget {
                           'Ôn ngày ${_day(item.reviewAt!)}',
                       ].join(' · '),
                     ),
-                    trailing: const Icon(Icons.chevron_right),
+                    trailing: const Icon(PhosphorIconsRegular.caretRight),
                     onTap: () => SolutionPage.open(
                       context,
                       repo,
@@ -234,7 +235,7 @@ class _SolutionPageState extends State<SolutionPage> {
                 Text('Ngày ôn riêng của bạn · ${_day(item.reviewAt!)}'),
               TextButton.icon(
                 onPressed: () => schedule(item),
-                icon: const Icon(Icons.event_outlined),
+                icon: const Icon(PhosphorIconsRegular.calendar),
                 label: Text(
                   item.reviewAt == null ? 'Hẹn ngày ôn' : 'Đổi ngày ôn',
                 ),

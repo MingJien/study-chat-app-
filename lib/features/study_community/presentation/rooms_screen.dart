@@ -1,9 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../data/room_repository.dart';
 import '../domain/study_room_models.dart';
 import 'create_room_screen.dart';
 import 'room_detail_screen.dart';
+import 'study_community_decorations.dart';
+import 'study_room_card.dart';
+
+enum _RoomFilter { all, joined, discover }
 
 class RoomsScreen extends StatefulWidget {
   const RoomsScreen({
@@ -13,6 +18,7 @@ class RoomsScreen extends StatefulWidget {
     this.onOpenDiscussion,
     this.onOpenProfile,
     this.onOpenDirectMessage,
+    this.loadFriendUids,
   });
 
   final RoomRepository repository;
@@ -20,6 +26,7 @@ class RoomsScreen extends StatefulWidget {
   final OpenRoomDiscussion? onOpenDiscussion;
   final OpenUserProfile? onOpenProfile;
   final OpenDirectMessage? onOpenDirectMessage;
+  final Future<Set<String>> Function()? loadFriendUids;
 
   @override
   State<RoomsScreen> createState() => _RoomsScreenState();
@@ -27,6 +34,7 @@ class RoomsScreen extends StatefulWidget {
 
 class _RoomsScreenState extends State<RoomsScreen> {
   final _searchController = TextEditingController();
+  _RoomFilter _filter = _RoomFilter.all;
 
   @override
   void initState() {
@@ -51,6 +59,7 @@ class _RoomsScreenState extends State<RoomsScreen> {
           onOpenDiscussion: widget.onOpenDiscussion,
           onOpenProfile: widget.onOpenProfile,
           onOpenDirectMessage: widget.onOpenDirectMessage,
+          loadFriendUids: widget.loadFriendUids,
         ),
       ),
     );
@@ -66,15 +75,242 @@ class _RoomsScreenState extends State<RoomsScreen> {
           onOpenDiscussion: widget.onOpenDiscussion,
           onOpenProfile: widget.onOpenProfile,
           onOpenDirectMessage: widget.onOpenDirectMessage,
+          loadFriendUids: widget.loadFriendUids,
         ),
       ),
     );
   }
 
+  Future<void> _requestByCode() async {
+    final controller = TextEditingController();
+    var busy = false;
+    String? trackedCode;
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AnimatedBuilder(
+          animation: widget.repository,
+          builder: (dialogContext, _) => StatefulBuilder(
+            builder: (dialogContext, setDialogState) {
+              final code = controller.text.trim();
+              final pending = widget.repository.hasJoinRequest(
+                code,
+                widget.currentUserId,
+              );
+              return AlertDialog(
+                title: const Text('Gửi yêu cầu bằng mã phòng'),
+                content: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextField(
+                      controller: controller,
+                      autocorrect: false,
+                      onChanged: (_) {
+                        if (trackedCode != null &&
+                            trackedCode != controller.text.trim()) {
+                          widget.repository.stopTrackingCodeRequest(
+                            trackedCode!,
+                          );
+                          trackedCode = null;
+                        }
+                        setDialogState(() {});
+                      },
+                      decoration: const InputDecoration(
+                        labelText: 'Mã phòng',
+                        hintText: 'room_...',
+                      ),
+                    ),
+                    if (pending)
+                      const Padding(
+                        padding: EdgeInsets.only(top: 12),
+                        child: Text('Chờ duyệt'),
+                      ),
+                  ],
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(dialogContext),
+                    child: const Text('Hủy'),
+                  ),
+                  if (widget.repository.hasInvitationIndex(code))
+                    TextButton(
+                      onPressed: busy
+                          ? null
+                          : () async {
+                              busy = true;
+                              setDialogState(() {});
+                              try {
+                                await widget.repository.declineRoomInvitation(
+                                  code,
+                                  currentUserId: widget.currentUserId,
+                                );
+                              } catch (_) {
+                                if (dialogContext.mounted) {
+                                  ScaffoldMessenger.of(dialogContext)
+                                      .showSnackBar(
+                                        const SnackBar(
+                                          content: Text(
+                                            'Không thể cập nhật lời mời. Vui lòng thử lại.',
+                                          ),
+                                        ),
+                                      );
+                                }
+                              } finally {
+                                busy = false;
+                                if (dialogContext.mounted) {
+                                  setDialogState(() {});
+                                }
+                              }
+                            },
+                      child: const Text('Từ chối lời mời'),
+                    ),
+                  if (pending)
+                    TextButton(
+                      onPressed: busy
+                          ? null
+                          : () async {
+                              busy = true;
+                              setDialogState(() {});
+                              try {
+                                await widget.repository.cancelJoinRequest(
+                                  code,
+                                  currentUserId: widget.currentUserId,
+                                );
+                                if (dialogContext.mounted) {
+                                  setDialogState(() {});
+                                }
+                              } catch (_) {
+                                if (dialogContext.mounted) {
+                                  ScaffoldMessenger.of(dialogContext)
+                                      .showSnackBar(
+                                        const SnackBar(
+                                          content: Text(
+                                            'Không thể cập nhật yêu cầu. Vui lòng thử lại.',
+                                          ),
+                                        ),
+                                      );
+                                }
+                              } finally {
+                                busy = false;
+                                if (dialogContext.mounted) {
+                                  setDialogState(() {});
+                                }
+                              }
+                            },
+                      child: const Text('Hủy yêu cầu'),
+                    ),
+                  TextButton(
+                    onPressed: busy
+                        ? null
+                        : () async {
+                            busy = true;
+                            setDialogState(() {});
+                            try {
+                              await widget.repository.refreshCodeRequestStatus(
+                                code,
+                                currentUserId: widget.currentUserId,
+                              );
+                              trackedCode = code;
+                            } catch (_) {
+                              if (dialogContext.mounted) {
+                                ScaffoldMessenger.of(dialogContext)
+                                    .showSnackBar(
+                                      const SnackBar(
+                                        content: Text(
+                                          'Không thể kiểm tra yêu cầu. Vui lòng thử lại.',
+                                        ),
+                                      ),
+                                    );
+                              }
+                            } finally {
+                              busy = false;
+                              if (dialogContext.mounted) setDialogState(() {});
+                            }
+                          },
+                    child: const Text('Kiểm tra'),
+                  ),
+                  FilledButton(
+                    onPressed: busy
+                        ? null
+                        : () async {
+                            if (busy) return;
+                            busy = true;
+                            setDialogState(() {});
+                            try {
+                              await widget.repository.requestRoomByCode(
+                                code,
+                                currentUserId: widget.currentUserId,
+                              );
+                              if (!dialogContext.mounted || !mounted) return;
+                              widget.repository.trackCodeRequest(
+                                code,
+                                currentUserId: widget.currentUserId,
+                              );
+                              trackedCode = code;
+                              setDialogState(() {});
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                    'Đã gửi yêu cầu. Nếu mã hợp lệ, chủ phòng sẽ xem xét.',
+                                  ),
+                                ),
+                              );
+                            } catch (_) {
+                              if (dialogContext.mounted) {
+                                ScaffoldMessenger.of(dialogContext)
+                                    .showSnackBar(
+                                      const SnackBar(
+                                        content: Text(
+                                          'Không thể gửi yêu cầu. Vui lòng kiểm tra mã và thử lại.',
+                                        ),
+                                      ),
+                                    );
+                              }
+                            } finally {
+                              busy = false;
+                              if (dialogContext.mounted) setDialogState(() {});
+                            }
+                          },
+                    child: const Text('Gửi yêu cầu'),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      );
+    } finally {
+      if (trackedCode != null) {
+        widget.repository.stopTrackingCodeRequest(trackedCode!);
+      }
+      controller.dispose();
+    }
+  }
+
+  bool _isJoinedOrOwned(StudyRoom room) {
+    return room.ownerId == widget.currentUserId ||
+        widget.repository.memberOf(room.roomId, widget.currentUserId) != null;
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Khám phá phòng')),
+      appBar: AppBar(
+        title: const Text('Phòng học'),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 4),
+            child: Tooltip(
+              message: 'Nhập mã phòng',
+              child: TextButton.icon(
+                onPressed: _requestByCode,
+                icon: const Icon(PhosphorIconsRegular.key, size: 18),
+                label: const Text('Nhập mã'),
+              ),
+            ),
+          ),
+        ],
+      ),
       body: ListenableBuilder(
         listenable: widget.repository,
         builder: (context, child) {
@@ -99,7 +335,7 @@ class _RoomsScreenState extends State<RoomsScreen> {
           return SafeArea(
             minimum: const EdgeInsets.fromLTRB(16, 8, 16, 16),
             child: FilledButton.icon(
-              icon: const Icon(Icons.add),
+              icon: const Icon(PhosphorIconsRegular.plus),
               label: const Text('Tạo phòng'),
               onPressed: _openCreateRoom,
             ),
@@ -110,26 +346,34 @@ class _RoomsScreenState extends State<RoomsScreen> {
   }
 
   Widget _buildLoadedContent() {
-    if (widget.repository.rooms.isEmpty) {
+    if (widget.repository.rooms.isEmpty &&
+        widget.repository.unavailableInvitationCodes.isEmpty) {
       return _EmptyState(onCreateRoom: _openCreateRoom);
     }
 
-    final rooms = widget.repository.searchRooms(_searchController.text);
+    final searched = widget.repository.searchRooms(_searchController.text);
+    final rooms = switch (_filter) {
+      _RoomFilter.all => searched,
+      _RoomFilter.joined => searched.where(_isJoinedOrOwned).toList(),
+      _RoomFilter.discover =>
+        searched.where((r) => !_isJoinedOrOwned(r)).toList(),
+    };
+
     return SafeArea(
       child: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
             child: TextField(
               controller: _searchController,
               decoration: InputDecoration(
                 hintText: 'Tìm phòng theo tên hoặc môn học',
-                prefixIcon: const Icon(Icons.search),
+                prefixIcon: const Icon(PhosphorIconsRegular.magnifyingGlass),
                 suffixIcon: _searchController.text.isEmpty
                     ? null
                     : IconButton(
                         tooltip: 'Xóa từ khóa',
-                        icon: const Icon(Icons.clear),
+                        icon: const Icon(PhosphorIconsRegular.x),
                         onPressed: () {
                           _searchController.clear();
                           setState(() {});
@@ -140,26 +384,113 @@ class _RoomsScreenState extends State<RoomsScreen> {
               onChanged: (_) => setState(() {}),
             ),
           ),
+          SizedBox(
+            height: 44,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+              children: [
+                _FilterTabPill(
+                  label: 'Tất cả',
+                  selected: _filter == _RoomFilter.all,
+                  onTap: () => setState(() => _filter = _RoomFilter.all),
+                ),
+                const SizedBox(width: 8),
+                _FilterTabPill(
+                  label: 'Của tôi',
+                  selected: _filter == _RoomFilter.joined,
+                  onTap: () => setState(() => _filter = _RoomFilter.joined),
+                ),
+                const SizedBox(width: 8),
+                _FilterTabPill(
+                  label: 'Lời mời',
+                  selected: _filter == _RoomFilter.discover,
+                  onTap: () => setState(() => _filter = _RoomFilter.discover),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 4),
+          for (final code in widget.repository.unavailableInvitationCodes)
+            ListTile(
+              title: const Text('Lời mời phòng chưa khả dụng'),
+              subtitle: Text(code),
+              trailing: TextButton(
+                onPressed: () async {
+                  try {
+                    await widget.repository.declineRoomInvitation(
+                      code,
+                      currentUserId: widget.currentUserId,
+                    );
+                  } catch (_) {
+                    if (mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'Không thể cập nhật lời mời. Vui lòng thử lại.',
+                          ),
+                        ),
+                      );
+                    }
+                  }
+                },
+                child: const Text('Từ chối lời mời'),
+              ),
+            ),
           Expanded(
             child: rooms.isEmpty
-                ? const Center(
+                ? Center(
                     child: Padding(
-                      padding: EdgeInsets.all(24),
-                      child: Text(
-                        'Không tìm thấy phòng phù hợp',
-                        textAlign: TextAlign.center,
+                      padding: const EdgeInsets.all(24),
+                      child: Container(
+                        padding: const EdgeInsets.all(20),
+                        decoration: studyCommunityCardDecoration(
+                          Theme.of(context),
+                        ),
+                        child: const Text(
+                          'Không tìm thấy phòng phù hợp',
+                          textAlign: TextAlign.center,
+                        ),
                       ),
                     ),
                   )
                 : ListView.builder(
-                    padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+                    padding: const EdgeInsets.fromLTRB(16, 6, 16, 16),
                     itemCount: rooms.length,
                     itemBuilder: (context, index) {
-                      return _RoomCard(
-                        room: rooms[index],
-                        repository: widget.repository,
-                        currentUserId: widget.currentUserId,
-                        onTap: () => _openRoom(rooms[index]),
+                      final room = rooms[index];
+                      final member = widget.repository.memberOf(
+                        room.roomId,
+                        widget.currentUserId,
+                      );
+                      final status =
+                          member?.role == RoomRole.owner ||
+                              room.ownerId == widget.currentUserId
+                          ? 'Chủ phòng'
+                          : member != null
+                          ? 'Đã tham gia'
+                          : widget.repository.invitationOf(
+                                  room.roomId,
+                                  widget.currentUserId,
+                                ) !=
+                                null
+                          ? 'Có lời mời'
+                          : widget.repository.hasJoinRequest(
+                              room.roomId,
+                              widget.currentUserId,
+                            )
+                          ? 'Chờ duyệt'
+                          : null;
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: StudyRoomCard(
+                          room: room,
+                          repository: widget.repository,
+                          currentUserId: widget.currentUserId,
+                          onOpenOverview: () => _openRoom(room),
+                          onOpenDiscussion: widget.onOpenDiscussion,
+                          status: status,
+                        ),
                       );
                     },
                   ),
@@ -170,109 +501,45 @@ class _RoomsScreenState extends State<RoomsScreen> {
   }
 }
 
-class _RoomCard extends StatelessWidget {
-  const _RoomCard({
-    required this.room,
-    required this.repository,
-    required this.currentUserId,
+class _FilterTabPill extends StatelessWidget {
+  const _FilterTabPill({
+    required this.label,
+    required this.selected,
     required this.onTap,
   });
 
-  final StudyRoom room;
-  final RoomRepository repository;
-  final String currentUserId;
+  final String label;
+  final bool selected;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final membership = repository.memberOf(room.roomId, currentUserId);
-    final roleLabel = switch (membership?.role) {
-      RoomRole.owner => 'Chủ phòng',
-      RoomRole.member => 'Đã tham gia',
-      null => null,
-    };
+    final activeBg = theme.colorScheme.primary;
+    final activeFg = theme.colorScheme.onPrimary;
 
-    return Card(
-      margin: const EdgeInsets.symmetric(vertical: 6),
-      clipBehavior: Clip.antiAlias,
+    return Material(
+      color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Text(
-                      room.roomName,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  const Icon(Icons.chevron_right),
-                ],
-              ),
-              if (room.subject.isNotEmpty) ...[
-                const SizedBox(height: 6),
-                Text(
-                  room.subject,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.primary,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ],
-              if (room.description.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                Text(
-                  room.description,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Text(
-                    'Người tạo: ${repository.creatorNameOf(room)}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall,
-                  ),
-                  if (roleLabel != null)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.secondaryContainer,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Text(
-                        roleLabel,
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: theme.colorScheme.onSecondaryContainer,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ],
+        borderRadius: BorderRadius.circular(999),
+        child: AnimatedContainer(
+          duration: studyCommunityMotionDuration,
+          curve: studyCommunityMotionCurve,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          decoration: BoxDecoration(
+            color: selected ? activeBg : theme.colorScheme.surfaceContainerLow,
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(
+              color: selected ? activeBg : theme.colorScheme.outlineVariant,
+            ),
+          ),
+          child: Text(
+            label,
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: selected ? activeFg : theme.colorScheme.onSurfaceVariant,
+              fontWeight: FontWeight.w700,
+            ),
           ),
         ),
       ),
@@ -305,26 +572,38 @@ class _EmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.meeting_room_outlined,
-              size: 48,
-              color: Theme.of(context).colorScheme.primary,
-            ),
-            const SizedBox(height: 16),
-            const Text('Chưa có phòng học', textAlign: TextAlign.center),
-            const SizedBox(height: 16),
-            FilledButton.icon(
-              onPressed: onCreateRoom,
-              icon: const Icon(Icons.add),
-              label: const Text('Tạo phòng'),
-            ),
-          ],
+        child: Container(
+          padding: const EdgeInsets.all(24),
+          decoration: studyCommunityCardDecoration(theme),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.primaryContainer,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  PhosphorIconsRegular.doorOpen,
+                  size: 36,
+                  color: theme.colorScheme.primary,
+                ),
+              ),
+              const SizedBox(height: 16),
+              const Text('Chưa có phòng học', textAlign: TextAlign.center),
+              const SizedBox(height: 16),
+              FilledButton.icon(
+                onPressed: onCreateRoom,
+                icon: const Icon(PhosphorIconsRegular.plus),
+                label: const Text('Tạo phòng'),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -338,34 +617,39 @@ class _ErrorState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.cloud_off_outlined,
-              size: 48,
-              color: Theme.of(context).colorScheme.error,
-            ),
-            const SizedBox(height: 16),
-            const Text(
-              'Không thể tải danh sách phòng.',
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'Kiểm tra kết nối và thử lại.',
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 16),
-            OutlinedButton.icon(
-              onPressed: onRetry,
-              icon: const Icon(Icons.refresh),
-              label: const Text('Thử lại'),
-            ),
-          ],
+        child: Container(
+          padding: const EdgeInsets.all(24),
+          decoration: studyCommunityCardDecoration(theme),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                PhosphorIconsRegular.cloudSlash,
+                size: 48,
+                color: theme.colorScheme.error,
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                'Không thể tải danh sách phòng.',
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Kiểm tra kết nối và thử lại.',
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 16),
+              OutlinedButton.icon(
+                onPressed: onRetry,
+                icon: const Icon(PhosphorIconsRegular.arrowsClockwise),
+                label: const Text('Thử lại'),
+              ),
+            ],
+          ),
         ),
       ),
     );

@@ -18,7 +18,13 @@ dependencies:
   sqflite: ^2.4.6
   sqflite_common_ffi_web: ^1.2.2
   file_picker: ^13.4.1
-
+  path: 1.9.1
+  qr_flutter: 4.1.0
+  mobile_scanner: 7.5.0
+  image_picker: 1.2.4
+  share_plus: 13.3.1
+  speech_to_text: ^7.3.0
+  phosphoricons_flutter: ^1.1.1
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -29,6 +35,9 @@ flutter:
   uses-material-design: true
   assets:
     - assets/reactions/
+    - lib/features/auth_contacts/assets/avatars/
+    - lib/features/auth_contacts/assets/classroom_logo.png
+    - lib/features/auth_contacts/assets/auth_hero.png
   fonts:
     - family: Barlow
       fonts:

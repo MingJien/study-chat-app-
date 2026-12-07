@@ -8,6 +8,9 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/navigation/app_route_args.dart';
+import '../core/update/app_updater.dart';
+import '../core/update/update_dialog.dart';
+import '../features/auth_contacts/auth_contacts.dart';
 import '../features/realtime_chat/data/cache_factory.dart';
 import '../features/realtime_chat/data/chat_cache.dart';
 import '../features/realtime_chat/data/chat_repository.dart';
@@ -19,7 +22,6 @@ import '../features/study_community/study_community.dart';
 import 'app_router.dart';
 import 'app_session_controller.dart';
 import 'app_theme.dart';
-import 'session_form.dart';
 import 'shared_preferences_theme_mode_store.dart';
 
 class StudyChatApp extends StatefulWidget {
@@ -46,6 +48,7 @@ class StudyChatApp extends StatefulWidget {
 
 class _StudyChatAppState extends State<StudyChatApp> {
   final _previewNavigatorKey = GlobalKey<NavigatorState>();
+  final _liveNavigatorKey = GlobalKey<NavigatorState>();
   late final RoomRepository _previewRepository;
   late final bool _ownsPreviewRepository;
   late final ThemeController _themeController;
@@ -53,6 +56,10 @@ class _StudyChatAppState extends State<StudyChatApp> {
   late final AppSessionController _sessionController;
   late final bool _ownsSessionController;
   late final AppRouter _previewRouter;
+  AuthContactsRepository? _authContactsRepository;
+  AppUpdater? _updater;
+  bool _didCheckUpdateOnLaunch = false;
+  bool _emailServiceAvailable = false;
   String? _lastAuthUid;
 
   bool get _isLiveFirebase =>
@@ -82,6 +89,58 @@ class _StudyChatAppState extends State<StudyChatApp> {
       themeController: _themeController,
       sessionController: _sessionController,
     );
+    if (_isLiveFirebase) {
+      const url = String.fromEnvironment('TV1_EMAIL_API_URL');
+      final uri = Uri.tryParse(url);
+      const emulator = bool.fromEnvironment(
+        'FIREBASE_EMULATOR',
+        defaultValue: true,
+      );
+      final local =
+          uri != null &&
+          const {'localhost', '127.0.0.1', '10.0.2.2'}.contains(uri.host);
+      final emailGateway =
+          uri != null &&
+              (uri.scheme == 'https' ||
+                  (emulator && local && uri.scheme == 'http'))
+          ? HttpAccountEmailGateway(
+              baseUrl: uri,
+              idTokenProvider: () async => widget.auth!.currentUser == null
+                  ? null
+                  : await widget.auth!.currentUser!.getIdToken(),
+              allowInsecureLocal: emulator && local,
+            )
+          : null;
+      _emailServiceAvailable = emailGateway != null;
+      _authContactsRepository = AuthContactsRepository(
+        FirebaseIdentityGateway(widget.auth!),
+        FirebaseStudentStore(widget.db!),
+        SqliteContactsCache(factory: chatDatabaseFactory),
+        emailGateway: emailGateway,
+      );
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+        WidgetsBinding.instance.addPostFrameCallback(
+          (_) => _checkForUpdateOnLaunch(),
+        );
+      }
+    }
+  }
+
+  Future<void> _checkForUpdateOnLaunch() async {
+    if (_didCheckUpdateOnLaunch) return;
+    _didCheckUpdateOnLaunch = true;
+    final updater = _updater ??= AppUpdater();
+    final result = await updater.checkForUpdate();
+    if (!mounted || result.status != UpdateCheckStatus.updateAvailable) return;
+    final update = result.update;
+    final navContext = _liveNavigatorKey.currentContext;
+    if (update == null || navContext == null || !navContext.mounted) return;
+    await showAppUpdateDialog(
+      navContext,
+      updater: updater,
+      update: update,
+      currentVersion: result.currentVersion,
+    );
   }
 
   void _handlePreviewSessionChanged() {
@@ -109,6 +168,11 @@ class _StudyChatAppState extends State<StudyChatApp> {
     if (_ownsThemeController) {
       _themeController.dispose();
     }
+    final authContacts = _authContactsRepository;
+    if (authContacts != null) {
+      unawaited(authContacts.dispose());
+    }
+    _updater?.dispose();
     super.dispose();
   }
 
@@ -125,6 +189,7 @@ class _StudyChatAppState extends State<StudyChatApp> {
           return MaterialApp(
             title: 'Study Chat',
             debugShowCheckedModeBanner: false,
+            navigatorKey: _liveNavigatorKey,
             theme: AppTheme.light,
             darkTheme: AppTheme.dark,
             themeMode: _themeController.themeMode,
@@ -142,41 +207,21 @@ class _StudyChatAppState extends State<StudyChatApp> {
                     ),
                   )
                 : child!,
-            home: StreamBuilder<User?>(
-              stream: auth.authStateChanges(),
-              builder: (context, snapshot) {
-                if (snapshot.hasError) {
-                  return Scaffold(
-                    body: StatePanel(readableError(snapshot.error)),
-                  );
-                }
-                if (snapshot.connectionState == ConnectionState.waiting) {
-                  return const Scaffold(
-                    body: Center(child: CircularProgressIndicator()),
-                  );
-                }
-                final user = snapshot.data == null ? null : auth.currentUser;
-                if (user == null) {
-                  return SessionForm(auth, db);
-                }
-                if ((user.displayName ?? '').isEmpty) {
-                  return SessionForm(
-                    auth,
-                    db,
-                    key: ValueKey(user.uid),
-                    user: user,
-                    onProfile: () => setState(() {}),
-                  );
-                }
-                return _FirebaseAuthenticatedSession(
-                  key: ValueKey(user.uid),
-                  uid: user.uid,
-                  auth: auth,
-                  db: db,
-                  endpoint: endpoint,
-                  themeController: _themeController,
-                );
-              },
+            home: AuthContactsGate(
+              api: _authContactsRepository!,
+              signedOutBuilder: (_) => Tv1SignedOutNavigator(
+                api: _authContactsRepository!,
+                emailServiceAvailable: _emailServiceAvailable,
+              ),
+              signedInBuilder: (_, identity) => _FirebaseAuthenticatedSession(
+                key: ValueKey(identity.uid),
+                uid: identity.uid,
+                auth: auth,
+                db: db,
+                endpoint: endpoint,
+                themeController: _themeController,
+                authContacts: _authContactsRepository!,
+              ),
             ),
           );
         }
@@ -198,6 +243,45 @@ class _StudyChatAppState extends State<StudyChatApp> {
   }
 }
 
+/// A separate route stack that is removed whenever the auth gate signs in.
+class Tv1SignedOutNavigator extends StatelessWidget {
+  const Tv1SignedOutNavigator({
+    super.key,
+    required this.api,
+    this.emailServiceAvailable = true,
+  });
+
+  final AuthContactsApi api;
+  final bool emailServiceAvailable;
+
+  @override
+  Widget build(BuildContext context) => Navigator(
+    key: const ValueKey('tv1-signed-out'),
+    onGenerateRoute: (settings) => MaterialPageRoute<void>(
+      settings: settings,
+      builder: (context) => switch (settings.name) {
+        AppRoutes.register => RegisterScreen(
+          api: api,
+          onLogin: () => Navigator.of(context).pop(),
+        ),
+        '/email-otp' => EmailOtpScreen(api: api),
+        '/forgot-password' => ForgotPasswordScreen(api: api),
+        _ => LoginScreen(
+          api: api,
+          onRegister: () => Navigator.of(context).pushNamed(AppRoutes.register),
+          emailServiceAvailable: emailServiceAvailable,
+          onOtpLogin: emailServiceAvailable
+              ? () => Navigator.of(context).pushNamed('/email-otp')
+              : null,
+          onForgotPassword: emailServiceAvailable
+              ? () => Navigator.of(context).pushNamed('/forgot-password')
+              : null,
+        ),
+      },
+    ),
+  );
+}
+
 class _FirebaseAuthenticatedSession extends StatefulWidget {
   const _FirebaseAuthenticatedSession({
     super.key,
@@ -206,6 +290,7 @@ class _FirebaseAuthenticatedSession extends StatefulWidget {
     required this.db,
     required this.endpoint,
     required this.themeController,
+    required this.authContacts,
   });
 
   final String uid;
@@ -213,6 +298,7 @@ class _FirebaseAuthenticatedSession extends StatefulWidget {
   final FirebaseDatabase db;
   final Uri endpoint;
   final ThemeController themeController;
+  final AuthContactsApi authContacts;
 
   @override
   State<_FirebaseAuthenticatedSession> createState() =>
@@ -336,12 +422,16 @@ class _FirebaseAuthenticatedSessionState
     WidgetsBinding.instance.ensureVisualUpdate();
   }
 
-  Future<void> _signOut() async {
+  Future<void>? _signOutFuture;
+
+  Future<void> _signOut() => _signOutFuture ??= _performSignOut();
+
+  Future<void> _performSignOut() async {
     _roomRepository.setActiveUser(null);
     try {
       await _chatRepository.close();
     } finally {
-      await widget.auth.signOut();
+      await widget.authContacts.signOut();
     }
   }
 
@@ -365,9 +455,21 @@ class _FirebaseAuthenticatedSessionState
       chatRepository: _chatRepository,
       currentUserIdOverride: widget.uid,
       onSignOut: _signOut,
+      authContacts: widget.authContacts,
       knownSummariesLookup: () =>
           Map<String, ChatSummary>.unmodifiable(_knownSummaries),
     );
-    return Navigator(onGenerateRoute: router.onGenerateRoute);
+    return MemberAvatarPhotoScope(
+      watchPhoto: (uid) => _chatRepository
+          .value('profilePhotos/$uid')
+          .map((value) => value is String ? value : null),
+      watchRoomPhoto: (roomId) => _chatRepository
+          .value('roomPhotos/$roomId')
+          .map((value) => value is String ? value : null),
+      child: Navigator(
+        key: ValueKey('tv1-signed-in/${widget.uid}'),
+        onGenerateRoute: router.onGenerateRoute,
+      ),
+    );
   }
 }

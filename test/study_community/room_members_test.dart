@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:study_chat_app/features/study_community/study_community.dart';
@@ -42,7 +43,17 @@ void main() {
     'membersOf returns owner first, sorts members, handles missing room',
     () async {
       await repository.joinRoom(room.roomId, currentUserId: 'an_uid');
+      await repository.approveJoinRequest(
+        room.roomId,
+        'an_uid',
+        currentUserId: 'owner_uid',
+      );
       await repository.joinRoom(room.roomId, currentUserId: 'binh_uid');
+      await repository.approveJoinRequest(
+        room.roomId,
+        'binh_uid',
+        currentUserId: 'owner_uid',
+      );
 
       final members = repository.membersOf(room.roomId);
       expect(members.map((m) => m.uid), ['owner_uid', 'binh_uid', 'an_uid']);
@@ -55,13 +66,27 @@ void main() {
 
   test('watchRoomMembers emits initial list, join/leave updates, and stops on cancel', () async {
     final snapshots = <List<String>>[];
+    final leftSnapshot = Completer<void>();
     final sub = repository.watchRoomMembers(room.roomId).listen((members) {
-      snapshots.add(members.map((m) => m.uid).toList());
+      final uids = members.map((m) => m.uid).toList();
+      if (snapshots.isEmpty || !listEquals(snapshots.last, uids)) {
+        snapshots.add(uids);
+        if (snapshots.length == 3 && !leftSnapshot.isCompleted) {
+          leftSnapshot.complete();
+        }
+      }
     });
 
     await Future<void>.delayed(Duration.zero);
     await repository.joinRoom(room.roomId, currentUserId: 'an_uid');
+    await repository.approveJoinRequest(
+      room.roomId,
+      'an_uid',
+      currentUserId: 'owner_uid',
+    );
     await repository.leaveRoom(room.roomId, currentUserId: 'an_uid');
+    expect(repository.membersOf(room.roomId).map((m) => m.uid), ['owner_uid']);
+    await leftSnapshot.future.timeout(const Duration(seconds: 5));
 
     expect(snapshots, [
       ['owner_uid'],
@@ -71,6 +96,11 @@ void main() {
 
     await sub.cancel();
     await repository.joinRoom(room.roomId, currentUserId: 'binh_uid');
+    await repository.approveJoinRequest(
+      room.roomId,
+      'binh_uid',
+      currentUserId: 'owner_uid',
+    );
     await Future<void>.delayed(Duration.zero);
     expect(snapshots.length, 3);
   });
@@ -79,6 +109,11 @@ void main() {
     'displays member names, avatars, roles and hides Nhắn tin on self',
     (tester) async {
       await repository.joinRoom(room.roomId, currentUserId: 'an_uid');
+      await repository.approveJoinRequest(
+        room.roomId,
+        'an_uid',
+        currentUserId: 'owner_uid',
+      );
 
       await tester.pumpWidget(
         MaterialApp(
@@ -108,6 +143,43 @@ void main() {
     },
   );
 
+  testWidgets(
+    'revoked viewer loses private roster while member screen remains open',
+    (tester) async {
+      await repository.joinRoom(room.roomId, currentUserId: 'an_uid');
+      await repository.approveJoinRequest(
+        room.roomId,
+        'an_uid',
+        currentUserId: 'owner_uid',
+      );
+      await repository.joinRoom(room.roomId, currentUserId: 'binh_uid');
+      await repository.approveJoinRequest(
+        room.roomId,
+        'binh_uid',
+        currentUserId: 'owner_uid',
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: RoomMembersScreen(
+            room: room,
+            repository: repository,
+            currentUserId: 'an_uid',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Lê Bình'), findsOneWidget);
+      await repository.leaveRoom(room.roomId, currentUserId: 'an_uid');
+      await tester.pumpAndSettle();
+      expect(find.text('Lê Bình'), findsNothing);
+      expect(find.text('Trần Minh'), findsNothing);
+      expect(
+        find.text('Danh sách thành viên chỉ dành cho thành viên phòng.'),
+        findsOneWidget,
+      );
+    },
+  );
+
   testWidgets('updates live when a member joins or leaves', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -123,6 +195,11 @@ void main() {
     expect(find.text('Nguyễn An'), findsNothing);
 
     await repository.joinRoom(room.roomId, currentUserId: 'an_uid');
+    await repository.approveJoinRequest(
+      room.roomId,
+      'an_uid',
+      currentUserId: 'owner_uid',
+    );
     await tester.pumpAndSettle();
     expect(find.text('2 thành viên'), findsOneWidget);
     expect(find.text('Nguyễn An'), findsOneWidget);
@@ -137,6 +214,11 @@ void main() {
     'opens from RoomDetailScreen and propagates profile & DM callbacks across RoomsScreen and CreateRoomScreen',
     (tester) async {
       await repository.joinRoom(room.roomId, currentUserId: 'an_uid');
+      await repository.approveJoinRequest(
+        room.roomId,
+        'an_uid',
+        currentUserId: 'owner_uid',
+      );
       final profileCalls = <String>[];
       final dmCalls = <String>[];
 
@@ -191,6 +273,11 @@ void main() {
     'shows preview SnackBars when callbacks are null and handles async callback errors cleanly',
     (tester) async {
       await repository.joinRoom(room.roomId, currentUserId: 'an_uid');
+      await repository.approveJoinRequest(
+        room.roomId,
+        'an_uid',
+        currentUserId: 'owner_uid',
+      );
 
       // Missing callbacks -> preview guidance SnackBars
       await tester.pumpWidget(
@@ -321,6 +408,11 @@ void main() {
       ownerId: 'long_owner',
     );
     await longRepo.joinRoom(longRoom.roomId, currentUserId: 'long_member');
+    await longRepo.approveJoinRequest(
+      longRoom.roomId,
+      'long_member',
+      currentUserId: 'long_owner',
+    );
 
     await tester.pumpWidget(
       MaterialApp(

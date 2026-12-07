@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:flutter/services.dart';
 
 import '../features/realtime_chat/data/chat_repository.dart';
@@ -65,7 +66,7 @@ Future<void> showInvite(BuildContext context, String uid) {
             '${link != null ? 'Mở hồ sơ của mình: $link\n' : ''}'
             'Trong Study Chat, vào Bạn học → Tìm bạn → Mở mã hoặc liên kết mời và dán tin nhắn này.',
           ),
-          icon: const Icon(Icons.copy_outlined),
+          icon: const Icon(PhosphorIconsRegular.copy),
           label: const Text('Sao chép lời mời'),
         ),
       ],
@@ -125,7 +126,7 @@ class _OpenInvitationState extends State<_OpenInvitation> {
       final profile = await widget.repo.rest.request(
         widget.repo.uid,
         'GET',
-        'profiles/$id',
+        profileReadPath(widget.repo.uid, id),
       );
       if (!mounted || input.text != submitted) return;
       if (fields(profile).isEmpty) {
@@ -269,9 +270,15 @@ Future<bool> unfriend(
 }
 
 class ContactsPage extends StatefulWidget {
-  const ContactsPage(this.repo, {super.key, this.initialTab = 0});
+  const ContactsPage(
+    this.repo, {
+    super.key,
+    this.initialTab = 0,
+    this.showTabs = true,
+  });
   final ChatRepository repo;
   final int initialTab;
+  final bool showTabs;
   @override
   State<ContactsPage> createState() => _ContactsPageState();
 }
@@ -279,34 +286,48 @@ class ContactsPage extends StatefulWidget {
 class _ContactsPageState extends State<ContactsPage> {
   late int tab = widget.initialTab;
   bool outgoing = false;
-  late final links = widget.repo.value('contacts/${widget.repo.uid}');
-  late final directory = widget.repo.value('profiles');
+  late Stream<Object?> links = widget.repo.value('contacts/${widget.repo.uid}');
+  late Stream<Object?> directory = widget.repo.value('publicProfiles');
+
+  @override
+  void didUpdateWidget(covariant ContactsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialTab != widget.initialTab) {
+      tab = widget.initialTab;
+    }
+    if (oldWidget.repo != widget.repo) {
+      links = widget.repo.value('contacts/${widget.repo.uid}');
+      directory = widget.repo.value('publicProfiles');
+    }
+  }
+
   @override
   Widget build(BuildContext context) => Column(
     children: [
-      Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6),
-        child: SegmentedButton<int>(
-          segments: const [
-            ButtonSegment(value: 0, label: Text('Tìm bạn')),
-            ButtonSegment(value: 1, label: Text('Bạn bè')),
-            ButtonSegment(value: 2, label: Text('Lời mời')),
-          ],
-          selected: {tab},
-          onSelectionChanged: (v) => setState(() => tab = v.first),
+      if (widget.showTabs)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: SegmentedButton<int>(
+            segments: const [
+              ButtonSegment(value: 0, label: Text('Tìm bạn')),
+              ButtonSegment(value: 1, label: Text('Bạn bè')),
+              ButtonSegment(value: 2, label: Text('Lời mời')),
+            ],
+            selected: {tab},
+            onSelectionChanged: (v) => setState(() => tab = v.first),
+          ),
         ),
-      ),
       if (tab == 0)
         Wrap(
           alignment: WrapAlignment.center,
           children: [
             TextButton.icon(
-              icon: const Icon(Icons.person_add_alt_outlined),
+              icon: const Icon(PhosphorIconsRegular.userPlus),
               label: const Text('Mời kết bạn'),
               onPressed: () => showInvite(context, widget.repo.uid),
             ),
             TextButton.icon(
-              icon: const Icon(Icons.link),
+              icon: const Icon(PhosphorIconsRegular.link),
               label: const Text('Mở mã hoặc liên kết mời'),
               onPressed: () async {
                 final id = await showDialog<String>(
@@ -331,7 +352,7 @@ class _ContactsPageState extends State<ContactsPage> {
         ),
       Expanded(
         child: tab == 0
-            ? ChatDirectory(widget.repo, rooms: false)
+            ? ChatDirectory(widget.repo, rooms: false, showTitle: false)
             : StreamBuilder(
                 stream: links,
                 builder: (_, s) => StreamBuilder(
@@ -393,7 +414,7 @@ class _ContactsPageState extends State<ContactsPage> {
                                     ? IconButton(
                                         tooltip: 'Nhắn tin',
                                         icon: const Icon(
-                                          Icons.chat_bubble_outline,
+                                          PhosphorIconsRegular.chatCircle,
                                         ),
                                         onPressed: () => Navigator.pushNamed(
                                           context,

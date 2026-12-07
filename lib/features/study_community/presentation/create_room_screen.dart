@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../data/room_repository.dart';
 import '../domain/study_community_contract.dart';
 import '../domain/study_room_models.dart';
 import 'room_detail_screen.dart';
+import 'study_community_decorations.dart';
 
 class CreateRoomScreen extends StatefulWidget {
   const CreateRoomScreen({
@@ -13,6 +15,7 @@ class CreateRoomScreen extends StatefulWidget {
     this.onOpenDiscussion,
     this.onOpenProfile,
     this.onOpenDirectMessage,
+    this.loadFriendUids,
   });
 
   final RoomRepository repository;
@@ -20,6 +23,7 @@ class CreateRoomScreen extends StatefulWidget {
   final OpenRoomDiscussion? onOpenDiscussion;
   final OpenUserProfile? onOpenProfile;
   final OpenDirectMessage? onOpenDirectMessage;
+  final Future<Set<String>> Function()? loadFriendUids;
 
   @override
   State<CreateRoomScreen> createState() => _CreateRoomScreenState();
@@ -86,6 +90,7 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
           onOpenDiscussion: widget.onOpenDiscussion,
           onOpenProfile: widget.onOpenProfile,
           onOpenDirectMessage: widget.onOpenDirectMessage,
+          loadFriendUids: widget.loadFriendUids,
         ),
       ),
     );
@@ -93,6 +98,7 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(title: const Text('Tạo phòng học')),
       body: SafeArea(
@@ -100,41 +106,58 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
           key: _formKey,
           autovalidateMode: AutovalidateMode.onUserInteraction,
           child: ListView(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
             children: [
-              TextFormField(
-                controller: _roomName,
-                decoration: const InputDecoration(labelText: 'Tên phòng'),
-                textCapitalization: TextCapitalization.sentences,
-                textInputAction: TextInputAction.next,
-                validator: _validateRoomName,
-              ),
-              const SizedBox(height: 16),
-              TextFormField(
-                controller: _subject,
-                decoration: const InputDecoration(labelText: 'Môn học'),
-                textCapitalization: TextCapitalization.sentences,
-                textInputAction: TextInputAction.next,
-                validator: (value) => (value ?? '').characters.length > 60
-                    ? 'Môn học tối đa 60 ký tự.'
-                    : null,
-              ),
-              const SizedBox(height: 16),
-              TextFormField(
-                controller: _description,
-                decoration: const InputDecoration(
-                  labelText: 'Mô tả',
-                  hintText: 'Không bắt buộc',
-                  alignLabelWithHint: true,
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: studyCommunityCardDecoration(theme),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    TextFormField(
+                      controller: _roomName,
+                      decoration: const InputDecoration(
+                        labelText: 'Tên phòng',
+                        prefixIcon: Icon(PhosphorIconsRegular.doorOpen),
+                      ),
+                      textCapitalization: TextCapitalization.sentences,
+                      textInputAction: TextInputAction.next,
+                      validator: _validateRoomName,
+                    ),
+                    const SizedBox(height: 16),
+                    TextFormField(
+                      controller: _subject,
+                      decoration: const InputDecoration(
+                        labelText: 'Môn học',
+                        prefixIcon: Icon(PhosphorIconsRegular.bookOpen),
+                      ),
+                      textCapitalization: TextCapitalization.sentences,
+                      textInputAction: TextInputAction.next,
+                      validator: (value) => (value ?? '').characters.length > 60
+                          ? 'Môn học tối đa 60 ký tự.'
+                          : null,
+                    ),
+                    const SizedBox(height: 16),
+                    TextFormField(
+                      controller: _description,
+                      decoration: const InputDecoration(
+                        labelText: 'Mô tả',
+                        hintText: 'Không bắt buộc',
+                        prefixIcon: Icon(PhosphorIconsRegular.textAlignLeft),
+                        alignLabelWithHint: true,
+                      ),
+                      textCapitalization: TextCapitalization.sentences,
+                      minLines: 3,
+                      maxLines: 5,
+                      validator: (value) =>
+                          (value ?? '').characters.length > 200
+                          ? 'Mô tả tối đa 200 ký tự.'
+                          : null,
+                    ),
+                  ],
                 ),
-                textCapitalization: TextCapitalization.sentences,
-                minLines: 3,
-                maxLines: 5,
-                validator: (value) => (value ?? '').characters.length > 200
-                    ? 'Mô tả tối đa 200 ký tự.'
-                    : null,
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 20),
               FilledButton(
                 onPressed: _submitted ? null : _createRoom,
                 child: const Text('Tạo phòng'),

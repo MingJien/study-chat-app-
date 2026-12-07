@@ -13,6 +13,12 @@ import 'chat_rest.dart';
 part 'question_follows.dart';
 part 'group_tools.dart';
 
+/// Canonical profile data is self-only; peer surfaces use the public projection.
+String profileReadPath(String viewer, String target, {String? field}) {
+  final base = viewer == target ? 'profiles/$target' : 'publicProfiles/$target';
+  return field == null ? base : '$base/$field';
+}
+
 class ChatRepository implements ChatApi {
   ChatRepository(this.uid, this.auth, this.db, this.cache, this.rest) {
     connection = db
@@ -195,6 +201,12 @@ class ChatRepository implements ChatApi {
   @override
   Future<List<ChatMessage>> getCachedMessages(String conversationId) async {
     _check();
+    if (conversationId.startsWith('room_') && !online) {
+      await cache.forget(uid, conversationId);
+      throw const ChatFailure(
+        'Không thể xác thực quyền phòng khi ngoại tuyến.',
+      );
+    }
     final rows = await cache.read(uid, conversationId);
     _check();
     return rows;
@@ -553,7 +565,7 @@ class ChatRepository implements ChatApi {
       value('directChats/$id').switchMap((raw) {
         final d = fields(raw);
         final peer = (d['first'] == uid ? d['second'] : d['first']) as String;
-        return value('profiles/$peer').switchMap((raw) {
+        return value(profileReadPath(uid, peer)).switchMap((raw) {
           final p = fields(raw);
           return _summary(
             id,
@@ -563,22 +575,84 @@ class ChatRepository implements ChatApi {
           );
         });
       });
-  Stream<List<ChatSummary>> _rooms() => value('rooms').switchMap((raw) {
-    final rooms = fields(raw);
-    return _combine<ChatSummary?>([
-      for (final entry in rooms.entries)
-        value('roomMembers/${entry.key}/$uid').switchMap(
-          (m) => m == null
-              ? Stream<ChatSummary?>.value(null)
-              : _summary(
-                  entry.key,
-                  fields(entry.value)['roomName'] as String? ?? entry.key,
-                  null,
-                  '',
-                ),
-        ),
-    ]).map((rows) => rows.nonNulls.toList());
-  });
+
+  /// Indexes supply candidate IDs only; canonical records authorize metadata.
+  Stream<Map<String, Map<String, dynamic>>> watchVisibleRooms() {
+    _check();
+    return Rx.combineLatest2(
+      value('userRoomMemberships/$uid'),
+      value('userRoomInvitations/$uid'),
+      (memberships, invitations) => visibleRoomIds(memberships, invitations),
+    ).switchMap(
+      (ids) =>
+          _combine<MapEntry<String, Map<String, dynamic>>?>([
+            for (final id in ids)
+              Rx.combineLatest2(
+                value('roomMembers/$id/$uid'),
+                value('roomInvitations/$id/$uid'),
+                (member, invitation) => member != null || invitation != null,
+              ).switchMap(
+                (authorized) => authorized
+                    ? value('rooms/$id')
+                          .map((raw) {
+                            final room = fields(raw);
+                            return room.isEmpty ? null : MapEntry(id, room);
+                          })
+                          .onErrorReturn(null)
+                    : Stream<MapEntry<String, Map<String, dynamic>>?>.value(
+                        null,
+                      ),
+              ),
+          ]).map((rows) {
+            _check();
+            return {for (final row in rows.nonNulls) row.key: row.value};
+          }),
+    );
+  }
+
+  final _observedRoomIds = <String>{};
+  Stream<List<ChatSummary>> _rooms() =>
+      value('userRoomMemberships/$uid')
+          .asyncMap((raw) async {
+            _check();
+            final ids = visibleRoomIds(raw, null);
+            for (final removed in _observedRoomIds.difference(ids)) {
+              await cache.forget(uid, removed);
+            }
+            _observedRoomIds
+              ..clear()
+              ..addAll(ids);
+            return ids;
+          })
+          .switchMap((ids) {
+            return _combine<ChatSummary?>([
+              for (final id in ids)
+                value('roomMembers/$id/$uid')
+                    .asyncMap((member) async {
+                      _check();
+                      if (member == null) await cache.forget(uid, id);
+                      return member;
+                    })
+                    .switchMap(
+                      (member) => member == null
+                          ? Stream<ChatSummary?>.value(null)
+                          : value('rooms/$id')
+                                .switchMap((room) {
+                                  final metadata = fields(room);
+                                  if (metadata.isEmpty) {
+                                    return Stream<ChatSummary?>.value(null);
+                                  }
+                                  return _summary(
+                                    id,
+                                    metadata['roomName'] as String? ?? id,
+                                    null,
+                                    '',
+                                  );
+                                })
+                                .onErrorReturn(null),
+                    ),
+            ]).map((rows) => rows.nonNulls.toList());
+          });
 
   @override
   Stream<List<ChatSummary>> watchConversations(String uid) {
@@ -595,7 +669,18 @@ class ChatRepository implements ChatApi {
       .shareReplay(maxSize: 1);
   Stream<List<ChatSummary>> _watchInbox() {
     return connection.switchMap((connected) {
-      if (!connected) return Stream.fromFuture(cache.summaries(uid));
+      if (!connected) {
+        // Offline authorization cannot be rechecked. Remove old room previews
+        // and their messages instead of replaying potentially revoked access.
+        return Stream.fromFuture(() async {
+          final rows = await cache.summaries(uid);
+          for (final room in rows.where((row) => row.id.startsWith('room_'))) {
+            await cache.forget(uid, room.id);
+          }
+          _check();
+          return rows.where((row) => !row.id.startsWith('room_')).toList();
+        }());
+      }
       final direct = value('userDirectChats/$uid').switchMap(
         (raw) => _combine([for (final id in fields(raw).keys) _direct(id)]),
       );

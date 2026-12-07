@@ -46,6 +46,18 @@ class RoomMember {
   final RoomRole role;
 }
 
+class RoomJoinRequest {
+  const RoomJoinRequest({required this.uid, required this.createdAt});
+  final String uid;
+  final DateTime createdAt;
+}
+
+class RoomInvitation {
+  const RoomInvitation({required this.inviterId, required this.createdAt});
+  final String inviterId;
+  final DateTime createdAt;
+}
+
 /// TV2 supplies ChatScreen navigation. Firebase read/write rules still need
 /// integration verification with TV2; this callback is only a UI entry guard.
 typedef OpenRoomDiscussion = Future<void> Function({
@@ -88,6 +100,7 @@ class RecentConversationSummary {
     required this.isGroup,
     required this.updatedAt,
     this.avatarId = UserProfile.defaultAvatarId,
+    this.peerUid,
   });
 
   final String conversationId;
@@ -96,6 +109,7 @@ class RecentConversationSummary {
   final bool isGroup;
   final DateTime updatedAt;
   final String avatarId;
+  final String? peerUid;
 }
 
 typedef OpenConversationSummary = Future<void> Function(

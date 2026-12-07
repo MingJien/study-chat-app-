@@ -1,5 +1,9 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:study_chat_app/features/study_community/study_community.dart';
 
 class _FailingSaveStore implements ThemeModeStore {
@@ -222,4 +226,89 @@ void main() {
 
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('visual Light and Dark preview cards switch ThemeMode cleanly', (
+    tester,
+  ) async {
+    final controller = ThemeController();
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SettingsScreen(
+          themeController: controller,
+          currentUserId: 'tv3_uid',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(controller.themeMode, ThemeMode.system);
+
+    await tester.tap(find.text('Chế độ tối'));
+    await tester.pumpAndSettle();
+    expect(controller.themeMode, ThemeMode.dark);
+
+    await tester.tap(find.text('Chế độ sáng'));
+    await tester.pumpAndSettle();
+    expect(controller.themeMode, ThemeMode.light);
+
+    await tester.tap(find.text('Theo hệ thống'));
+    await tester.pumpAndSettle();
+    expect(controller.themeMode, ThemeMode.system);
+  });
+
+  testWidgets(
+    'SettingsScreen allows uploading and clearing home greeting background photo',
+    (tester) async {
+      HomeBannerStore.instance.clearMemoryCache();
+      SharedPreferences.setMockInitialValues({});
+      final controller = ThemeController();
+      addTearDown(controller.dispose);
+
+      final pngBytes = Uint8List.fromList(
+        base64Decode(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a1Z8AAAAASUVORK5CYII=',
+        ),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SettingsScreen(
+            themeController: controller,
+            currentUserId: 'tv3_uid',
+            pickBannerPhoto: () async => pngBytes,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      Finder memoryBanner() => find.byWidgetPredicate(
+        (w) => w is Image && w.image is MemoryImage,
+      );
+
+      expect(find.text('Chưa đặt ảnh nền'), findsOneWidget);
+      expect(memoryBanner(), findsNothing);
+
+      final editButton = find.byTooltip('Đổi ảnh nền');
+      await tester.scrollUntilVisible(editButton, 200);
+      await tester.tap(editButton);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Đang dùng ảnh tùy chỉnh'), findsOneWidget);
+      expect(memoryBanner(), findsOneWidget);
+
+      await tester.tap(editButton);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Chọn ảnh nền mới'), findsOneWidget);
+      expect(find.text('Xóa ảnh nền'), findsOneWidget);
+
+      await tester.tap(find.text('Xóa ảnh nền'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Chưa đặt ảnh nền'), findsOneWidget);
+      expect(HomeBannerStore.instance.peek('tv3_uid'), isNull);
+    },
+  );
 }

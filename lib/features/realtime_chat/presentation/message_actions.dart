@@ -66,7 +66,7 @@ class _MessageQuote extends StatelessWidget {
   @override
   Widget build(BuildContext context) => label.startsWith('↳ ')
       ? _MessageCaption(
-          Icons.format_quote_rounded,
+          PhosphorIconsRegular.quotes,
           label.substring(2),
           semanticsLabel: label,
         )
@@ -80,22 +80,34 @@ class _ReactionCount extends StatelessWidget {
   final int count;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    container: true,
-    label: '$emoji $count',
-    excludeSemantics: true,
-    child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _ReactionIcon(emoji, size: 15),
-          const SizedBox(width: 3),
-          Text('$count'),
-        ],
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Semantics(
+      container: true,
+      label: '$emoji $count',
+      excludeSemantics: true,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        decoration: BoxDecoration(
+          color: colors.surfaceContainerLowest,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: colors.outlineVariant),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _ReactionIcon(emoji, size: 14),
+            const SizedBox(width: 3),
+            Text(
+              '$count',
+              style: Theme.of(context).textTheme.labelSmall
+                  ?.copyWith(fontWeight: FontWeight.w600),
+            ),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class _MessageActions extends StatefulWidget {
@@ -103,6 +115,10 @@ class _MessageActions extends StatefulWidget {
     super.key,
     required this.child,
     required this.own,
+    this.alignStart = false,
+    this.expanded = false,
+    this.onToggleExpanded,
+    this.onDismissExpanded,
     required this.enabled,
     required this.recalled,
     required this.onReply,
@@ -114,8 +130,9 @@ class _MessageActions extends StatefulWidget {
   });
 
   final Widget child, menu;
-  final bool own, enabled, recalled;
+  final bool own, alignStart, expanded, enabled, recalled;
   final VoidCallback onReply, onForward;
+  final VoidCallback? onToggleExpanded, onDismissExpanded;
   final ValueChanged<String> onReact;
   final String? myReaction;
   final Widget? selection;
@@ -128,7 +145,7 @@ class _MessageActionsState extends State<_MessageActions> {
   final overlay = OverlayPortalController();
   final link = LayerLink();
   Timer? dismiss;
-  bool hovered = false, focused = false, touching = false;
+  bool hovered = false;
 
   void showReactions() {
     dismiss?.cancel();
@@ -173,7 +190,7 @@ class _MessageActionsState extends State<_MessageActions> {
             link: link,
             showWhenUnlinked: false,
             targetAnchor: edge,
-            followerAnchor: widget.own
+            followerAnchor: (widget.alignStart || widget.own)
                 ? Alignment.bottomRight
                 : Alignment.bottomLeft,
             offset: const Offset(0, -2),
@@ -214,6 +231,7 @@ class _MessageActionsState extends State<_MessageActions> {
                             icon: _ReactionIcon(reaction.key),
                             onPressed: () {
                               hideReactions();
+                              widget.onDismissExpanded?.call();
                               widget.onReact(reaction.key);
                             },
                           ),
@@ -240,76 +258,105 @@ class _MessageActionsState extends State<_MessageActions> {
       );
     }
     if (!widget.enabled) return widget.child;
-    final platform = Theme.of(context).platform;
-    final mobile =
-        platform == TargetPlatform.android || platform == TargetPlatform.iOS;
-    final edge = widget.own ? Alignment.topRight : Alignment.topLeft;
-    return Listener(
-      onPointerDown: (event) {
-        if (event.kind == PointerDeviceKind.touch && !touching) {
-          setState(() => touching = true);
-        }
-      },
-      child: Focus(
-        onFocusChange: (value) => setState(() => focused = value),
-        child: MouseRegion(
-          onEnter: (_) => setState(() => hovered = true),
-          onExit: (_) {
-            setState(() => hovered = false);
-            leaveReactions();
-          },
-          child: Column(
-            crossAxisAlignment: widget.own
-                ? CrossAxisAlignment.end
-                : CrossAxisAlignment.start,
-            children: [
-              widget.child,
-              const SizedBox(height: 2),
-              Visibility(
-                visible: hovered || focused || touching || mobile,
-                maintainState: true,
-                maintainAnimation: true,
-                maintainSize: true,
-                child: CompositedTransformTarget(
-                  link: link,
-                  child: OverlayPortal(
-                    controller: overlay,
-                    overlayChildBuilder: (context) =>
-                        reactionPalette(context, edge),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (!widget.recalled) ...[
-                          MouseRegion(
-                            onEnter: (_) => showReactions(),
-                            onExit: (_) => leaveReactions(),
-                            child: IconButton.filledTonal(
-                              tooltip: 'Thả cảm xúc',
-                              onPressed: showReactions,
-                              icon: widget.myReaction == null
-                                  ? const Icon(Icons.add_reaction_outlined)
-                                  : _ReactionIcon(widget.myReaction!, size: 20),
-                            ),
-                          ),
-                          IconButton.filledTonal(
-                            tooltip: 'Trả lời',
-                            onPressed: widget.onReply,
-                            icon: const Icon(Icons.format_quote_rounded),
-                          ),
-                          IconButton.filledTonal(
-                            tooltip: 'Chuyển tiếp',
-                            onPressed: widget.onForward,
-                            icon: const Icon(Icons.forward_rounded),
-                          ),
-                        ],
-                        widget.menu,
-                      ],
+    final colors = Theme.of(context).colorScheme;
+    final leftAligned = widget.alignStart || !widget.own;
+    final edge = widget.alignStart
+        ? Alignment.topRight
+        : (leftAligned ? Alignment.topLeft : Alignment.topRight);
+    final showActions = hovered || widget.expanded || overlay.isShowing;
+    Widget compactAction({
+      required String tooltip,
+      required VoidCallback onPressed,
+      required Widget icon,
+    }) => IconButton(
+      tooltip: tooltip,
+      onPressed: onPressed,
+      icon: icon,
+      iconSize: 18,
+      constraints: const BoxConstraints.tightFor(width: 34, height: 34),
+      padding: EdgeInsets.zero,
+      visualDensity: VisualDensity.compact,
+    );
+
+    final actionBar = CompositedTransformTarget(
+      link: link,
+      child: OverlayPortal(
+        controller: overlay,
+        overlayChildBuilder: (context) => reactionPalette(context, edge),
+        child: Material(
+          elevation: 2,
+          color: colors.surfaceContainerHigh,
+          borderRadius: BorderRadius.circular(999),
+          clipBehavior: Clip.antiAlias,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(
+                color: colors.outlineVariant.withValues(alpha: 0.7),
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (!widget.recalled) ...[
+                  MouseRegion(
+                    onEnter: (_) => showReactions(),
+                    onExit: (_) => leaveReactions(),
+                    child: compactAction(
+                      tooltip: 'Thả cảm xúc',
+                      onPressed: showReactions,
+                      icon: widget.myReaction == null
+                          ? const Icon(PhosphorIconsRegular.smiley)
+                          : _ReactionIcon(widget.myReaction!, size: 18),
                     ),
                   ),
-                ),
-              ),
-            ],
+                  compactAction(
+                    tooltip: 'Trả lời',
+                    onPressed: () {
+                      widget.onDismissExpanded?.call();
+                      widget.onReply();
+                    },
+                    icon: const Icon(PhosphorIconsRegular.quotes),
+                  ),
+                  compactAction(
+                    tooltip: 'Chuyển tiếp',
+                    onPressed: () {
+                      widget.onDismissExpanded?.call();
+                      widget.onForward();
+                    },
+                    icon: const Icon(PhosphorIconsRegular.shareFat),
+                  ),
+                ],
+                widget.menu,
+              ],
+            ),
           ),
+        ),
+      ),
+    );
+
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onLongPress: widget.onToggleExpanded,
+      child: MouseRegion(
+        onEnter: (_) => setState(() => hovered = true),
+        onExit: (_) {
+          setState(() => hovered = false);
+          leaveReactions();
+        },
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            widget.child,
+            if (showActions)
+              Positioned(
+                top: widget.alignStart ? -4 : -12,
+                right: widget.alignStart ? 8 : (leftAligned ? 12 : null),
+                left: widget.alignStart ? null : (leftAligned ? null : 12),
+                child: actionBar,
+              ),
+          ],
         ),
       ),
     );
@@ -350,7 +397,7 @@ extension _MessageTools on _ChatScreenState {
   Widget replyMention(ChatMessage message) => StreamBuilder(
     stream: profiles.putIfAbsent(
       message.senderId,
-      () => repo.value('profiles/${message.senderId}'),
+      () => repo.value(profileReadPath(repo.uid, message.senderId)),
     ),
     builder: (context, snapshot) => Text(
       '@${fields(snapshot.data)['displayName'] ?? (message.senderId == repo.uid ? 'Bạn' : 'Bạn học')}',
@@ -372,31 +419,31 @@ extension _MessageTools on _ChatScreenState {
     final pinned = info['pinned'] == true;
     return PopupMenuButton<String>(
       tooltip: 'Tùy chọn tin nhắn',
-      icon: const Icon(Icons.more_horiz),
+      icon: const Icon(PhosphorIconsRegular.dotsThree),
       position: PopupMenuPosition.under,
       onSelected: (action) =>
           perform(() => messageAction(action, message, pinned, marked, parent)),
       itemBuilder: (_) => [
         for (final (value, icon, title) in [
           if (!message.recalled) ...[
-            ('copy', Icons.content_copy_outlined, 'Copy tin nhắn'),
+            ('copy', PhosphorIconsRegular.copy, 'Copy tin nhắn'),
             (
               'pin',
-              Icons.push_pin_outlined,
+              PhosphorIconsRegular.pushPin,
               pinned ? 'Bỏ ghim tin' : 'Ghim tin nhắn',
             ),
             (
               'mark',
-              Icons.star_outline_rounded,
+              PhosphorIconsRegular.star,
               marked ? 'Bỏ đánh dấu' : 'Đánh dấu tin nhắn',
             ),
           ],
-          ('select', Icons.checklist_rounded, 'Chọn nhiều tin nhắn'),
+          ('select', PhosphorIconsRegular.listChecks, 'Chọn nhiều tin nhắn'),
           if (!message.recalled) ...[
             if (message.kind == 'image' || message.kind == 'file')
               (
                 'anchor',
-                Icons.location_on_outlined,
+                PhosphorIconsRegular.mapPin,
                 message.kind == 'image'
                     ? 'Hỏi ngay trên ảnh'
                     : 'Hỏi về tệp này',
@@ -404,13 +451,13 @@ extension _MessageTools on _ChatScreenState {
             if (parent?.kind == 'question' && parent?.senderId == repo.uid)
               (
                 'answer',
-                Icons.task_alt_outlined,
+                PhosphorIconsRegular.checkCircle,
                 'Chốt làm đáp án cho câu hỏi',
               ),
             if (message.senderId == repo.uid)
-              ('recall', Icons.undo_rounded, 'Thu hồi với mọi người'),
+              ('recall', PhosphorIconsRegular.arrowCounterClockwise, 'Thu hồi với mọi người'),
           ],
-          ('hide', Icons.delete_outline_rounded, 'Xóa ở phía tôi'),
+          ('hide', PhosphorIconsRegular.trash, 'Xóa ở phía tôi'),
         ])
           PopupMenuItem(
             value: value,
@@ -440,6 +487,9 @@ extension _MessageTools on _ChatScreenState {
     bool marked,
     ChatMessage? parent,
   ) async {
+    if (activeActionMessage != null) {
+      refresh(() => activeActionMessage = null);
+    }
     final path = 'interactions/${chat.id}/${message.id}';
     switch (action) {
       case 'copy':
@@ -508,7 +558,7 @@ extension _MessageTools on _ChatScreenState {
     child: ListTile(
       leading: IconButton(
         tooltip: 'Bỏ chọn tin nhắn',
-        icon: const Icon(Icons.close),
+        icon: const Icon(PhosphorIconsRegular.x),
         onPressed: () => refresh(() => selectedMessages.clear()),
       ),
       title: Text('Đã chọn ${selectedMessages.length} tin'),
@@ -517,7 +567,7 @@ extension _MessageTools on _ChatScreenState {
         children: [
           IconButton(
             tooltip: 'Chuyển tiếp tin đã chọn',
-            icon: const Icon(Icons.forward_rounded),
+            icon: const Icon(PhosphorIconsRegular.shareFat),
             onPressed:
                 !enabled || selectedMessages.values.any((m) => m.recalled)
                 ? null
@@ -527,7 +577,7 @@ extension _MessageTools on _ChatScreenState {
           ),
           IconButton(
             tooltip: 'Xóa tin đã chọn ở phía tôi',
-            icon: const Icon(Icons.delete_outline),
+            icon: const Icon(PhosphorIconsRegular.trash),
             onPressed: enabled
                 ? () => perform(
                     () => hideSelected(selectedMessages.values.toList()),
@@ -588,7 +638,7 @@ extension _MessageTools on _ChatScreenState {
                 Padding(
                   padding: const EdgeInsets.all(12),
                   child: FilledButton.icon(
-                    icon: const Icon(Icons.forward_rounded),
+                    icon: const Icon(PhosphorIconsRegular.shareFat),
                     label: Text(
                       picked.isEmpty
                           ? 'Gửi chuyển tiếp'

@@ -3,10 +3,12 @@ import 'dart:ui' as ui;
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../features/realtime_chat/data/chat_repository.dart';
 import '../features/realtime_chat/domain/chat.dart';
 import '../features/realtime_chat/presentation/chat_widgets.dart';
+import 'legacy_profile_projection.dart';
 
 class EditStudentProfile extends StatefulWidget {
   const EditStudentProfile(this.repo, this.profile, {super.key});
@@ -68,7 +70,7 @@ class _EditStudentProfileState extends State<EditStudentProfile> {
           final encoded = base64Encode(
             png.buffer.asUint8List(png.offsetInBytes, png.lengthInBytes),
           );
-          if (encoded.length > 150000) {
+          if (encoded.length > 140000) {
             throw const ChatFailure('Ảnh đại diện quá lớn sau khi xử lý.');
           }
           if (!mounted) return;
@@ -105,13 +107,34 @@ class _EditStudentProfileState extends State<EditStudentProfile> {
     final uid = repo.uid;
     final name = controllers['displayName']!.text.trim();
     try {
-      await repo.rest.request(uid, 'PATCH', '', {
+      final edits = <String, Object?>{
+        'uid': uid,
         for (final entry in controllers.entries)
-          'profiles/$uid/${entry.key}': entry.value.text.trim().isEmpty
+          entry.key: entry.value.text.trim().isEmpty
               ? null
               : entry.value.text.trim(),
-        if (picture != null || removePhoto) 'profilePhotos/$uid': picture,
-      });
+      };
+      for (var attempt = 0; attempt < 2; attempt++) {
+        final raw = fields(
+          await repo.rest.request(uid, 'GET', 'profiles/$uid'),
+        );
+        if (repo.auth.currentUser?.uid != uid) {
+          throw const ChatFailure('Phiên đăng nhập đã thay đổi.');
+        }
+        final updates = legacyProfileUpdatePaths(uid, raw, edits);
+        if (picture != null || removePhoto) {
+          updates['profilePhotos/$uid'] = picture;
+        }
+        try {
+          await repo.rest.request(uid, 'PATCH', '', updates);
+          break;
+        } on ChatFailure catch (error) {
+          if (attempt == 1 ||
+              error.message != 'Bạn không có quyền thực hiện thao tác này.') {
+            rethrow;
+          }
+        }
+      }
       if (name != repo.auth.currentUser?.displayName) {
         await repo.auth.currentUser?.updateDisplayName(name);
       }
@@ -146,7 +169,7 @@ class _EditStudentProfileState extends State<EditStudentProfile> {
                     ),
                     TextButton.icon(
                       onPressed: busy ? null : selectPhoto,
-                      icon: const Icon(Icons.photo_camera_outlined),
+                      icon: const Icon(PhosphorIconsRegular.camera),
                       label: const Text('Chọn ảnh từ máy'),
                     ),
                     if (encoded != null)

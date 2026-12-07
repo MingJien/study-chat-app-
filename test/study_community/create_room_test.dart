@@ -40,7 +40,7 @@ void main() {
 
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
-    expect(find.text('Khám phá phòng'), findsOneWidget);
+    expect(find.text('Phòng học'), findsOneWidget);
     expect(find.text('Chưa có phòng học'), findsNothing);
     expect(find.text('Mobile'), findsOneWidget);
 
@@ -201,6 +201,8 @@ class _ToggleFailGateway implements RoomRemoteGateway {
 
   bool failFirstWrite;
   int _seq = 1;
+  final _rooms = <String, Map<String, Object?>>{};
+  final _members = <String, Map<String, Map<String, Object?>>>{};
 
   @override
   Object get serverTimestamp => kServerTimestampPlaceholder;
@@ -209,8 +211,32 @@ class _ToggleFailGateway implements RoomRemoteGateway {
   String generateRoomId() => 'room_async_${_seq++}';
 
   @override
-  Stream<Map<String, Object?>> watchRoomsMap() =>
-      Stream.value(const <String, Object?>{});
+  Stream<Map<String, Object?>> watchOwnMembershipIndex(String uid) =>
+      Stream.value(const {});
+
+  @override
+  Stream<Map<String, Object?>> watchOwnInvitationIndex(String uid) =>
+      Stream.value(const {});
+
+  @override
+  Stream<Map<String, Object?>?> watchRoomMap(String roomId) =>
+      Stream.value(_rooms[roomId]);
+
+  @override
+  Stream<Map<String, Object?>?> watchOwnJoinRequestMap(
+    String roomId,
+    String uid,
+  ) => Stream.value(null);
+
+  @override
+  Stream<Map<String, Object?>> watchRoomJoinRequestsMap(String roomId) =>
+      Stream.value(const {});
+
+  @override
+  Stream<Map<String, Object?>?> watchOwnInvitationMap(
+    String roomId,
+    String uid,
+  ) => Stream.value(null);
 
   @override
   Stream<Map<String, Object?>> watchProfilesMap() =>
@@ -218,13 +244,13 @@ class _ToggleFailGateway implements RoomRemoteGateway {
 
   @override
   Stream<Map<String, Object?>> watchRoomMembersMap(String roomId) =>
-      Stream.value(const <String, Object?>{});
+      Stream.value(_members[roomId] ?? const <String, Object?>{});
 
   @override
   Stream<Map<String, Object?>?> watchOwnRoomMemberMap(
     String roomId,
     String uid,
-  ) => Stream.value(null);
+  ) => Stream.value(_members[roomId]?[uid]);
 
   @override
   Stream<Map<String, Object?>?> watchRoomNoticeMap(String roomId) =>
@@ -235,6 +261,17 @@ class _ToggleFailGateway implements RoomRemoteGateway {
     if (failFirstWrite) {
       failFirstWrite = false;
       throw StateError('Network unreachable');
+    }
+    for (final entry in updates.entries) {
+      final parts = entry.key.split('/');
+      if (parts.length == 2 && parts[0] == 'rooms' && entry.value is Map) {
+        _rooms[parts[1]] = Map<String, Object?>.from(entry.value! as Map);
+      } else if (parts.length == 3 &&
+          parts[0] == 'roomMembers' &&
+          entry.value is Map) {
+        _members.putIfAbsent(parts[1], () => {})[parts[2]] =
+            Map<String, Object?>.from(entry.value! as Map);
+      }
     }
   }
 }

@@ -1,3 +1,4 @@
+export 'data/home_banner_store.dart';
 export 'data/preview_room_repository.dart';
 export 'data/room_remote_gateway.dart';
 export 'data/room_repository.dart';
@@ -15,3 +16,5 @@ export 'presentation/room_members_screen.dart';
 export 'presentation/rooms_screen.dart';
 export 'presentation/settings_screen.dart';
 export 'presentation/study_community_decorations.dart';
+export 'presentation/study_room_card.dart';
+export 'presentation/study_room_visuals.dart';

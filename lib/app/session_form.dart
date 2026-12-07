@@ -1,8 +1,10 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/material.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../features/realtime_chat/presentation/chat_widgets.dart';
+import 'legacy_profile_projection.dart';
 
 class SessionForm extends StatefulWidget {
   const SessionForm(this.auth, this.db, {super.key, this.user, this.onProfile});
@@ -42,12 +44,41 @@ class _SessionFormState extends State<SessionForm> {
           setState(() => error = 'Nhập tên hiển thị từ 1 đến 50 ký tự.');
           return;
         }
-        await widget.db.ref('profiles/${user.uid}').update({
-          'uid': user.uid,
-          'displayName': display,
-          'avatarId': 'avatar_default',
-          'email': user.email,
-        });
+        if (widget.auth.currentUser?.uid != user.uid) {
+          throw StateError('Phiên đăng nhập đã thay đổi.');
+        }
+        for (var attempt = 0; attempt < 2; attempt++) {
+          final snapshot = await widget.db.ref('profiles/${user.uid}').get();
+          if (widget.auth.currentUser?.uid != user.uid) {
+            throw StateError('Phiên đăng nhập đã thay đổi.');
+          }
+          final raw = snapshot.value is Map
+              ? {
+                  for (final entry in (snapshot.value as Map).entries)
+                    if (entry.key is String) entry.key as String: entry.value,
+                }
+              : <String, Object?>{};
+          final edits = <String, Object?>{
+            'uid': user.uid,
+            'displayName': display,
+            'avatarId': 'avatar_default',
+            if (user.email != null) 'email': user.email,
+          };
+          try {
+            await widget.db.ref().update(
+              legacyProfileUpdatePaths(user.uid, raw, edits),
+            );
+            break;
+          } on FirebaseException catch (error) {
+            if (attempt == 1 ||
+                error.code.replaceAll('_', '-') != 'permission-denied') {
+              rethrow;
+            }
+          }
+        }
+        if (widget.auth.currentUser?.uid != user.uid) {
+          throw StateError('Phiên đăng nhập đã thay đổi.');
+        }
         await user.updateDisplayName(display);
         widget.onProfile?.call();
       } else if (register) {
@@ -88,7 +119,7 @@ class _SessionFormState extends State<SessionForm> {
         children: [
           Row(
             children: [
-              Icon(Icons.forum_rounded, color: Color(0xffc9eac8)),
+              Icon(PhosphorIconsFill.chatsCircle, color: Color(0xffc9eac8)),
               SizedBox(width: 10),
               Text(
                 'Study Chat',
@@ -144,7 +175,7 @@ class _SessionFormState extends State<SessionForm> {
                 ('chi', 'Lan Chi'),
               ])
                 ActionChip(
-                  avatar: const Icon(Icons.person_outline),
+                  avatar: const Icon(PhosphorIconsRegular.user),
                   label: Text(display),
                   onPressed: busy
                       ? null

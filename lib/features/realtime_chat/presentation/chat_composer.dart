@@ -1,24 +1,41 @@
 part of 'chat_screen.dart';
 
 class _LocalChatDrafts {
-  final preferences = SharedPreferencesAsync();
+  SharedPreferencesAsync? _preferences;
+  bool _unavailable = false;
   final pending = <String, Future<void>>{};
 
+  SharedPreferencesAsync? get preferences {
+    if (_unavailable) return null;
+    final existing = _preferences;
+    if (existing != null) return existing;
+    try {
+      return _preferences = SharedPreferencesAsync();
+    } catch (_) {
+      _unavailable = true;
+      return null;
+    }
+  }
+
   Future<String> read(String key) async {
+    final prefs = preferences;
+    if (prefs == null) return '';
     await pending[key];
-    return await preferences.getString(key) ?? '';
+    return await prefs.getString(key) ?? '';
   }
 
   Future<void> write(String key, String value, {String? matching}) {
+    final prefs = preferences;
+    if (prefs == null) return Future<void>.value();
     final previous = pending[key] ?? Future<void>.value();
     final next = previous.then((_) async {
-      if (matching != null && await preferences.getString(key) != matching) {
+      if (matching != null && await prefs.getString(key) != matching) {
         return;
       }
       if (value.trim().isEmpty) {
-        await preferences.remove(key);
+        await prefs.remove(key);
       } else {
-        await preferences.setString(key, value);
+        await prefs.setString(key, value);
       }
     });
     final tracked = next.then<void>((_) {}, onError: (Object _) {});
@@ -92,12 +109,222 @@ extension _ChatComposer on _ChatScreenState {
         maxLines: 3,
         maxLength: 500,
         decoration: InputDecoration(
-          labelText: cached ? 'Soạn nháp khi ngoại tuyến…' : 'Nhập tin nhắn…',
+          hintText: cached ? 'Soạn nháp khi ngoại tuyến…' : 'Nhập tin nhắn…',
           counterText: '',
           contentPadding: const EdgeInsets.symmetric(
             horizontal: 16,
             vertical: 12,
           ),
+        ),
+      ),
+    );
+  }
+
+  String readableSpeechError(String code) {
+    final normalized = code.toLowerCase();
+    if (normalized.contains('permission')) {
+      return 'Chưa cấp quyền micro để nhập bằng giọng nói.';
+    }
+    if (normalized.contains('no_match') ||
+        normalized.contains('speech_timeout')) {
+      return 'Chưa nghe rõ giọng nói. Hãy thử nói lại gần micro hơn.';
+    }
+    if (normalized.contains('network')) {
+      return 'Không kết nối được dịch vụ nhận diện giọng nói.';
+    }
+    return 'Không thể nhận diện giọng nói lúc này. Hãy thử lại.';
+  }
+
+  void onSpeechStatus(String status) {
+    if (!mounted) return;
+    if ((status == 'done' || status == 'notListening') && speechListening) {
+      refresh(() {
+        speechListening = false;
+        speechTruncated = false;
+      });
+    }
+  }
+
+  void onSpeechError(String code) {
+    if (!mounted) return;
+    refresh(() {
+      speechListening = false;
+      speechInitializing = false;
+      speechTruncated = false;
+      error = readableSpeechError(code);
+    });
+  }
+
+  void onSpeechResult(SpeechInputUpdate update) {
+    if (!mounted || !speechListening) return;
+    if (input.text != lastAppliedSpeechText) {
+      speechUtteranceBase = input.text;
+    }
+    final merged = mergeSpeechIntoDraft(
+      speechUtteranceBase,
+      update.recognizedWords,
+    );
+    lastAppliedSpeechText = merged.text;
+    input.value = TextEditingValue(
+      text: merged.text,
+      selection: TextSelection.collapsed(offset: merged.text.length),
+    );
+    if (speechTruncated != merged.truncated) {
+      refresh(() => speechTruncated = merged.truncated);
+    }
+  }
+
+  Future<void> toggleSpeechInput() async {
+    if (speechInitializing) return;
+    if (speechListening) {
+      await stopSpeechInput();
+      return;
+    }
+    refresh(() {
+      speechInitializing = true;
+      error = null;
+    });
+    try {
+      final ready = await speech.initialize(
+        onStatus: onSpeechStatus,
+        onError: onSpeechError,
+      );
+      if (!mounted) return;
+      if (!ready) {
+        refresh(() {
+          speechInitializing = false;
+          speechListening = false;
+          error =
+              'Thiết bị không hỗ trợ nhập giọng nói hoặc chưa cấp quyền micro.';
+        });
+        return;
+      }
+      if (!speechLocaleResolved) {
+        final availableLocales = await speech.locales();
+        final sysLocale = await speech.systemLocaleId();
+        if (!mounted) return;
+        speechLocaleId = selectPreferredSpeechLocale(
+          availableLocales,
+          systemLocaleId: sysLocale,
+        );
+        speechLocaleResolved = true;
+      }
+      speechPreSessionDraft = input.text;
+      speechUtteranceBase = input.text;
+      lastAppliedSpeechText = input.text;
+      refresh(() {
+        speechInitializing = false;
+        speechListening = true;
+        speechTruncated = false;
+      });
+      await speech.listen(localeId: speechLocaleId, onResult: onSpeechResult);
+    } catch (_) {
+      if (!mounted) return;
+      refresh(() {
+        speechInitializing = false;
+        speechListening = false;
+        error = 'Không thể khởi động nhập giọng nói. Hãy thử lại.';
+      });
+    }
+  }
+
+  Future<void> stopSpeechInput() async {
+    if (mounted) {
+      refresh(() {
+        speechListening = false;
+        speechInitializing = false;
+        speechTruncated = false;
+      });
+    }
+    try {
+      await speech.stop();
+    } catch (_) {
+      // Ignore recognizer stop errors after updating UI state.
+    }
+  }
+
+  Future<void> cancelSpeechInput() async {
+    final restore = speechPreSessionDraft;
+    if (mounted) {
+      refresh(() {
+        speechListening = false;
+        speechInitializing = false;
+        speechTruncated = false;
+      });
+    }
+    input.value = TextEditingValue(
+      text: restore,
+      selection: TextSelection.collapsed(offset: restore.length),
+    );
+    try {
+      await speech.cancel();
+    } catch (_) {
+      // Ignore recognizer cancel errors after restoring draft.
+    }
+  }
+
+  Widget speechMicButton(bool canDictate, ColorScheme colors) => IconButton(
+    key: const ValueKey('chat_composer_mic_button'),
+    tooltip: speechListening ? 'Dừng nhập giọng nói' : 'Nhập bằng giọng nói',
+    onPressed: canDictate && !speechInitializing
+        ? () => unawaited(toggleSpeechInput())
+        : null,
+    icon: speechInitializing
+        ? const SizedBox.square(
+            dimension: 18,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          )
+        : Icon(
+            speechListening ? PhosphorIconsFill.microphone : PhosphorIconsRegular.microphone,
+            color: speechListening ? colors.error : null,
+          ),
+  );
+
+  Widget speechStatusBar(ColorScheme colors) {
+    final vietnamese = (speechLocaleId ?? '').toLowerCase().startsWith('vi');
+    final label = speechTruncated
+        ? 'Đang nghe · Đã đạt giới hạn 500 ký tự'
+        : vietnamese
+        ? 'Đang nghe tiếng Việt…'
+        : 'Đang nghe giọng nói…';
+    return Material(
+      key: const ValueKey('chat_speech_status_bar'),
+      color: colors.secondaryContainer,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        child: Row(
+          children: [
+            Icon(
+              PhosphorIconsRegular.waveform,
+              size: 18,
+              color: colors.onSecondaryContainer,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.labelMedium
+                    ?.copyWith(color: colors.onSecondaryContainer),
+              ),
+            ),
+            TextButton(
+              key: const ValueKey('chat_speech_cancel_button'),
+              style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+              onPressed: () => unawaited(cancelSpeechInput()),
+              child: const Text('Hủy'),
+            ),
+            const SizedBox(width: 4),
+            FilledButton.tonal(
+              key: const ValueKey('chat_speech_stop_button'),
+              style: FilledButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+              ),
+              onPressed: () => unawaited(stopSpeechInput()),
+              child: const Text('Dừng'),
+            ),
+          ],
         ),
       ),
     );

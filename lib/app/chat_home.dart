@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import 'community_feed.dart';
 
@@ -32,12 +33,12 @@ class _ChatHomeState extends State<ChatHome> {
         children: [
           FilledButton.tonalIcon(
             onPressed: () => widget.selectTab(1),
-            icon: const Icon(Icons.school_outlined),
+            icon: const Icon(PhosphorIconsRegular.graduationCap),
             label: const Text('Khám phá phòng'),
           ),
           FilledButton.tonalIcon(
             onPressed: () => widget.selectTab(3),
-            icon: const Icon(Icons.people_outline),
+            icon: const Icon(PhosphorIconsRegular.users),
             label: const Text('Tìm bạn học'),
           ),
         ],

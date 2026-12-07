@@ -118,7 +118,7 @@ class _PollFormState extends State<_PollForm> {
                         ? null
                         : IconButton(
                             tooltip: 'Xóa lựa chọn ${i + 1}',
-                            icon: const Icon(Icons.close),
+                            icon: const Icon(PhosphorIconsRegular.x),
                             onPressed: busy
                                 ? null
                                 : () {
@@ -139,14 +139,14 @@ class _PollFormState extends State<_PollForm> {
                     ? null
                     : () =>
                           setState(() => options.add(TextEditingController())),
-                icon: const Icon(Icons.add),
+                icon: const Icon(PhosphorIconsRegular.plus),
                 label: const Text('Thêm lựa chọn'),
               ),
             ),
             const Divider(),
             ListTile(
               contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.event_outlined),
+              leading: const Icon(PhosphorIconsRegular.calendar),
               title: const Text('Thời hạn'),
               subtitle: Text(
                 deadline == null
@@ -160,7 +160,7 @@ class _PollFormState extends State<_PollForm> {
                       onPressed: busy
                           ? null
                           : () => setState(() => deadline = null),
-                      icon: const Icon(Icons.close),
+                      icon: const Icon(PhosphorIconsRegular.x),
                     ),
               onTap: busy
                   ? null
@@ -323,7 +323,7 @@ class _ReminderFormState extends State<_ReminderForm> {
             ),
             ListTile(
               contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.schedule),
+              leading: const Icon(PhosphorIconsRegular.clock),
               title: const Text('Chọn ngày giờ'),
               subtitle: Text(_boardDate(at.millisecondsSinceEpoch)),
               onTap: busy

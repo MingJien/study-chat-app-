@@ -2,6 +2,9 @@ import 'package:firebase_database/firebase_database.dart';
 
 import '../data/room_remote_gateway.dart';
 
+/// Signed-in profile directory contains only the public projection.
+const String kRoomProfileDirectoryPath = 'publicProfiles';
+
 /// Firebase Realtime Database implementation of [RoomRemoteGateway] used when
 /// TV3 `study_community` is integrated with `firebase_database`.
 class FirebaseDatabaseRoomGateway implements RoomRemoteGateway {
@@ -31,8 +34,25 @@ class FirebaseDatabaseRoomGateway implements RoomRemoteGateway {
   }
 
   @override
-  Stream<Map<String, Object?>> watchRoomsMap() =>
-      _db.ref('rooms').onValue.map((event) => _childrenToMap(event.snapshot));
+  Stream<Map<String, Object?>> watchOwnMembershipIndex(String uid) => _db
+      .ref('userRoomMemberships/$uid')
+      .onValue
+      .map((event) => _childrenToMap(event.snapshot));
+
+  @override
+  Stream<Map<String, Object?>> watchOwnInvitationIndex(String uid) => _db
+      .ref('userRoomInvitations/$uid')
+      .onValue
+      .map((event) => _childrenToMap(event.snapshot));
+
+  @override
+  Stream<Map<String, Object?>?> watchRoomMap(String roomId) => _db
+      .ref('rooms/$roomId')
+      .onValue
+      .map(
+        (event) =>
+            event.snapshot.exists ? _childrenToMap(event.snapshot) : null,
+      );
 
   @override
   Stream<Map<String, Object?>> watchRoomMembersMap(String roomId) => _db
@@ -62,8 +82,38 @@ class FirebaseDatabaseRoomGateway implements RoomRemoteGateway {
       );
 
   @override
+  Stream<Map<String, Object?>?> watchOwnJoinRequestMap(
+    String roomId,
+    String uid,
+  ) => _db
+      .ref('roomJoinRequests/$roomId/$uid')
+      .onValue
+      .map(
+        (event) =>
+            event.snapshot.exists ? _childrenToMap(event.snapshot) : null,
+      );
+
+  @override
+  Stream<Map<String, Object?>> watchRoomJoinRequestsMap(String roomId) => _db
+      .ref('roomJoinRequests/$roomId')
+      .onValue
+      .map((event) => _childrenToMap(event.snapshot));
+
+  @override
+  Stream<Map<String, Object?>?> watchOwnInvitationMap(
+    String roomId,
+    String uid,
+  ) => _db
+      .ref('roomInvitations/$roomId/$uid')
+      .onValue
+      .map(
+        (event) =>
+            event.snapshot.exists ? _childrenToMap(event.snapshot) : null,
+      );
+
+  @override
   Stream<Map<String, Object?>> watchProfilesMap() => _db
-      .ref('profiles')
+      .ref(kRoomProfileDirectoryPath)
       .onValue
       .map((event) => _childrenToMap(event.snapshot));
 

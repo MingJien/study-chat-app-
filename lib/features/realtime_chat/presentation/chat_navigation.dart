@@ -31,7 +31,7 @@ extension _ChatNavigation on _ChatScreenState {
       suffixIcon: IconButton(
         tooltip: 'Thoát tìm kiếm',
         onPressed: closeSearch,
-        icon: const Icon(Icons.close),
+        icon: const Icon(PhosphorIconsRegular.x),
       ),
     ),
     onChanged: queueSearch,
@@ -59,14 +59,14 @@ extension _ChatNavigation on _ChatScreenState {
           onPressed: !searchLoading && matchIndex + 1 < matches.length
               ? () => perform(() => selectMatch(matchIndex + 1))
               : null,
-          icon: const Icon(Icons.keyboard_arrow_up),
+          icon: const Icon(PhosphorIconsRegular.caretUp),
         ),
         IconButton(
           tooltip: 'Tin khớp mới hơn',
           onPressed: !searchLoading && matchIndex > 0
               ? () => perform(() => selectMatch(matchIndex - 1))
               : null,
-          icon: const Icon(Icons.keyboard_arrow_down),
+          icon: const Icon(PhosphorIconsRegular.caretDown),
         ),
       ],
     ),
@@ -164,7 +164,7 @@ extension _ChatNavigation on _ChatScreenState {
                 onPressed: loadingOlder
                     ? null
                     : () => perform(() => loadOlder(rows.first)),
-                icon: const Icon(Icons.history_rounded),
+                icon: const Icon(PhosphorIconsRegular.clockCounterClockwise),
                 label: Text(
                   loadingOlder ? 'Đang tải tin cũ…' : 'Xem tin cũ hơn',
                 ),
@@ -175,6 +175,9 @@ extension _ChatNavigation on _ChatScreenState {
   }
 
   void onTimelineScroll() {
+    if (activeActionMessage != null) {
+      refresh(() => activeActionMessage = null);
+    }
     saveReadPoint();
     if (focusedMessage != null ||
         history != null ||

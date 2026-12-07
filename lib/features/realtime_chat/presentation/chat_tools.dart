@@ -28,20 +28,66 @@ class _ImagePreviewState extends State<_ImagePreview> {
   Widget build(BuildContext context) => FutureBuilder(
     future: bytes,
     builder: (_, s) {
-      if (!s.hasData) return const SizedBox.shrink();
+      final colors = Theme.of(context).colorScheme;
+      if (s.connectionState == ConnectionState.waiting) {
+        return Container(
+          width: 220,
+          height: 160,
+          decoration: BoxDecoration(
+            color: colors.surfaceContainerHigh,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          alignment: Alignment.center,
+          child: const SizedBox.square(
+            dimension: 24,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+        );
+      }
+      if (s.hasError || !s.hasData) {
+        return InkWell(
+          onTap: widget.onTap,
+          borderRadius: BorderRadius.circular(12),
+          child: Container(
+            width: 220,
+            height: 120,
+            decoration: BoxDecoration(
+              color: colors.surfaceContainerHigh,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  PhosphorIconsRegular.imageBroken,
+                  color: colors.onSurfaceVariant,
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Không tải được ảnh',
+                  style: Theme.of(context).textTheme.labelSmall
+                      ?.copyWith(color: colors.onSurfaceVariant),
+                ),
+              ],
+            ),
+          ),
+        );
+      }
       return InkWell(
         onTap: widget.onTap,
+        borderRadius: BorderRadius.circular(12),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(12),
           child: Image.memory(
             s.requireData,
             semanticLabel: widget.message.content,
-            width: 180,
-            height: 140,
-            fit: BoxFit.contain,
-            cacheWidth: 360,
+            width: 220,
+            height: 160,
+            fit: BoxFit.cover,
+            cacheWidth: 440,
             errorBuilder: (_, e, stack) =>
-                const Icon(Icons.broken_image_outlined),
+                const Icon(PhosphorIconsRegular.imageBroken),
           ),
         ),
       );
@@ -308,6 +354,9 @@ extension _ChatTools on _ChatScreenState {
     Map<String, dynamic> prefs,
   ) async {
     switch (key) {
+      case 'groupPhoto':
+        await changeGroupPhoto();
+        return;
       case 'members':
         await Navigator.push(
           context,
@@ -535,7 +584,7 @@ extension _ChatTools on _ChatScreenState {
                 IconButton(
                   tooltip: 'Đóng danh sách',
                   onPressed: () => Navigator.pop(c),
-                  icon: const Icon(Icons.close),
+                  icon: const Icon(PhosphorIconsRegular.x),
                 ),
               ],
             ),
@@ -556,7 +605,7 @@ extension _ChatTools on _ChatScreenState {
                       ? (answers[m.id] ?? 'Chưa có đáp án hiển thị')
                       : timeLabel(m.createdAt, full: true),
                 ),
-                trailing: const Icon(Icons.chevron_right),
+                trailing: const Icon(PhosphorIconsRegular.caretRight),
                 onTap: () {
                   Navigator.pop(c);
                   perform(() => focusMessage(m));
@@ -567,6 +616,292 @@ extension _ChatTools on _ChatScreenState {
       ),
     );
   }
+
+  Future<void> changeGroupPhoto() async {
+    final String? encoded;
+    try {
+      encoded = await pickStudentAvatar();
+    } on AuthContactsException catch (e) {
+      throw ChatFailure(e.message);
+    }
+    if (encoded == null) return;
+    try {
+      await repo.write('roomPhotos/${chat.id}', encoded);
+    } on FirebaseException catch (e) {
+      if (e.code == 'permission-denied') {
+        throw const ChatFailure(
+          'Chưa cấp quyền lưu ảnh nhóm (roomPhotos) trên Firebase Database Rules.',
+        );
+      }
+      rethrow;
+    }
+    if (mounted) messageFeedback('Đã cập nhật ảnh đại diện nhóm');
+  }
+
+  Future<void> openChatToolsSheet(
+    Map<String, dynamic> meta,
+    Map<String, dynamic> prefs,
+  ) => showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (sheet) {
+      final theme = Theme.of(sheet);
+      final colors = theme.colorScheme;
+      final isGroup = chat.type == ChatType.group;
+      return SafeArea(
+        child: DraggableScrollableSheet(
+          expand: false,
+          initialChildSize: 0.72,
+          minChildSize: 0.45,
+          maxChildSize: 0.92,
+          builder: (_, controller) => StreamBuilder(
+            stream: isGroup ? members : contact,
+            builder: (_, snap) {
+              final membersMap = isGroup ? fields(snap.data) : const {};
+              final myRole = isGroup
+                  ? fields(membersMap[repo.uid])['role'] as String?
+                  : null;
+              final canEditGroupPhoto =
+                  isGroup && (myRole == 'owner' || myRole == 'deputy');
+              final isFriend = !isGroup && snap.data == 'friends';
+
+              void trigger(VoidCallback action) {
+                Navigator.pop(sheet);
+                action();
+              }
+
+              Widget quickAction(
+                IconData icon,
+                String label,
+                VoidCallback onTap,
+              ) => Expanded(
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(14),
+                  onTap: () => trigger(onTap),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 10,
+                      horizontal: 4,
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 42,
+                          height: 42,
+                          decoration: BoxDecoration(
+                            color: colors.surfaceContainerHigh,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(icon, size: 20, color: colors.primary),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+
+              Widget sectionTitle(String text) => Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                child: Text(
+                  text,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: colors.onSurfaceVariant,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              );
+
+              Widget toolTile(
+                String key,
+                IconData icon,
+                String label, {
+                bool danger = false,
+              }) {
+                final color = danger ? colors.error : null;
+                return ListTile(
+                  dense: true,
+                  leading: Icon(icon, size: 20, color: color),
+                  title: Text(
+                    label,
+                    style: color == null ? null : TextStyle(color: color),
+                  ),
+                  trailing: danger
+                      ? null
+                      : Icon(
+                          Icons.chevron_right_rounded,
+                          size: 18,
+                          color: colors.onSurfaceVariant,
+                        ),
+                  onTap: () =>
+                      trigger(() => perform(() => chatTool(key, meta, prefs))),
+                );
+              }
+
+              return ListView(
+                controller: controller,
+                padding: const EdgeInsets.only(bottom: 16),
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                    child: Row(
+                      children: [
+                        ChatAvatar(
+                          chat.title,
+                          group: isGroup,
+                          avatar: chat.avatar,
+                          repo: repo,
+                          uid: chat.peerUid,
+                          roomId: chat.id,
+                          radius: 24,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                prefs['nickname'] as String? ?? chat.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              Text(
+                                isGroup
+                                    ? (membersMap.isEmpty
+                                          ? 'Phòng thảo luận'
+                                          : '${membersMap.length} thành viên')
+                                    : 'Chat riêng',
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: colors.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Đóng',
+                          onPressed: () => Navigator.pop(sheet),
+                          icon: const Icon(Icons.close),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: Row(
+                      children: [
+                        quickAction(Icons.search, 'Tìm tin', openSearch),
+                        quickAction(
+                          isGroup
+                              ? Icons.dashboard_outlined
+                              : Icons.alarm_outlined,
+                          isGroup ? 'Bảng tin' : 'Nhắc hẹn',
+                          () => isGroup
+                              ? openGroupBoard()
+                              : perform(
+                                  () => chatTool('reminders', meta, prefs),
+                                ),
+                        ),
+                        if (canEditGroupPhoto)
+                          quickAction(
+                            Icons.photo_camera_outlined,
+                            'Đổi ảnh',
+                            () => perform(changeGroupPhoto),
+                          ),
+                        quickAction(
+                          isGroup
+                              ? Icons.group_outlined
+                              : Icons.person_outline_rounded,
+                          isGroup ? 'Thành viên' : 'Hồ sơ',
+                          () => perform(
+                            () => chatTool(
+                              isGroup ? 'members' : 'profile',
+                              meta,
+                              prefs,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Divider(height: 16),
+                  sectionTitle('Học tập & Đã lưu'),
+                  toolTile(
+                    'catchup',
+                    Icons.summarize_outlined,
+                    'Tóm tắt đoạn chat',
+                  ),
+                  toolTile('pins', Icons.push_pin_outlined, 'Tin nhắn đã ghim'),
+                  toolTile(
+                    'marked',
+                    Icons.star_outline_rounded,
+                    'Tin nhắn đã đánh dấu',
+                  ),
+                  toolTile('study', Icons.menu_book_outlined, 'Sổ đáp án'),
+                  toolTile(
+                    'following',
+                    Icons.bookmarks_outlined,
+                    'Câu mình đang theo dõi',
+                  ),
+                  toolTile('review', Icons.style_outlined, 'Thẻ tự ôn'),
+                  const Divider(height: 16),
+                  sectionTitle('Tùy chỉnh'),
+                  if (canEditGroupPhoto)
+                    toolTile(
+                      'groupPhoto',
+                      Icons.photo_camera_outlined,
+                      'Đổi ảnh đại diện nhóm',
+                    ),
+                  toolTile(
+                    'nick',
+                    Icons.drive_file_rename_outline,
+                    isGroup ? 'Biệt danh phòng' : 'Biệt danh đối phương',
+                  ),
+                  toolTile('self', Icons.badge_outlined, 'Biệt danh của tôi'),
+                  toolTile('reminders', Icons.alarm_outlined, 'Lịch nhắc hẹn'),
+                  const Divider(height: 16),
+                  sectionTitle('Quản lý'),
+                  if (isFriend)
+                    toolTile(
+                      'unfriend',
+                      Icons.person_remove_outlined,
+                      'Hủy kết bạn',
+                      danger: true,
+                    ),
+                  toolTile(
+                    'clear',
+                    Icons.delete_outline_rounded,
+                    'Xóa lịch sử trò chuyện',
+                    danger: true,
+                  ),
+                  if (isGroup)
+                    toolTile(
+                      'leave',
+                      Icons.logout_rounded,
+                      'Rời nhóm',
+                      danger: true,
+                    ),
+                ],
+              );
+            },
+          ),
+        ),
+      );
+    },
+  );
 
   Future<void> openGroupBoard([String tab = 'all']) => Navigator.push<void>(
     context,
@@ -630,23 +965,23 @@ extension _ChatTools on _ChatScreenState {
                         ? e.value as String
                         : fields(e.value)['label'] as String? ?? 'Sticker ảnh',
                   ),
-                  leading: const Icon(Icons.emoji_emotions_outlined),
+                  leading: const Icon(PhosphorIconsRegular.smiley),
                   onTap: () => Navigator.pop(sheet, 'custom:${e.key}'),
                   onLongPress: () => remove(e.key),
                   trailing: IconButton(
                     tooltip: 'Xóa sticker',
                     onPressed: () => remove(e.key),
-                    icon: const Icon(Icons.more_horiz),
+                    icon: const Icon(PhosphorIconsRegular.dotsThree),
                   ),
                 ),
               const Divider(),
               ListTile(
-                leading: const Icon(Icons.add),
+                leading: const Icon(PhosphorIconsRegular.plus),
                 title: const Text('Tạo sticker chữ và emoji'),
                 onTap: () => Navigator.pop(sheet, '+'),
               ),
               ListTile(
-                leading: const Icon(Icons.add_photo_alternate_outlined),
+                leading: const Icon(PhosphorIconsRegular.imageSquare),
                 title: const Text('Tạo sticker từ ảnh'),
                 onTap: () => Navigator.pop(sheet, '+art'),
               ),

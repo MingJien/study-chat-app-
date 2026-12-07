@@ -78,7 +78,15 @@ void main() {
       repository.pending!.complete();
       repository.pending = null;
       await tester.pumpAndSettle();
-      expect(find.text('2 thành viên'), findsOneWidget);
+      expect(find.text('1 thành viên'), findsOneWidget);
+      expect(find.text('Chờ duyệt'), findsOneWidget);
+      expect(find.text('Vào thảo luận'), findsNothing);
+      await repository.approveJoinRequest(
+        room.roomId,
+        'member',
+        currentUserId: 'owner',
+      );
+      await tester.pumpAndSettle();
       expect(find.text('Đã tham gia'), findsOneWidget);
       await tester.tap(find.text('Vào thảo luận'));
       await tester.pumpAndSettle();
@@ -127,6 +135,13 @@ void main() {
     await tester.pumpAndSettle();
     await tester.pageBack();
     await tester.pumpAndSettle();
+    expect(find.text('Chờ duyệt'), findsOneWidget);
+    await repository.approveJoinRequest(
+      room.roomId,
+      'member',
+      currentUserId: 'owner',
+    );
+    await tester.pumpAndSettle();
     expect(find.text('Đã tham gia'), findsOneWidget);
     await tester.tap(find.text('Mobile'));
     await tester.pumpAndSettle();
@@ -137,6 +152,70 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(find.text('Đã tham gia'), findsNothing);
+  });
+
+  testWidgets(
+    'pending request can be cancelled and owner sees approval action',
+    (tester) async {
+      await repository.joinRoom(room.roomId, currentUserId: 'member');
+      await tester.pumpWidget(detail());
+      expect(find.text('Chờ duyệt'), findsOneWidget);
+      expect(find.text('Vào thảo luận'), findsNothing);
+      await tester.tap(find.text('Hủy yêu cầu'));
+      await tester.pumpAndSettle();
+      expect(find.text('Tham gia phòng'), findsOneWidget);
+      await repository.joinRoom(room.roomId, currentUserId: 'member');
+      await tester.pumpWidget(detail(uid: 'owner'));
+      await tester.pumpAndSettle();
+      expect(find.text('Yêu cầu chờ duyệt'), findsOneWidget);
+      await tester.ensureVisible(find.text('Duyệt'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Duyệt'));
+      await tester.pumpAndSettle();
+      expect(repository.memberOf(room.roomId, 'member'), isNotNull);
+    },
+  );
+
+  testWidgets('owner invitation directly admits pending recipient', (
+    tester,
+  ) async {
+    await repository.joinRoom(room.roomId, currentUserId: 'member');
+    await repository.inviteToRoom(
+      room.roomId,
+      'member',
+      currentUserId: 'owner',
+    );
+    await tester.pumpWidget(detail());
+    expect(find.text('Chấp nhận lời mời'), findsOneWidget);
+    expect(find.text('Chờ duyệt'), findsNothing);
+    await tester.tap(find.text('Chấp nhận lời mời'));
+    await tester.pumpAndSettle();
+    expect(find.text('Đã tham gia'), findsOneWidget);
+  });
+
+  testWidgets('member invitation cannot re-request when already pending', (
+    tester,
+  ) async {
+    await repository.joinRoom(room.roomId, currentUserId: 'member');
+    await repository.approveJoinRequest(
+      room.roomId,
+      'member',
+      currentUserId: 'owner',
+    );
+    await repository.joinRoom(room.roomId, currentUserId: 'guest');
+    await repository.inviteToRoom(
+      room.roomId,
+      'guest',
+      currentUserId: 'member',
+    );
+    await tester.pumpWidget(detail(uid: 'guest'));
+    expect(find.text('Chờ duyệt'), findsOneWidget);
+    expect(find.text('Chấp nhận lời mời'), findsNothing);
+    expect(find.text('Từ chối lời mời'), findsOneWidget);
+    await tester.tap(find.text('Từ chối lời mời'));
+    await tester.pumpAndSettle();
+    expect(find.text('Chờ duyệt'), findsOneWidget);
+    expect(repository.hasJoinRequest(room.roomId, 'guest'), isTrue);
   });
 
   testWidgets('owner has chat, no leave, and preview explains missing TV2', (
@@ -166,7 +245,13 @@ void main() {
     repository.failJoin = false;
     await tester.tap(find.text('Tham gia phòng'));
     await tester.pumpAndSettle();
-    expect(find.text('2 thành viên'), findsOneWidget);
+    expect(find.text('Chờ duyệt'), findsOneWidget);
+    await repository.approveJoinRequest(
+      room.roomId,
+      'member',
+      currentUserId: 'owner',
+    );
+    await tester.pumpAndSettle();
     repository.failLeave = true;
     await tester.tap(find.text('Rời phòng'));
     await tester.pumpAndSettle();
@@ -187,6 +272,11 @@ void main() {
     'rechecks membership even before UI rebuild after external leave',
     (tester) async {
       await repository.joinRoom(room.roomId, currentUserId: 'member');
+      await repository.approveJoinRequest(
+        room.roomId,
+        'member',
+        currentUserId: 'owner',
+      );
       var opens = 0;
       await tester.pumpWidget(
         detail(
@@ -247,7 +337,14 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Tham gia phòng'));
       await tester.pumpAndSettle();
-      expect(repository.memberOf(room.roomId, 'custom_uid'), isNotNull);
+      expect(repository.memberOf(room.roomId, 'custom_uid'), isNull);
+      expect(repository.hasJoinRequest(room.roomId, 'custom_uid'), isTrue);
+      await repository.approveJoinRequest(
+        room.roomId,
+        'custom_uid',
+        currentUserId: 'owner',
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Vào thảo luận'));
       await tester.pumpAndSettle();
       expect(calls, ['${room.roomId}:group']);

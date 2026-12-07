@@ -9,21 +9,149 @@ String? roomInviteId(String input) {
       : null;
 }
 
+Set<String> visibleRoomIds(Object? memberships, Object? invitations) => {
+  for (final entry in fields(memberships).entries)
+    if (entry.value == true) entry.key,
+  for (final entry in fields(invitations).entries)
+    if (entry.value == true) entry.key,
+};
+
+Map<String, Object?> roomCreationUpdates(
+  String cid,
+  String name,
+  String owner,
+) => {
+  'rooms/$cid': {
+    'roomId': cid,
+    'roomName': name,
+    'ownerId': owner,
+    'subject': name,
+    'description': '',
+    'createdAt': ServerValue.timestamp,
+  },
+  'roomMembers/$cid/$owner': {'uid': owner, 'role': 'owner'},
+  'userRoomMemberships/$owner/$cid': true,
+};
+
+Map<String, Object?> roomInvitationDecline(String cid, String uid) => {
+  'roomInvitations/$cid/$uid': null,
+  'userRoomInvitations/$uid/$cid': null,
+};
+
+Map<String, Object?> roomLeaveUpdates(String cid, String uid) => {
+  'roomMembers/$cid/$uid': null,
+  'userRoomMemberships/$uid/$cid': null,
+};
+
+Map<String, Object> roomJoinRequest(String uid) => {
+  'uid': uid,
+  'createdAt': ServerValue.timestamp,
+};
+
+Map<String, Object?> roomInvitationUpdates(
+  String cid,
+  String inviter,
+  Set<String> friends,
+) => {
+  for (final friend in friends)
+    'roomInvitations/$cid/$friend': {
+      'inviterId': inviter,
+      'createdAt': ServerValue.timestamp,
+    },
+  for (final friend in friends) 'userRoomInvitations/$friend/$cid': true,
+};
+
+Map<String, Object?> roomInvitationAcceptance(
+  String cid,
+  String invitee, {
+  required bool ownerInvite,
+}) => {
+  'roomInvitations/$cid/$invitee': null,
+  'userRoomInvitations/$invitee/$cid': null,
+  if (ownerInvite) 'roomJoinRequests/$cid/$invitee': null,
+  if (ownerInvite) 'userRoomMemberships/$invitee/$cid': true,
+  if (ownerInvite)
+    'roomMembers/$cid/$invitee': {'uid': invitee, 'role': 'member'}
+  else
+    'roomJoinRequests/$cid/$invitee': roomJoinRequest(invitee),
+};
+
+Map<String, Object?> roomRequestApproval(String cid, String requester) => {
+  'roomJoinRequests/$cid/$requester': null,
+  'roomMembers/$cid/$requester': {'uid': requester, 'role': 'member'},
+  'userRoomMemberships/$requester/$cid': true,
+};
+
 extension GroupTools on ChatRepository {
   Future<void> joinRoom(String cid) async {
     _check(network: true);
+    if (roomInviteId(cid) != cid) {
+      throw const ChatFailure('Mã nhóm không hợp lệ.');
+    }
+    // An outsider cannot read room metadata. Rules decide whether this exact
+    // full-ID request is admissible; never probe existence before writing.
+    try {
+      await write('roomJoinRequests/$cid/$uid', roomJoinRequest(uid));
+    } on ChatFailure {
+      throw const ChatFailure('Không gửi được yêu cầu tham gia.');
+    }
+  }
+
+  Future<void> cancelJoinRequest(String cid) =>
+      write('roomJoinRequests/$cid/$uid', null);
+
+  Future<void> acceptRoomInvitation(String cid) async {
+    _check(network: true);
+    final invitation = fields(
+      await rest.request(uid, 'GET', 'roomInvitations/$cid/$uid'),
+    );
+    final inviter = invitation['inviterId'];
+    if (inviter is! String || inviter.isEmpty) {
+      throw const ChatFailure('Lời mời không còn hiệu lực.');
+    }
     final room = fields(await rest.request(uid, 'GET', 'rooms/$cid'));
     if (room.isEmpty) throw const ChatFailure('Không tìm thấy nhóm này.');
-    final path = 'roomMembers/$cid/$uid';
-    if (await rest.request(uid, 'GET', path) != null) return;
-    await write(path, {
-      'uid': uid,
-      'role': room['ownerId'] == uid ? 'owner' : 'member',
-    });
+    // Outsiders cannot read the inviter's private membership; Rules validate
+    // that the inviter is still admitted when consuming the invitation.
+    if (await rest.request(uid, 'GET', 'roomMembers/$cid/$uid') != null) {
+      throw const ChatFailure('Bạn đã là thành viên nhóm.');
+    }
+    final ownerInvite = room['ownerId'] == inviter;
+    _check(network: true);
+    await rest.request(
+      uid,
+      'PATCH',
+      '',
+      roomInvitationAcceptance(cid, uid, ownerInvite: ownerInvite),
+    );
+  }
+
+  Future<void> declineRoomInvitation(String cid) async {
+    _check(network: true);
+    await rest.request(uid, 'PATCH', '', roomInvitationDecline(cid, uid));
+  }
+
+  Future<void> approveJoinRequest(String cid, String requester) async {
+    _check(network: true);
+    final room = fields(await rest.request(uid, 'GET', 'rooms/$cid'));
+    if (room['ownerId'] != uid) {
+      throw const ChatFailure('Chỉ trưởng nhóm được duyệt yêu cầu.');
+    }
+    await rest.request(uid, 'PATCH', '', roomRequestApproval(cid, requester));
+  }
+
+  Future<void> rejectJoinRequest(String cid, String requester) async {
+    _check(network: true);
+    final room = fields(await rest.request(uid, 'GET', 'rooms/$cid'));
+    if (room['ownerId'] != uid) {
+      throw const ChatFailure('Chỉ trưởng nhóm được từ chối yêu cầu.');
+    }
+    await write('roomJoinRequests/$cid/$requester', null);
   }
 
   Future<void> leaveRoom(String cid) async {
-    await write('roomMembers/$cid/$uid', null);
+    _check(network: true);
+    await rest.request(uid, 'PATCH', '', roomLeaveUpdates(cid, uid));
     await cache.forget(uid, cid);
   }
 
@@ -32,10 +160,25 @@ extension GroupTools on ChatRepository {
     if (friends.isEmpty || friends.length > 20) {
       throw const ChatFailure('Chọn từ 1 đến 20 bạn bè mỗi lần.');
     }
-    await rest.request(uid, 'PATCH', '', {
-      for (final friend in friends)
-        'roomMembers/$cid/$friend': {'uid': friend, 'role': 'member'},
-    });
+    for (final friend in friends) {
+      if (friend == uid ||
+          await rest.request(uid, 'GET', 'roomMembers/$cid/$friend') != null) {
+        throw const ChatFailure('Một bạn đã tham gia nhóm.');
+      }
+    }
+    _check(network: true);
+    try {
+      await rest.request(
+        uid,
+        'PATCH',
+        '',
+        roomInvitationUpdates(cid, uid, friends),
+      );
+    } on ChatFailure {
+      throw const ChatFailure(
+        'Không gửi được lời mời. Một bạn có thể đã được mời hoặc bạn không còn quyền mời.',
+      );
+    }
   }
 
   Future<void> setDeputy(String cid, String member, bool deputy) =>

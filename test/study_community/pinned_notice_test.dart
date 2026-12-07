@@ -55,6 +55,11 @@ void main() {
       ownerId: 'owner_uid',
     );
     await repository.joinRoom(room.roomId, currentUserId: 'member_uid');
+    await repository.approveJoinRequest(
+      room.roomId,
+      'member_uid',
+      currentUserId: 'owner_uid',
+    );
   });
 
   tearDown(() => repository.dispose());
@@ -284,6 +289,14 @@ void main() {
       expect(find.text('Thông báo chỉ dành cho thành viên'), findsNothing);
 
       await tester.tap(find.text('Tham gia phòng'));
+      await tester.pumpAndSettle();
+      expect(find.byType(PinnedNoticeBanner), findsNothing);
+      expect(find.text('Chờ duyệt'), findsOneWidget);
+      await repository.approveJoinRequest(
+        room.roomId,
+        'outsider_uid',
+        currentUserId: 'owner_uid',
+      );
       await tester.pumpAndSettle();
       expect(find.byType(PinnedNoticeBanner), findsOneWidget);
       expect(find.text('Thông báo chỉ dành cho thành viên'), findsOneWidget);

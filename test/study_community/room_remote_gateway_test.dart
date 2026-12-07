@@ -10,6 +10,7 @@ class FakeRoomRemoteGateway implements RoomRemoteGateway {
     Map<String, Map<String, Map<String, Object?>>> initialMembers = const {},
     Map<String, Map<String, Object?>> initialNotices = const {},
     Map<String, Map<String, Object?>> initialProfiles = const {},
+    Map<String, Map<String, Object?>> initialInviteIndexes = const {},
     int initialClockMillis = 1764000000000,
   }) : _clockMillis = initialClockMillis {
     for (final entry in initialRooms.entries) {
@@ -20,6 +21,9 @@ class FakeRoomRemoteGateway implements RoomRemoteGateway {
         for (final m in entry.value.entries)
           m.key: Map<String, Object?>.of(m.value),
       };
+      for (final uid in entry.value.keys) {
+        _memberIndexes.putIfAbsent(uid, () => {})[entry.key] = true;
+      }
     }
     for (final entry in initialNotices.entries) {
       _notices[entry.key] = Map<String, Object?>.of(entry.value);
@@ -27,12 +31,25 @@ class FakeRoomRemoteGateway implements RoomRemoteGateway {
     for (final entry in initialProfiles.entries) {
       _profiles[entry.key] = Map<String, Object?>.of(entry.value);
     }
+    for (final entry in initialInviteIndexes.entries) {
+      _inviteIndexes[entry.key] = Map<String, Object?>.of(entry.value);
+    }
   }
 
   final _rooms = <String, Map<String, Object?>>{};
   final _members = <String, Map<String, Map<String, Object?>>>{};
   final _notices = <String, Map<String, Object?>>{};
   final _profiles = <String, Map<String, Object?>>{};
+  final _requests = <String, Map<String, Map<String, Object?>>>{};
+  final _invitations = <String, Map<String, Map<String, Object?>>>{};
+  final _memberIndexes = <String, Map<String, Object?>>{};
+  final _inviteIndexes = <String, Map<String, Object?>>{};
+  final _memberIndexChanges = StreamController<String>.broadcast(sync: true);
+  final _inviteIndexChanges = StreamController<String>.broadcast(sync: true);
+  final _roomChanges = StreamController<String>.broadcast(sync: true);
+  final metadataReadIds = <String>[];
+  final _requestChanges = StreamController<String>.broadcast(sync: true);
+  final _invitationChanges = StreamController<String>.broadcast(sync: true);
 
   final _roomsControllers = <StreamController<Map<String, Object?>>>{};
   final _profilesControllers = <StreamController<Map<String, Object?>>>{};
@@ -96,7 +113,6 @@ class FakeRoomRemoteGateway implements RoomRemoteGateway {
     return n == null ? null : Map<String, Object?>.of(n);
   }
 
-  @override
   Stream<Map<String, Object?>> watchRoomsMap() {
     late final StreamController<Map<String, Object?>> controller;
     controller = StreamController<Map<String, Object?>>(
@@ -113,6 +129,63 @@ class FakeRoomRemoteGateway implements RoomRemoteGateway {
       },
     );
     return controller.stream;
+  }
+
+  @override
+  Stream<Map<String, Object?>> watchOwnMembershipIndex(String uid) async* {
+    yield Map.of(_memberIndexes[uid] ?? {});
+    await for (final changed in _memberIndexChanges.stream) {
+      if (changed == uid) yield Map.of(_memberIndexes[uid] ?? {});
+    }
+  }
+
+  @override
+  Stream<Map<String, Object?>> watchOwnInvitationIndex(String uid) async* {
+    yield Map.of(_inviteIndexes[uid] ?? {});
+    await for (final changed in _inviteIndexChanges.stream) {
+      if (changed == uid) yield Map.of(_inviteIndexes[uid] ?? {});
+    }
+  }
+
+  @override
+  Stream<Map<String, Object?>?> watchRoomMap(String roomId) async* {
+    metadataReadIds.add(roomId);
+    yield _rooms[roomId] == null ? null : Map.of(_rooms[roomId]!);
+    await for (final changed in _roomChanges.stream) {
+      if (changed == roomId) {
+        yield _rooms[roomId] == null ? null : Map.of(_rooms[roomId]!);
+      }
+    }
+  }
+
+  @override
+  Stream<Map<String, Object?>?> watchOwnJoinRequestMap(
+    String roomId,
+    String uid,
+  ) async* {
+    yield _requests[roomId]?[uid];
+    await for (final changed in _requestChanges.stream) {
+      if (changed == roomId) yield _requests[roomId]?[uid];
+    }
+  }
+
+  @override
+  Stream<Map<String, Object?>> watchRoomJoinRequestsMap(String roomId) async* {
+    yield Map.of(_requests[roomId] ?? {});
+    await for (final changed in _requestChanges.stream) {
+      if (changed == roomId) yield Map.of(_requests[roomId] ?? {});
+    }
+  }
+
+  @override
+  Stream<Map<String, Object?>?> watchOwnInvitationMap(
+    String roomId,
+    String uid,
+  ) async* {
+    yield _invitations[roomId]?[uid];
+    await for (final changed in _invitationChanges.stream) {
+      if (changed == roomId) yield _invitations[roomId]?[uid];
+    }
   }
 
   @override
@@ -202,6 +275,8 @@ class FakeRoomRemoteGateway implements RoomRemoteGateway {
     return controller.stream;
   }
 
+  void emitOwnIndexError(Object error) => _memberIndexChanges.addError(error);
+
   void emitRoomsError(Object error) {
     for (final c in List.of(_roomsControllers)) {
       if (!c.isClosed) c.addError(error);
@@ -265,6 +340,10 @@ class FakeRoomRemoteGateway implements RoomRemoteGateway {
     var roomsChanged = false;
     final changedMemberRooms = <String>{};
     final changedNoticeRooms = <String>{};
+    final changedRequestRooms = <String>{};
+    final changedInvitationRooms = <String>{};
+    final changedMemberIndexes = <String>{};
+    final changedInviteIndexes = <String>{};
 
     for (final entry in updates.entries) {
       final segments = entry.key.split('/').where((s) => s.isNotEmpty).toList();
@@ -278,6 +357,22 @@ class FakeRoomRemoteGateway implements RoomRemoteGateway {
           );
         }
         roomsChanged = true;
+      } else if (segments.length == 3 && segments[0] == 'userRoomMemberships') {
+        final uid = segments[1];
+        if (entry.value == null) {
+          _memberIndexes[uid]?.remove(segments[2]);
+        } else {
+          _memberIndexes.putIfAbsent(uid, () => {})[segments[2]] = entry.value;
+        }
+        changedMemberIndexes.add(uid);
+      } else if (segments.length == 3 && segments[0] == 'userRoomInvitations') {
+        final uid = segments[1];
+        if (entry.value == null) {
+          _inviteIndexes[uid]?.remove(segments[2]);
+        } else {
+          _inviteIndexes.putIfAbsent(uid, () => {})[segments[2]] = entry.value;
+        }
+        changedInviteIndexes.add(uid);
       } else if (segments.length == 3 && segments[0] == 'roomMembers') {
         final roomId = segments[1];
         final uid = segments[2];
@@ -288,6 +383,32 @@ class FakeRoomRemoteGateway implements RoomRemoteGateway {
               Map<String, Object?>.from(entry.value! as Map);
         }
         changedMemberRooms.add(roomId);
+      } else if (segments.length == 3 && segments[0] == 'roomJoinRequests') {
+        final roomId = segments[1];
+        if (entry.value == null) {
+          _requests[roomId]?.remove(segments[2]);
+        } else {
+          _requests.putIfAbsent(
+            roomId,
+            () => {},
+          )[segments[2]] = _resolveTimestamps(
+            Map<String, Object?>.from(entry.value! as Map),
+          );
+        }
+        changedRequestRooms.add(roomId);
+      } else if (segments.length == 3 && segments[0] == 'roomInvitations') {
+        final roomId = segments[1];
+        if (entry.value == null) {
+          _invitations[roomId]?.remove(segments[2]);
+        } else {
+          _invitations.putIfAbsent(
+            roomId,
+            () => {},
+          )[segments[2]] = _resolveTimestamps(
+            Map<String, Object?>.from(entry.value! as Map),
+          );
+        }
+        changedInvitationRooms.add(roomId);
       } else if (segments.length == 2 && segments[0] == 'roomNotices') {
         final roomId = segments[1];
         if (entry.value == null) {
@@ -301,7 +422,25 @@ class FakeRoomRemoteGateway implements RoomRemoteGateway {
       }
     }
 
+    for (final roomId in changedRequestRooms) {
+      _requestChanges.add(roomId);
+    }
+    for (final roomId in changedInvitationRooms) {
+      _invitationChanges.add(roomId);
+    }
+    for (final uid in changedMemberIndexes) {
+      _memberIndexChanges.add(uid);
+    }
+    for (final uid in changedInviteIndexes) {
+      _inviteIndexChanges.add(uid);
+    }
     if (roomsChanged) {
+      for (final roomId
+          in updates.keys
+              .where((key) => key.startsWith('rooms/'))
+              .map((key) => key.split('/')[1])) {
+        _roomChanges.add(roomId);
+      }
       final snap = _snapshotRooms();
       for (final c in List.of(_roomsControllers)) {
         if (!c.isClosed) c.add(snap);
@@ -345,6 +484,131 @@ Future<void> _flushStreams() async {
 }
 
 void main() {
+  test('empty own indexes never fetch or expose another room', () async {
+    final gateway = FakeRoomRemoteGateway(
+      initialRooms: {
+        'room_hidden': {
+          'roomId': 'room_hidden',
+          'roomName': 'Secret',
+          'ownerId': 'owner',
+          'createdAt': 1764000010000,
+        },
+      },
+    );
+    final repository = RoomRepository(
+      remoteGateway: gateway,
+      activeUserId: 'guest',
+    );
+    addTearDown(repository.dispose);
+    await repository.loadRooms();
+    await _flushStreams();
+    expect(repository.loadStatus, RoomsLoadStatus.loaded);
+    expect(repository.rooms, isEmpty);
+    expect(gateway.metadataReadIds, isEmpty);
+    expect(gateway.watchRoomsSubscribeCount, 0);
+  });
+
+  testWidgets(
+    'stale-only invitation is shown by code and can be declined without metadata',
+    (tester) async {
+      final gateway = FakeRoomRemoteGateway(
+        initialInviteIndexes: {
+          'guest': {'room_stale': true},
+        },
+      );
+      final repository = RoomRepository(
+        remoteGateway: gateway,
+        activeUserId: 'guest',
+      );
+      addTearDown(repository.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: RoomsScreen(repository: repository, currentUserId: 'guest'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(repository.rooms, isEmpty);
+      expect(repository.unavailableInvitationCodes, ['room_stale']);
+      expect(find.text('Lời mời phòng chưa khả dụng'), findsOneWidget);
+      expect(find.text('room_stale'), findsOneWidget);
+      await tester.tap(find.text('Từ chối lời mời'));
+      await tester.pumpAndSettle();
+      expect(gateway.updatesLog.last, {
+        'roomInvitations/room_stale/guest': null,
+        'userRoomInvitations/guest/room_stale': null,
+      });
+      expect(repository.unavailableInvitationCodes, isEmpty);
+    },
+  );
+
+  test(
+    'own index failure fails closed and clears cached private metadata',
+    () async {
+      final gateway = FakeRoomRemoteGateway(
+        initialRooms: {
+          'room_private': {
+            'roomId': 'room_private',
+            'roomName': 'Private',
+            'ownerId': 'me',
+            'createdAt': 1764000010000,
+          },
+        },
+        initialMembers: {
+          'room_private': {
+            'me': {'uid': 'me', 'role': 'owner'},
+          },
+        },
+        initialNotices: {
+          'room_private': {
+            'roomId': 'room_private',
+            'content': 'Secret notice',
+            'updatedBy': 'me',
+            'updatedAt': 1764000020000,
+          },
+        },
+      );
+      final repository = RoomRepository(
+        remoteGateway: gateway,
+        activeUserId: 'me',
+      );
+      addTearDown(repository.dispose);
+      await repository.loadRooms();
+      await _flushStreams();
+      expect(repository.rooms, hasLength(1));
+      expect(repository.pinnedNoticeOf('room_private'), isNotNull);
+      gateway.emitOwnIndexError(StateError('permission denied'));
+      await _flushStreams();
+      expect(repository.loadStatus, RoomsLoadStatus.error);
+      expect(repository.rooms, isEmpty);
+      expect(repository.pinnedNoticeOf('room_private'), isNull);
+      expect(repository.membersOf('room_private'), isEmpty);
+    },
+  );
+
+  test(
+    'code request writes only own pending record without room metadata lookup',
+    () async {
+      final gateway = FakeRoomRemoteGateway();
+      final repository = RoomRepository(
+        remoteGateway: gateway,
+        activeUserId: 'guest',
+      );
+      addTearDown(repository.dispose);
+      await repository.requestRoomByCode(
+        'room_private',
+        currentUserId: 'guest',
+      );
+      expect(gateway.updatesLog.last, {
+        'roomJoinRequests/room_private/guest': {
+          'uid': 'guest',
+          'createdAt': kServerTimestampPlaceholder,
+        },
+      });
+      expect(repository.rooms, isEmpty);
+      expect(gateway.watchRoomsSubscribeCount, 0);
+    },
+  );
+
   group('RTDB snapshot parsers', () {
     test('parses valid StudyRoom and normalizes optional/untyped fields', () {
       final room = parseStudyRoomMap('room_abc', <Object?, Object?>{
@@ -495,17 +759,16 @@ void main() {
       await _flushStreams();
 
       expect(repository.loadStatus, RoomsLoadStatus.loaded);
-      expect(repository.rooms.map((r) => r.roomId), [
-        'room_other',
-        'room_joined',
-      ]);
+      expect(repository.rooms.map((r) => r.roomId), ['room_joined']);
+      expect(gateway.metadataReadIds, ['room_joined']);
+      expect(gateway.watchRoomsSubscribeCount, 0);
       expect(repository.displayNameOf('uid_owner'), 'Hải Bình');
       expect(repository.avatarIdOf('uid_owner'), 'avatar_2');
       expect(repository.memberCountOf('room_joined'), 2);
       expect(gateway.activeMemberListenersFor('room_joined'), 1);
       expect(gateway.activeMemberListenersFor('room_other'), 0);
       expect(gateway.activeOwnMemberListenersFor('room_joined', 'uid_me'), 1);
-      expect(gateway.activeOwnMemberListenersFor('room_other', 'uid_me'), 1);
+      expect(gateway.activeOwnMemberListenersFor('room_other', 'uid_me'), 0);
       expect(gateway.activeNoticeListenersFor('room_joined'), 1);
       expect(gateway.activeNoticeListenersFor('room_other'), 0);
       expect(
@@ -561,6 +824,7 @@ void main() {
         'uid': 'uid_owner',
         'role': 'owner',
       });
+      expect(payload['userRoomMemberships/uid_owner/room_remote_1'], true);
 
       expect(
         repository.rooms.where((r) => r.roomId == 'room_remote_1'),
@@ -615,24 +879,61 @@ void main() {
       expect(gateway.activeNoticeListenersFor('room_1'), 0);
       expect(memberRepo.pinnedNoticeOf('room_1'), isNull);
 
-      await memberRepo.joinRoom('room_1', currentUserId: 'uid_student');
+      expect(memberRepo.rooms, isEmpty);
+      await memberRepo.requestRoomByCode(
+        'room_1',
+        currentUserId: 'uid_student',
+      );
       await _flushStreams();
       expect(gateway.updatesLog.last, {
+        'roomJoinRequests/room_1/uid_student': {
+          'uid': 'uid_student',
+          'createdAt': kServerTimestampPlaceholder,
+        },
+      });
+      expect(memberRepo.hasJoinRequest('room_1', 'uid_student'), isTrue);
+      expect(memberRepo.memberOf('room_1', 'uid_student'), isNull);
+      expect(gateway.activeMemberListenersFor('room_1'), 0);
+      expect(gateway.activeNoticeListenersFor('room_1'), 0);
+
+      final ownerReview = RoomRepository(
+        remoteGateway: gateway,
+        activeUserId: 'uid_owner',
+      );
+      addTearDown(ownerReview.dispose);
+      await ownerReview.loadRooms();
+      await _flushStreams();
+      await ownerReview.approveJoinRequest(
+        'room_1',
+        'uid_student',
+        currentUserId: 'uid_owner',
+      );
+      await _flushStreams();
+      expect(gateway.updatesLog.last, {
+        'roomJoinRequests/room_1/uid_student': null,
         'roomMembers/room_1/uid_student': {
           'uid': 'uid_student',
           'role': 'member',
         },
+        'userRoomMemberships/uid_student/room_1': true,
       });
-      expect(gateway.activeMemberListenersFor('room_1'), 1);
-      expect(gateway.activeNoticeListenersFor('room_1'), 1);
+      expect(gateway.activeMemberListenersFor('room_1'), 2);
+      expect(gateway.activeNoticeListenersFor('room_1'), 2);
+      expect(memberRepo.rooms.map((room) => room.roomId), ['room_1']);
       expect(memberRepo.pinnedNoticeOf('room_1')?.content, 'Lịch thi giữa kỳ');
 
       await memberRepo.leaveRoom('room_1', currentUserId: 'uid_student');
       await _flushStreams();
-      expect(gateway.updatesLog.last, {'roomMembers/room_1/uid_student': null});
-      expect(gateway.activeMemberListenersFor('room_1'), 0);
-      expect(gateway.activeNoticeListenersFor('room_1'), 0);
+      expect(gateway.updatesLog.last, {
+        'roomMembers/room_1/uid_student': null,
+        'userRoomMemberships/uid_student/room_1': null,
+      });
+      expect(memberRepo.rooms, isEmpty);
+      expect(gateway.activeMemberListenersFor('room_1'), 1);
+      expect(gateway.activeNoticeListenersFor('room_1'), 1);
       expect(memberRepo.pinnedNoticeOf('room_1'), isNull);
+      expect(memberRepo.memberOf('room_1', 'uid_owner'), isNull);
+      expect(memberRepo.memberCountOf('room_1'), 0);
 
       final ownerRepo = RoomRepository(
         remoteGateway: gateway,
@@ -710,7 +1011,7 @@ void main() {
       expect(repository.pinnedNoticeOf('room_1'), isNull);
       expect(gateway.activeNoticeListenersFor('room_1'), 0);
 
-      gateway.emitRoomsError(Exception('network-down'));
+      gateway.emitOwnIndexError(Exception('network-down'));
       await _flushStreams();
       expect(repository.loadStatus, RoomsLoadStatus.error);
 
@@ -816,17 +1117,137 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Kiến trúc máy tính'), findsOneWidget);
-        expect(gateway.watchRoomsSubscribeCount, 1);
+        expect(gateway.watchRoomsSubscribeCount, 0);
 
-        await tester.tap(find.widgetWithText(OutlinedButton, 'Phòng học'));
+        await tester.tap(find.text('Xem tất cả').first);
         await tester.pumpAndSettle();
 
         expect(tester.takeException(), isNull);
         expect(find.byType(RoomsScreen), findsOneWidget);
         expect(find.text('Kiến trúc máy tính'), findsOneWidget);
-        expect(gateway.watchRoomsSubscribeCount, 1);
+        expect(gateway.watchRoomsSubscribeCount, 0);
       },
     );
+
+    test(
+      'owner invitation consumes pending request and invitation in one update',
+      () async {
+        final gateway = FakeRoomRemoteGateway(
+          initialRooms: {
+            'room_1': {
+              'roomId': 'room_1',
+              'roomName': 'Mobile',
+              'subject': '',
+              'description': '',
+              'ownerId': 'owner',
+              'createdAt': 1764000010000,
+            },
+          },
+          initialMembers: {
+            'room_1': {
+              'owner': {'uid': 'owner', 'role': 'owner'},
+            },
+          },
+        );
+        final owner = RoomRepository(
+          remoteGateway: gateway,
+          activeUserId: 'owner',
+        );
+        final guest = RoomRepository(
+          remoteGateway: gateway,
+          activeUserId: 'guest',
+        );
+        addTearDown(owner.dispose);
+        addTearDown(guest.dispose);
+        await owner.loadRooms();
+        await guest.loadRooms();
+        await _flushStreams();
+        await guest.requestRoomByCode('room_1', currentUserId: 'guest');
+        expect(guest.rooms, isEmpty); // A pending request grants no metadata.
+        await owner.inviteToRoom('room_1', 'guest', currentUserId: 'owner');
+        await _flushStreams();
+        expect(guest.hasJoinRequest('room_1', 'guest'), isTrue);
+        expect(guest.invitationOf('room_1', 'guest'), isNotNull);
+        expect(guest.rooms.map((r) => r.roomId), ['room_1']);
+        await guest.acceptRoomInvitation('room_1', currentUserId: 'guest');
+        expect(gateway.updatesLog.last, {
+          'roomInvitations/room_1/guest': null,
+          'userRoomInvitations/guest/room_1': null,
+          'roomJoinRequests/room_1/guest': null,
+          'roomMembers/room_1/guest': {'uid': 'guest', 'role': 'member'},
+          'userRoomMemberships/guest/room_1': true,
+        });
+        final guestWithoutRequest = RoomRepository(
+          remoteGateway: gateway,
+          activeUserId: 'guest2',
+        );
+        addTearDown(guestWithoutRequest.dispose);
+        await guestWithoutRequest.loadRooms();
+        await _flushStreams();
+        await owner.inviteToRoom('room_1', 'guest2', currentUserId: 'owner');
+        await _flushStreams();
+        await guestWithoutRequest.acceptRoomInvitation(
+          'room_1',
+          currentUserId: 'guest2',
+        );
+        expect(gateway.updatesLog.last, {
+          'roomInvitations/room_1/guest2': null,
+          'userRoomInvitations/guest2/room_1': null,
+          'roomJoinRequests/room_1/guest2': null,
+          'roomMembers/room_1/guest2': {'uid': 'guest2', 'role': 'member'},
+          'userRoomMemberships/guest2/room_1': true,
+        });
+      },
+    );
+
+    test('member invitation acceptance requests approval without reading private member list', () async {
+      final gateway = FakeRoomRemoteGateway(
+        initialRooms: {
+          'room_1': {
+            'roomId': 'room_1',
+            'roomName': 'Mobile',
+            'subject': '',
+            'description': '',
+            'ownerId': 'owner',
+            'createdAt': 1764000010000,
+          },
+        },
+        initialMembers: {
+          'room_1': {
+            'owner': {'uid': 'owner', 'role': 'owner'},
+            'inviter': {'uid': 'inviter', 'role': 'member'},
+          },
+        },
+      );
+      final inviter = RoomRepository(
+        remoteGateway: gateway,
+        activeUserId: 'inviter',
+      );
+      final guest = RoomRepository(
+        remoteGateway: gateway,
+        activeUserId: 'guest',
+      );
+      addTearDown(inviter.dispose);
+      addTearDown(guest.dispose);
+      await inviter.loadRooms();
+      await guest.loadRooms();
+      await _flushStreams();
+      expect(guest.memberOf('room_1', 'inviter'), isNull);
+      await inviter.inviteToRoom('room_1', 'guest', currentUserId: 'inviter');
+      await _flushStreams();
+      await guest.acceptRoomInvitation('room_1', currentUserId: 'guest');
+      expect(gateway.updatesLog.last, {
+        'roomInvitations/room_1/guest': null,
+        'userRoomInvitations/guest/room_1': null,
+        'roomJoinRequests/room_1/guest': {
+          'uid': 'guest',
+          'createdAt': kServerTimestampPlaceholder,
+        },
+      });
+      expect(guest.memberOf('room_1', 'guest'), isNull);
+      expect(guest.hasJoinRequest('room_1', 'guest'), isTrue);
+      expect(guest.rooms, isEmpty);
+    });
 
     test('in-flight updateMultiPath survives concurrent member map replacement and does not leak into switched session', () async {
       final gateway = FakeRoomRemoteGateway(
@@ -848,7 +1269,7 @@ void main() {
       );
       final repository = RoomRepository(
         remoteGateway: gateway,
-        activeUserId: 'uid_a',
+        activeUserId: 'uid_student',
       );
       addTearDown(repository.dispose);
       await repository.loadRooms();
@@ -857,7 +1278,7 @@ void main() {
       gateway.suppressAutoBroadcast = true;
       final joinGate = Completer<void>();
       gateway.pauseNextUpdate = joinGate;
-      final joinFuture = repository.joinRoom(
+      final joinFuture = repository.requestRoomByCode(
         'room_1',
         currentUserId: 'uid_student',
       );
@@ -870,7 +1291,8 @@ void main() {
 
       joinGate.complete();
       await joinFuture;
-      expect(repository.memberOf('room_1', 'uid_student'), isNotNull);
+      expect(repository.memberOf('room_1', 'uid_student'), isNull);
+      expect(repository.hasJoinRequest('room_1', 'uid_student'), isTrue);
 
       final createGate = Completer<void>();
       gateway.pauseNextUpdate = createGate;
@@ -879,7 +1301,7 @@ void main() {
           roomName: 'Phòng của A',
           subject: 'SE',
           description: '',
-          ownerId: 'uid_a',
+          ownerId: 'uid_student',
         ),
       );
 
