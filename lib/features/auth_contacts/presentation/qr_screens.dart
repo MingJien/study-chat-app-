@@ -153,6 +153,31 @@ class _ProfileQrScreenState extends State<ProfileQrScreen> {
   }
 }
 
+/// Opens the profile scanner and reports only a successfully scanned UID.
+class ProfileQrScanButton extends StatelessWidget {
+  const ProfileQrScanButton({super.key, required this.onFound});
+
+  final ValueChanged<String> onFound;
+
+  Future<void> _scan(BuildContext context) async {
+    final uid = await Navigator.of(context).push<String>(
+      MaterialPageRoute<String>(
+        builder: (scanContext) => ScanProfileScreen(
+          onFound: (uid) => Navigator.of(scanContext).pop(uid),
+        ),
+      ),
+    );
+    if (context.mounted && uid != null) onFound(uid);
+  }
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    tooltip: 'Quét QR bạn học',
+    onPressed: () => _scan(context),
+    icon: const Icon(PhosphorIconsRegular.scan),
+  );
+}
+
 class ScanProfileScreen extends StatefulWidget {
   const ScanProfileScreen({
     super.key,

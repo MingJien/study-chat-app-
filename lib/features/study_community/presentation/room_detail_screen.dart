@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../data/room_repository.dart';
@@ -46,6 +47,15 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _copyRoomCode(String code) async {
+    try {
+      await Clipboard.setData(ClipboardData(text: code));
+      _message('Đã sao chép mã phòng.');
+    } catch (_) {
+      _message('Không thể sao chép mã phòng. Vui lòng thử lại.');
+    }
   }
 
   Future<void> _perform(Future<void> Function() action) async {
@@ -428,6 +438,42 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
                     ),
                     onPressed: _locked ? null : _openDiscussion,
                     child: const Text('Vào thảo luận'),
+                  ),
+                ],
+                if (member != null || isOwner) ...[
+                  const SizedBox(height: 10),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: studyCommunityCardDecoration(theme),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Mã phòng', style: theme.textTheme.titleSmall),
+                        const SizedBox(height: 6),
+                        SelectableText(
+                          room.roomId,
+                          style: theme.textTheme.bodyMedium,
+                        ),
+                        const SizedBox(height: 6),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: OutlinedButton.icon(
+                            onPressed: () => _copyRoomCode(room.roomId),
+                            icon: const Icon(
+                              PhosphorIconsRegular.copy,
+                              size: 18,
+                            ),
+                            label: const Text('Sao chép mã phòng'),
+                          ),
+                        ),
+                        Text(
+                          'Gửi mã này để bạn học yêu cầu tham gia. Chủ phòng sẽ duyệt yêu cầu.',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
                 const SizedBox(height: 10),

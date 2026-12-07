@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:study_chat_app/features/study_community/study_community.dart';
 
@@ -52,6 +53,56 @@ void main() {
           onOpenDiscussion: open,
         ),
       );
+
+  testWidgets('owner and approved member can copy exact room code', (
+    tester,
+  ) async {
+    String? copied;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+          if (call.method == 'Clipboard.setData') {
+            copied = (call.arguments as Map)['text'] as String;
+          }
+          return null;
+        });
+    addTearDown(
+      () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+
+    await tester.pumpWidget(detail(uid: 'owner'));
+    expect(find.text('Mã phòng'), findsOneWidget);
+    expect(find.text(room.roomId), findsOneWidget);
+    await tester.ensureVisible(find.text('Sao chép mã phòng'));
+    await tester.tap(find.text('Sao chép mã phòng'));
+    await tester.pump();
+    expect(copied, room.roomId);
+    expect(find.text('Đã sao chép mã phòng.'), findsOneWidget);
+
+    await repository.joinRoom(room.roomId, currentUserId: 'member');
+    await repository.approveJoinRequest(
+      room.roomId,
+      'member',
+      currentUserId: 'owner',
+    );
+    await tester.pumpWidget(detail());
+    await tester.pump();
+    expect(find.text('Mã phòng'), findsOneWidget);
+    expect(find.text(room.roomId), findsOneWidget);
+  });
+
+  testWidgets('outsider and pending requester cannot view room code', (
+    tester,
+  ) async {
+    await tester.pumpWidget(detail());
+    expect(find.text('Mã phòng'), findsNothing);
+    expect(find.text(room.roomId), findsNothing);
+    expect(find.text('Sao chép mã phòng'), findsNothing);
+    await repository.joinRoom(room.roomId, currentUserId: 'member');
+    await tester.pump();
+    expect(find.text('Mã phòng'), findsNothing);
+    expect(find.text('Sao chép mã phòng'), findsNothing);
+  });
 
   testWidgets(
     'joins once, updates count, confirms/cancels leave and loses chat',

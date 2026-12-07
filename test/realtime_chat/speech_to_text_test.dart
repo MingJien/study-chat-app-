@@ -9,7 +9,8 @@ import 'package:study_chat_app/features/realtime_chat/domain/speech_input.dart';
 import 'package:study_chat_app/features/realtime_chat/presentation/chat_screen.dart';
 
 class _FakeChatRepository implements ChatRepository {
-  final sentMessages = <({String conversationId, String content, String? id})>[];
+  final sentMessages =
+      <({String conversationId, String content, String? id})>[];
   final _connection = StreamController<bool>.broadcast();
   var _nextId = 1;
 
@@ -67,8 +68,10 @@ class _FakeChatRepository implements ChatRepository {
   Future<void> markRead(String conversationId, ChatReadPoint point) async {}
 
   @override
-  Future<ChatCatchUp> catchUp(String conversationId, ChatReadPoint start) async =>
-      const ChatCatchUp([], limited: false);
+  Future<ChatCatchUp> catchUp(
+    String conversationId,
+    ChatReadPoint start,
+  ) async => const ChatCatchUp([], limited: false);
 
   @override
   Future<void> close() async {
@@ -95,6 +98,12 @@ class _FakeSpeechInputGateway implements SpeechInputGateway {
   int cancelCalls = 0;
   int disposeCalls = 0;
   String? lastLocaleId;
+  bool emitDoneOnStop = true;
+  Completer<void>? initializeGate;
+  Completer<void>? cancelGate;
+  void Function(SpeechInputUpdate update)? priorResult;
+  void Function(String status)? priorStatus;
+  void Function(String errorCode)? priorError;
 
   void Function(String status)? _onStatus;
   void Function(String errorCode)? _onError;
@@ -106,8 +115,11 @@ class _FakeSpeechInputGateway implements SpeechInputGateway {
     required void Function(String errorCode) onError,
   }) async {
     initializeCalls++;
+    priorStatus = _onStatus;
+    priorError = _onError;
     _onStatus = onStatus;
     _onError = onError;
+    await initializeGate?.future;
     return available;
   }
 
@@ -124,17 +136,20 @@ class _FakeSpeechInputGateway implements SpeechInputGateway {
   }) async {
     listenCalls++;
     lastLocaleId = localeId;
+    priorResult = _onResult;
     _onResult = onResult;
   }
 
   @override
   Future<void> stop() async {
     stopCalls++;
+    if (emitDoneOnStop) _onStatus?.call('done');
   }
 
   @override
   Future<void> cancel() async {
     cancelCalls++;
+    await cancelGate?.future;
   }
 
   @override
@@ -143,7 +158,9 @@ class _FakeSpeechInputGateway implements SpeechInputGateway {
   }
 
   void emitResult(String words, {bool isFinal = false}) {
-    _onResult?.call(SpeechInputUpdate(recognizedWords: words, isFinal: isFinal));
+    _onResult?.call(
+      SpeechInputUpdate(recognizedWords: words, isFinal: isFinal),
+    );
   }
 
   void emitStatus(String status) {
@@ -170,35 +187,47 @@ void main() {
   });
 
   group('Speech input domain helpers', () {
-    test('selectPreferredSpeechLocale prioritizes vi_VN, then vi*, then system', () {
-      expect(
-        selectPreferredSpeechLocale(const [
-          SpeechLocaleInfo(localeId: 'en_US', name: 'English'),
-          SpeechLocaleInfo(localeId: 'vi-VN', name: 'Vietnamese'),
-        ], systemLocaleId: 'en_US'),
-        'vi-VN',
-      );
-      expect(
-        selectPreferredSpeechLocale(const [
-          SpeechLocaleInfo(localeId: 'en_US', name: 'English'),
-          SpeechLocaleInfo(localeId: 'vi', name: 'Vietnamese'),
-        ], systemLocaleId: 'en_US'),
-        'vi',
-      );
-      expect(
-        selectPreferredSpeechLocale(const [
-          SpeechLocaleInfo(localeId: 'ja_JP', name: 'Japanese'),
-        ], systemLocaleId: 'en_GB'),
-        'en_GB',
-      );
-      expect(selectPreferredSpeechLocale(const []), isNull);
-    });
+    test(
+      'selectPreferredSpeechLocale prioritizes vi_VN, then vi*, then system',
+      () {
+        expect(
+          selectPreferredSpeechLocale(const [
+            SpeechLocaleInfo(localeId: 'en_US', name: 'English'),
+            SpeechLocaleInfo(localeId: 'vi-VN', name: 'Vietnamese'),
+          ], systemLocaleId: 'en_US'),
+          'vi-VN',
+        );
+        expect(
+          selectPreferredSpeechLocale(const [
+            SpeechLocaleInfo(localeId: 'en_US', name: 'English'),
+            SpeechLocaleInfo(localeId: 'vi', name: 'Vietnamese'),
+          ], systemLocaleId: 'en_US'),
+          'vi',
+        );
+        expect(
+          selectPreferredSpeechLocale(const [
+            SpeechLocaleInfo(localeId: 'ja_JP', name: 'Japanese'),
+          ], systemLocaleId: 'en_GB'),
+          'en_GB',
+        );
+        expect(selectPreferredSpeechLocale(const []), isNull);
+      },
+    );
 
     test('mergeSpeechIntoDraft preserves draft spacing and clamps to 500 without splitting clusters', () {
       expect(mergeSpeechIntoDraft('', '  xin chào ').text, 'xin chào');
-      expect(mergeSpeechIntoDraft('Chào bạn', 'học nhóm').text, 'Chào bạn học nhóm');
-      expect(mergeSpeechIntoDraft('Chào bạn ', 'học nhóm').text, 'Chào bạn học nhóm');
-      expect(mergeSpeechIntoDraft('Chào bạn\n', 'học nhóm').text, 'Chào bạn\nhọc nhóm');
+      expect(
+        mergeSpeechIntoDraft('Chào bạn', 'học nhóm').text,
+        'Chào bạn học nhóm',
+      );
+      expect(
+        mergeSpeechIntoDraft('Chào bạn ', 'học nhóm').text,
+        'Chào bạn học nhóm',
+      );
+      expect(
+        mergeSpeechIntoDraft('Chào bạn\n', 'học nhóm').text,
+        'Chào bạn\nhọc nhóm',
+      );
       expect(mergeSpeechIntoDraft('Giữ nguyên', '   ').text, 'Giữ nguyên');
 
       final emojiBase = 'a' * 499;
@@ -214,33 +243,240 @@ void main() {
   });
 
   group('ChatScreen speech-to-text composer', () {
-    testWidgets('starts listening with vi_VN and renders cleanly at 320px width', (
+    testWidgets('notListening retains late final recognition result', (
       tester,
     ) async {
-      tester.view.physicalSize = const Size(320, 640);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-
       final repo = _FakeChatRepository();
       final speech = _FakeSpeechInputGateway();
       addTearDown(repo.close);
-
       await tester.pumpWidget(_buildChatTestApp(repo, speech));
       await tester.pump();
-
       await tester.tap(find.byKey(const ValueKey('chat_composer_mic_button')));
       await tester.pump();
-
-      expect(speech.initializeCalls, 1);
-      expect(speech.listenCalls, 1);
-      expect(speech.lastLocaleId, 'vi_VN');
-      expect(find.byKey(const ValueKey('chat_speech_status_bar')), findsOneWidget);
-      expect(find.text('Đang nghe tiếng Việt…'), findsOneWidget);
-      expect(find.byKey(const ValueKey('chat_speech_cancel_button')), findsOneWidget);
-      expect(find.byKey(const ValueKey('chat_speech_stop_button')), findsOneWidget);
-      expect(tester.takeException(), isNull);
+      speech.emitStatus('notListening');
+      await tester.pump();
+      expect(find.text('Đang xử lý giọng nói…'), findsOneWidget);
+      speech.emitResult('xin chào', isFinal: true);
+      speech.emitStatus('done');
+      await tester.pump();
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        'xin chào',
+      );
+      expect(
+        find.byKey(const ValueKey('chat_speech_status_bar')),
+        findsNothing,
+      );
     });
+
+    testWidgets('manual stop waits for late final and blocks duplicate start', (
+      tester,
+    ) async {
+      final repo = _FakeChatRepository();
+      final speech = _FakeSpeechInputGateway()..emitDoneOnStop = false;
+      addTearDown(repo.close);
+      await tester.pumpWidget(_buildChatTestApp(repo, speech));
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('chat_composer_mic_button')));
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('chat_speech_stop_button')));
+      await tester.pump();
+      expect(speech.stopCalls, 1);
+      expect(find.text('Đang xử lý giọng nói…'), findsOneWidget);
+      expect(
+        tester
+            .widget<IconButton>(
+              find.byKey(const ValueKey('chat_composer_mic_button')),
+            )
+            .onPressed,
+        isNull,
+      );
+      speech.emitResult('văn bản cuối', isFinal: true);
+      await tester.pump();
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        'văn bản cuối',
+      );
+      expect(
+        find.byKey(const ValueKey('chat_speech_status_bar')),
+        findsNothing,
+      );
+    });
+
+    testWidgets('cancel ignores late result and previous session callback', (
+      tester,
+    ) async {
+      final repo = _FakeChatRepository();
+      final speech = _FakeSpeechInputGateway()..emitDoneOnStop = false;
+      addTearDown(repo.close);
+      await tester.pumpWidget(_buildChatTestApp(repo, speech));
+      await tester.pump();
+      await tester.enterText(find.byType(TextField), 'Nháp');
+      await tester.tap(find.byKey(const ValueKey('chat_composer_mic_button')));
+      await tester.pump();
+      speech.emitResult('tạm');
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('chat_speech_cancel_button')));
+      await tester.pump();
+      speech.emitResult('muộn', isFinal: true);
+      await tester.pump();
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        'Nháp',
+      );
+      await tester.tap(find.byKey(const ValueKey('chat_composer_mic_button')));
+      await tester.pump();
+      speech.priorResult?.call(
+        const SpeechInputUpdate(recognizedWords: 'cũ', isFinal: true),
+      );
+      speech.priorStatus?.call('done');
+      speech.priorError?.call('error_network');
+      await tester.pump();
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        'Nháp',
+      );
+      expect(
+        find.byKey(const ValueKey('chat_speech_status_bar')),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('send waits for final result and sends only once', (
+      tester,
+    ) async {
+      final repo = _FakeChatRepository();
+      final speech = _FakeSpeechInputGateway()..emitDoneOnStop = false;
+      addTearDown(repo.close);
+      await tester.pumpWidget(_buildChatTestApp(repo, speech));
+      await tester.pump();
+      await tester.enterText(find.byType(TextField), 'Nháp');
+      await tester.tap(find.byKey(const ValueKey('chat_composer_mic_button')));
+      await tester.pump();
+      await tester.tap(find.byTooltip('Gửi tin nhắn'));
+      await tester.pump();
+      expect(repo.sentMessages, isEmpty);
+      speech.emitResult('đã nói', isFinal: true);
+      speech.emitStatus('done');
+      await tester.pump();
+      expect(repo.sentMessages, hasLength(1));
+      expect(repo.sentMessages.single.content, 'Nháp đã nói');
+    });
+
+    testWidgets('cancel during pending send does not send restored draft', (
+      tester,
+    ) async {
+      final repo = _FakeChatRepository();
+      final speech = _FakeSpeechInputGateway()..emitDoneOnStop = false;
+      addTearDown(repo.close);
+      await tester.pumpWidget(_buildChatTestApp(repo, speech));
+      await tester.pump();
+      await tester.enterText(find.byType(TextField), 'Nháp');
+      await tester.tap(find.byKey(const ValueKey('chat_composer_mic_button')));
+      await tester.pump();
+      await tester.tap(find.byTooltip('Gửi tin nhắn'));
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('chat_speech_cancel_button')));
+      await tester.pump();
+      speech.emitResult('muộn', isFinal: true);
+      await tester.pump();
+      expect(repo.sentMessages, isEmpty);
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        'Nháp',
+      );
+    });
+
+    testWidgets('background during initialization prevents late mic start', (
+      tester,
+    ) async {
+      final repo = _FakeChatRepository();
+      final speech = _FakeSpeechInputGateway()
+        ..initializeGate = Completer<void>();
+      addTearDown(repo.close);
+      addTearDown(
+        () => tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        ),
+      );
+      await tester.pumpWidget(_buildChatTestApp(repo, speech));
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('chat_composer_mic_button')));
+      await tester.pump();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
+      speech.initializeGate!.complete();
+      await tester.pump();
+      expect(speech.listenCalls, 0);
+      expect(speech.cancelCalls, 1);
+    });
+
+    testWidgets('late final timeout allows retry and keeps partial draft', (
+      tester,
+    ) async {
+      final repo = _FakeChatRepository();
+      final speech = _FakeSpeechInputGateway()..emitDoneOnStop = false;
+      addTearDown(repo.close);
+      await tester.pumpWidget(_buildChatTestApp(repo, speech));
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('chat_composer_mic_button')));
+      await tester.pump();
+      speech.emitResult('bản nháp một phần');
+      speech.emitStatus('notListening');
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 4));
+      expect(
+        find.byKey(const ValueKey('chat_speech_status_bar')),
+        findsNothing,
+      );
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        'bản nháp một phần',
+      );
+      await tester.tap(find.byKey(const ValueKey('chat_composer_mic_button')));
+      await tester.pump();
+      expect(speech.listenCalls, 2);
+    });
+
+    testWidgets(
+      'starts listening with vi_VN and renders cleanly at 320px width',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 640);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final repo = _FakeChatRepository();
+        final speech = _FakeSpeechInputGateway();
+        addTearDown(repo.close);
+
+        await tester.pumpWidget(_buildChatTestApp(repo, speech));
+        await tester.pump();
+
+        await tester.tap(
+          find.byKey(const ValueKey('chat_composer_mic_button')),
+        );
+        await tester.pump();
+
+        expect(speech.initializeCalls, 1);
+        expect(speech.listenCalls, 1);
+        expect(speech.lastLocaleId, 'vi_VN');
+        expect(
+          find.byKey(const ValueKey('chat_speech_status_bar')),
+          findsOneWidget,
+        );
+        expect(find.text('Đang nghe tiếng Việt…'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('chat_speech_cancel_button')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('chat_speech_stop_button')),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
 
     testWidgets(
       'merges partial and final results into draft, enforces 500-char cap, and never auto-sends',
@@ -253,7 +489,9 @@ void main() {
         await tester.pump();
 
         await tester.enterText(find.byType(TextField), 'Xin chào');
-        await tester.tap(find.byKey(const ValueKey('chat_composer_mic_button')));
+        await tester.tap(
+          find.byKey(const ValueKey('chat_composer_mic_button')),
+        );
         await tester.pump();
 
         speech.emitResult('nhóm');
@@ -275,7 +513,9 @@ void main() {
         expect(field.controller!.text, 'Xin chào nhóm học tập');
         expect(repo.sentMessages, isEmpty);
 
-        await tester.tap(find.byKey(const ValueKey('chat_composer_mic_button')));
+        await tester.tap(
+          find.byKey(const ValueKey('chat_composer_mic_button')),
+        );
         await tester.pump();
         speech.emitResult('x' * 520, isFinal: true);
         await tester.pump();
@@ -296,101 +536,113 @@ void main() {
       },
     );
 
-    testWidgets('cancel restores original draft while stop keeps dictated text', (
-      tester,
-    ) async {
-      final repo = _FakeChatRepository();
-      final speech = _FakeSpeechInputGateway();
-      addTearDown(repo.close);
+    testWidgets(
+      'cancel restores original draft while stop keeps dictated text',
+      (tester) async {
+        final repo = _FakeChatRepository();
+        final speech = _FakeSpeechInputGateway();
+        addTearDown(repo.close);
 
-      await tester.pumpWidget(_buildChatTestApp(repo, speech));
-      await tester.pump();
+        await tester.pumpWidget(_buildChatTestApp(repo, speech));
+        await tester.pump();
 
-      await tester.enterText(find.byType(TextField), 'Bản nháp gốc');
-      await tester.tap(find.byKey(const ValueKey('chat_composer_mic_button')));
-      await tester.pump();
+        await tester.enterText(find.byType(TextField), 'Bản nháp gốc');
+        await tester.tap(
+          find.byKey(const ValueKey('chat_composer_mic_button')),
+        );
+        await tester.pump();
 
-      speech.emitResult('phần nói nhầm');
-      await tester.pump();
-      expect(
-        tester.widget<TextField>(find.byType(TextField)).controller!.text,
-        'Bản nháp gốc phần nói nhầm',
-      );
+        speech.emitResult('phần nói nhầm');
+        await tester.pump();
+        expect(
+          tester.widget<TextField>(find.byType(TextField)).controller!.text,
+          'Bản nháp gốc phần nói nhầm',
+        );
 
-      await tester.tap(find.byKey(const ValueKey('chat_speech_cancel_button')));
-      await tester.pump();
-      expect(speech.cancelCalls, 1);
-      expect(
-        find.byKey(const ValueKey('chat_speech_status_bar')),
-        findsNothing,
-      );
-      expect(
-        tester.widget<TextField>(find.byType(TextField)).controller!.text,
-        'Bản nháp gốc',
-      );
+        await tester.tap(
+          find.byKey(const ValueKey('chat_speech_cancel_button')),
+        );
+        await tester.pump();
+        expect(speech.cancelCalls, 1);
+        expect(
+          find.byKey(const ValueKey('chat_speech_status_bar')),
+          findsNothing,
+        );
+        expect(
+          tester.widget<TextField>(find.byType(TextField)).controller!.text,
+          'Bản nháp gốc',
+        );
 
-      await tester.tap(find.byKey(const ValueKey('chat_composer_mic_button')));
-      await tester.pump();
-      speech.emitResult('phần giữ lại', isFinal: true);
-      await tester.pump();
+        await tester.tap(
+          find.byKey(const ValueKey('chat_composer_mic_button')),
+        );
+        await tester.pump();
+        speech.emitResult('phần giữ lại', isFinal: true);
+        await tester.pump();
 
-      await tester.tap(find.byKey(const ValueKey('chat_speech_stop_button')));
-      await tester.pump();
-      expect(speech.stopCalls, 1);
-      expect(
-        find.byKey(const ValueKey('chat_speech_status_bar')),
-        findsNothing,
-      );
-      expect(
-        tester.widget<TextField>(find.byType(TextField)).controller!.text,
-        'Bản nháp gốc phần giữ lại',
-      );
-      expect(repo.sentMessages, isEmpty);
-    });
+        await tester.tap(find.byKey(const ValueKey('chat_speech_stop_button')));
+        await tester.pump();
+        expect(speech.stopCalls, 1);
+        expect(
+          find.byKey(const ValueKey('chat_speech_status_bar')),
+          findsNothing,
+        );
+        expect(
+          tester.widget<TextField>(find.byType(TextField)).controller!.text,
+          'Bản nháp gốc phần giữ lại',
+        );
+        expect(repo.sentMessages, isEmpty);
+      },
+    );
 
-    testWidgets('shows friendly error when unavailable and disposes speech gateway on exit', (
-      tester,
-    ) async {
-      final repo = _FakeChatRepository();
-      final unavailableSpeech = _FakeSpeechInputGateway(available: false);
-      addTearDown(repo.close);
+    testWidgets(
+      'shows friendly error when unavailable and disposes speech gateway on exit',
+      (tester) async {
+        final repo = _FakeChatRepository();
+        final unavailableSpeech = _FakeSpeechInputGateway(available: false);
+        addTearDown(repo.close);
 
-      await tester.pumpWidget(_buildChatTestApp(repo, unavailableSpeech));
-      await tester.pump();
+        await tester.pumpWidget(_buildChatTestApp(repo, unavailableSpeech));
+        await tester.pump();
 
-      await tester.enterText(find.byType(TextField), 'Nháp an toàn');
-      await tester.tap(find.byKey(const ValueKey('chat_composer_mic_button')));
-      await tester.pump();
+        await tester.enterText(find.byType(TextField), 'Nháp an toàn');
+        await tester.tap(
+          find.byKey(const ValueKey('chat_composer_mic_button')),
+        );
+        await tester.pump();
 
-      expect(
-        find.text(
-          'Thiết bị không hỗ trợ nhập giọng nói hoặc chưa cấp quyền micro.',
-        ),
-        findsOneWidget,
-      );
-      expect(
-        tester.widget<TextField>(find.byType(TextField)).controller!.text,
-        'Nháp an toàn',
-      );
+        expect(
+          find.text(
+            'Thiết bị không hỗ trợ nhập giọng nói hoặc chưa cấp quyền micro.',
+          ),
+          findsOneWidget,
+        );
+        expect(
+          tester.widget<TextField>(find.byType(TextField)).controller!.text,
+          'Nháp an toàn',
+        );
 
-      final activeSpeech = _FakeSpeechInputGateway();
-      await tester.pumpWidget(_buildChatTestApp(repo, activeSpeech));
-      await tester.pump();
+        final activeSpeech = _FakeSpeechInputGateway();
+        await tester.pumpWidget(_buildChatTestApp(repo, activeSpeech));
+        await tester.pump();
 
-      expect(unavailableSpeech.disposeCalls, 1);
-      await tester.tap(find.byKey(const ValueKey('chat_composer_mic_button')));
-      await tester.pump();
-      activeSpeech.emitError('error_permission');
-      await tester.pump();
-      expect(
-        find.text('Chưa cấp quyền micro để nhập bằng giọng nói.'),
-        findsOneWidget,
-      );
+        expect(unavailableSpeech.disposeCalls, 1);
+        await tester.tap(
+          find.byKey(const ValueKey('chat_composer_mic_button')),
+        );
+        await tester.pump();
+        activeSpeech.emitError('error_permission');
+        await tester.pump();
+        expect(
+          find.text('Chưa cấp quyền micro để nhập bằng giọng nói.'),
+          findsOneWidget,
+        );
 
-      await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pump();
-      expect(activeSpeech.disposeCalls, 1);
-      expect(tester.takeException(), isNull);
-    });
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+        expect(activeSpeech.disposeCalls, 1);
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 }

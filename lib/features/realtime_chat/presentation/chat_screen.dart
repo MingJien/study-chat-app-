@@ -102,8 +102,15 @@ class _ChatScreenState extends State<ChatScreen> {
   late SpeechInputGateway speech = widget.speechInput ?? DeviceSpeechInput();
   bool speechInitializing = false,
       speechListening = false,
+      speechProcessing = false,
+      speechStopping = false,
+      speechCanceling = false,
+      speechHadResult = false,
       speechTruncated = false,
       speechLocaleResolved = false;
+  int speechSession = 0, speechCancelEpoch = 0;
+  Completer<void>? speechSessionDone;
+  Timer? speechFinalTimer;
   String? speechLocaleId;
   String speechPreSessionDraft = '',
       speechUtteranceBase = '',
@@ -116,7 +123,14 @@ class _ChatScreenState extends State<ChatScreen> {
     input.addListener(saveDraft);
     unawaited(restoreDraft());
     lifecycle = AppLifecycleListener(
-      onStateChange: (_) {
+      onStateChange: (state) {
+        if (state == AppLifecycleState.hidden ||
+            state == AppLifecycleState.paused ||
+            state == AppLifecycleState.detached) {
+          if (speechInitializing || speechListening || speechProcessing) {
+            unawaited(cancelSpeechInput(restoreDraft: false));
+          }
+        }
         if (mounted) setState(() {});
       },
     );
@@ -146,9 +160,9 @@ class _ChatScreenState extends State<ChatScreen> {
   void didUpdateWidget(ChatScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.speechInput != widget.speechInput) {
-      speechInitializing = false;
-      speechListening = false;
-      speechTruncated = false;
+      finishSpeechSession(notify: false);
+      speechStopping = false;
+      speechCanceling = false;
       speechLocaleResolved = false;
       speechLocaleId = null;
       unawaited(speech.dispose());
@@ -158,6 +172,7 @@ class _ChatScreenState extends State<ChatScreen> {
 
   @override
   void dispose() {
+    finishSpeechSession(notify: false);
     unawaited(speech.dispose());
     input.dispose();
     searchDelay?.cancel();
@@ -223,19 +238,21 @@ class _ChatScreenState extends State<ChatScreen> {
 
   Future<void> send() async {
     if (sending || !repo.online || input.text.trim().isEmpty) return;
-    if (speechListening) {
-      await stopSpeechInput();
-      if (!mounted) return;
-    }
-    final content = input.text;
+    setState(() => sending = true);
+    final cancelEpoch = speechCancelEpoch;
     try {
+      if (speechListening || speechProcessing) {
+        await stopSpeechInput();
+        if (!mounted || cancelEpoch != speechCancelEpoch) return;
+      }
+      final content = input.text;
+      if (content.trim().isEmpty) return;
       validateContent(content);
       if (retryId == null || retryText != content) {
         retryId = repo.newMessageId(chat.id);
         retryText = content;
       }
       setState(() {
-        sending = true;
         error = null;
         scrollToSentId = searching ? null : retryId;
       });
@@ -1249,7 +1266,8 @@ class _ChatScreenState extends State<ChatScreen> {
                       if (selectedMessages.isNotEmpty)
                         selectionControls(enabled)
                       else ...[
-                        if (speechListening) speechStatusBar(colors),
+                        if (speechListening || speechProcessing)
+                          speechStatusBar(colors),
                         Padding(
                           padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
                           child: Row(

@@ -117,17 +117,6 @@ class _ContactsScreenState extends State<ContactsScreen> {
     }
   }
 
-  Future<void> _scan() async {
-    final uid = await Navigator.of(context).push<String>(
-      MaterialPageRoute(
-        builder: (scanContext) => ScanProfileScreen(
-          onFound: (uid) => Navigator.of(scanContext).pop(uid),
-        ),
-      ),
-    );
-    if (mounted && uid != null) widget.onOpenProfile(uid);
-  }
-
   Future<void> _refresh() async {
     final uid = widget.api.currentUser?.uid;
     if (uid == null) return;
@@ -358,11 +347,7 @@ class _ContactsScreenState extends State<ContactsScreen> {
       appBar: AppBar(
         title: const Text('Bạn học'),
         actions: [
-          IconButton(
-            tooltip: 'Quét QR bạn học',
-            onPressed: _scan,
-            icon: const Icon(PhosphorIconsRegular.scan),
-          ),
+          ProfileQrScanButton(onFound: widget.onOpenProfile),
           IconButton(
             tooltip: 'Tìm sinh viên',
             onPressed: widget.onSearch,

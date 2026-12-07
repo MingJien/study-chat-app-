@@ -1,5 +1,9 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
+
+import '../../study_community/data/home_banner_store.dart';
 
 import '../domain/contracts.dart';
 import '../domain/models.dart';
@@ -43,6 +47,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   void initState() {
     super.initState();
     _load();
+    HomeBannerStore.instance.load(widget.uid);
   }
 
   @override
@@ -54,6 +59,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       _saved = false;
       _contactError = null;
       _load();
+      HomeBannerStore.instance.load(widget.uid);
     }
   }
 
@@ -208,79 +214,61 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   const SizedBox(height: 24),
-                  Container(
-                    padding: const EdgeInsets.all(28),
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [
-                          colors.primaryContainer.withValues(alpha: .65),
-                          colors.secondaryContainer.withValues(alpha: .3),
-                        ],
-                      ),
-                      borderRadius: BorderRadius.circular(24),
-                      border: Border.all(
-                        color: colors.outlineVariant.withValues(alpha: .5),
-                      ),
-                    ),
-                    child: Column(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(5),
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: colors.surface.withValues(alpha: .8),
-                          ),
-                          child: StudentAvatar(
-                            avatarId: profile.avatarId,
-                            api: widget.api,
-                            uid: profile.uid,
-                            radius: 44,
-                          ),
-                        ),
-                        const SizedBox(height: 18),
-                        Text(
-                          profile.displayName,
-                          textAlign: TextAlign.center,
-                          style: Theme.of(context).textTheme.headlineSmall
-                              ?.copyWith(fontWeight: FontWeight.w700),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          profile.className.isEmpty
-                              ? 'Sinh viên'
-                              : profile.className,
-                          textAlign: TextAlign.center,
-                        ),
-                      ],
+                  ListenableBuilder(
+                    listenable: HomeBannerStore.instance,
+                    builder: (context, child) => _ProfileHeader(
+                      profile: profile,
+                      api: widget.api,
+                      bannerBytes: HomeBannerStore.instance.peek(profile.uid),
                     ),
                   ),
                   const SectionLabel(
                     'Thông tin cá nhân',
                     'Cùng hiểu nhau để học tập tốt hơn.',
                   ),
-                  if (own) ...[
-                    _InfoRow(PhosphorIconsRegular.at, 'Email', profile.email),
-                    const SizedBox(height: 16),
-                  ],
-                  _InfoRow(
-                    PhosphorIconsRegular.graduationCap,
-                    'Lớp / ngành',
-                    profile.className.isEmpty
-                        ? 'Chưa cập nhật'
-                        : profile.className,
-                  ),
-                  if (own) ...[
-                    const SizedBox(height: 16),
-                    _InfoRow(
-                      PhosphorIconsRegular.textAlignLeft,
-                      'Giới thiệu',
-                      profile.bio.isEmpty
-                          ? 'Chưa có lời giới thiệu.'
-                          : profile.bio,
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: colors.surfaceContainerLow,
+                      borderRadius: BorderRadius.circular(18),
                     ),
-                  ],
+                    child: Padding(
+                      padding: const EdgeInsets.all(18),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (own) ...[
+                            _InfoRow(
+                              PhosphorIconsRegular.at,
+                              'Email',
+                              profile.email,
+                            ),
+                            const SizedBox(height: 12),
+                            Divider(color: colors.outlineVariant),
+                            const SizedBox(height: 12),
+                          ],
+                          _InfoRow(
+                            PhosphorIconsRegular.graduationCap,
+                            'Lớp / ngành',
+                            profile.className.isEmpty
+                                ? 'Chưa cập nhật'
+                                : profile.className,
+                          ),
+                          if (own) ...[
+                            const SizedBox(height: 12),
+                            Divider(color: colors.outlineVariant),
+                            const SizedBox(height: 12),
+                            _InfoRow(
+                              PhosphorIconsRegular.textAlignLeft,
+                              'Giới thiệu',
+                              profile.bio.isEmpty
+                                  ? 'Chưa có lời giới thiệu.'
+                                  : profile.bio,
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
                   const SizedBox(height: 28),
                   if (own) ...[
                     BusyButton(
@@ -315,7 +303,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ),
                     if (widget.api is AuthContactsEnhancements &&
                         (widget.api as AuthContactsEnhancements)
-                            .supportsAccountSecurity)
+                            .supportsAccountSecurity) ...[
+                      const SizedBox(height: 12),
                       OutlinedButton.icon(
                         onPressed: _busy
                             ? null
@@ -330,6 +319,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           'An toàn tài khoản · Email và mật khẩu',
                         ),
                       ),
+                    ],
                     const SizedBox(height: 12),
                     OutlinedButton(
                       onPressed: _busy
@@ -414,6 +404,107 @@ class _ProfileScreenState extends State<ProfileScreen> {
       ),
     ),
   );
+}
+
+class _ProfileHeader extends StatelessWidget {
+  const _ProfileHeader({
+    required this.profile,
+    required this.api,
+    required this.bannerBytes,
+  });
+
+  final StudentProfile profile;
+  final AuthContactsApi api;
+  final Uint8List? bannerBytes;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final fallback = Container(
+      key: const ValueKey('profile-header-fallback'),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            colors.primaryContainer.withValues(alpha: .65),
+            colors.secondaryContainer.withValues(alpha: .3),
+          ],
+        ),
+        border: Border.all(color: colors.outlineVariant.withValues(alpha: .5)),
+      ),
+      child: _content(context, hasImage: false),
+    );
+    final bytes = bannerBytes;
+    return ClipRRect(
+      key: const ValueKey('profile-header'),
+      borderRadius: BorderRadius.circular(24),
+      child: bytes == null
+          ? fallback
+          : Image.memory(
+              bytes,
+              key: ValueKey(profile.uid),
+              fit: BoxFit.cover,
+              gaplessPlayback: false,
+              frameBuilder: (context, image, frame, wasSynchronouslyLoaded) {
+                if (frame == null && !wasSynchronouslyLoaded) return fallback;
+                return Stack(
+                  children: [
+                    Positioned.fill(child: image),
+                    Positioned.fill(
+                      child: ColoredBox(
+                        color: Colors.black.withValues(alpha: .48),
+                      ),
+                    ),
+                    _content(context, hasImage: true),
+                  ],
+                );
+              },
+              errorBuilder: (context, error, stackTrace) => fallback,
+            ),
+    );
+  }
+
+  Widget _content(BuildContext context, {required bool hasImage}) {
+    final colors = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 28),
+      child: Column(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(5),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: colors.surface.withValues(alpha: hasImage ? .95 : .8),
+            ),
+            child: StudentAvatar(
+              avatarId: profile.avatarId,
+              api: api,
+              uid: profile.uid,
+              radius: 44,
+            ),
+          ),
+          const SizedBox(height: 18),
+          Text(
+            profile.displayName,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+              fontWeight: FontWeight.w700,
+              color: hasImage ? Colors.white : colors.onSurface,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            profile.className.isEmpty ? 'Sinh viên' : profile.className,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: hasImage ? Colors.white : colors.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _InfoRow extends StatelessWidget {
@@ -804,7 +895,9 @@ class _ContactPreferencePanelState extends State<ContactPreferencePanel> {
           OutlinedButton.icon(
             onPressed: _saving ? null : () => _save(favorite: !value.favorite),
             icon: Icon(
-              value.favorite ? PhosphorIconsFill.star : PhosphorIconsRegular.star,
+              value.favorite
+                  ? PhosphorIconsFill.star
+                  : PhosphorIconsRegular.star,
             ),
             label: Text(
               value.favorite ? 'Đã thêm vào yêu thích' : 'Thêm vào yêu thích',

@@ -213,7 +213,10 @@ class ChatRepository implements ChatApi {
   }
 
   @override
-  Stream<ChatPageData> watchMessages(String conversationId, ChatType type) {
+  Stream<ChatPageData> watchMessages(
+    String conversationId,
+    ChatType type,
+  ) async* {
     _check();
     Stream<ChatPageData> live() =>
         Rx.combineLatest2(
@@ -234,7 +237,7 @@ class ChatRepository implements ChatApi {
           );
           return page;
         });
-    return connection.switchMap((connected) {
+    yield* connection.switchMap((connected) {
       if (!connected) {
         return Stream.fromFuture(
           getCachedMessages(conversationId)

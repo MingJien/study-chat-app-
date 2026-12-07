@@ -160,15 +160,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                 separatorBuilder: (_, _) => const SizedBox(height: 7),
                 itemBuilder: (_, i) {
                   final r = items[i];
-                  return Material(
-                    color: colors.surfaceContainerLow,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                      side: BorderSide(
-                        color: colors.outlineVariant.withValues(alpha: 0.5),
-                      ),
-                    ),
-                    clipBehavior: Clip.antiAlias,
+                  return ConversationCardSurface(
                     child: ListTile(
                       leading: ChatAvatar(
                         r.title,
@@ -305,6 +297,41 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Keeps the conversation tile clipped while painting its shadow outside it.
+class ConversationCardSurface extends StatelessWidget {
+  const ConversationCardSurface({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: isDark ? 0.16 : 0.06),
+            blurRadius: isDark ? 10 : 12,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Material(
+        color: colors.surfaceContainerLow,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: colors.outlineVariant.withValues(alpha: 0.5)),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: child,
+      ),
     );
   }
 }

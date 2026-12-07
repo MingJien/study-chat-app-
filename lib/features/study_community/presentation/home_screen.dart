@@ -26,7 +26,7 @@ class _HomeCornerDecoration extends StatelessWidget {
           builder: (context, constraints) => Align(
             alignment: Alignment.topRight,
             child: SizedBox(
-              width: 136,
+              width: 190,
               height: constraints.maxHeight,
               child: CustomPaint(
                 painter: _HomeCornerPainter(
@@ -64,16 +64,16 @@ class _HomeCornerPainter extends CustomPainter {
     final h = size.height;
     // The bottom edge bends upward to leave the page title untouched.
     final basePath = Path()
-      ..moveTo(w * .27, 0)
-      ..cubicTo(w * .48, h * .17, w * .32, h * .45, w * .62, h * .61)
-      ..quadraticBezierTo(w * .86, h * .7, w, h * .78)
+      ..moveTo(w * .16, 0)
+      ..cubicTo(w * .36, h * .17, w * .28, h * .45, w * .59, h * .61)
+      ..quadraticBezierTo(w * .84, h * .7, w, h * .78)
       ..lineTo(w, 0)
       ..close();
     canvas.drawPath(basePath, Paint()..color = base);
 
     final middlePath = Path()
-      ..moveTo(w * .44, 0)
-      ..cubicTo(w * .56, h * .27, w * .5, h * .38, w * .68, h * .46)
+      ..moveTo(w * .35, 0)
+      ..cubicTo(w * .48, h * .27, w * .45, h * .38, w * .66, h * .46)
       ..quadraticBezierTo(w * .84, h * .52, w, h * .46)
       ..lineTo(w, 0)
       ..close();
@@ -287,102 +287,116 @@ class _HomeScreenState extends State<HomeScreen> {
         .take(3)
         .toList();
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+      padding: const EdgeInsets.fromLTRB(0, 8, 0, 24),
       children: [
-        ListenableBuilder(
-          listenable: HomeBannerStore.instance,
-          builder: (context, child) => _GreetingBanner(
-            displayName: displayName,
-            avatarId: avatarId,
-            uid: widget.currentUserId,
-            bannerBytes: HomeBannerStore.instance.peek(widget.currentUserId),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: ListenableBuilder(
+            listenable: HomeBannerStore.instance,
+            builder: (context, child) => _GreetingBanner(
+              displayName: displayName,
+              avatarId: avatarId,
+              uid: widget.currentUserId,
+              bannerBytes: HomeBannerStore.instance.peek(widget.currentUserId),
+            ),
           ),
         ),
-        const SizedBox(height: 24),
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                'Lớp của bạn',
-                style: theme.textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SizedBox(height: 24),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Lớp của bạn',
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: _openRooms,
+                    child: const Text('Xem tất cả'),
+                  ),
+                ],
               ),
-            ),
-            TextButton(onPressed: _openRooms, child: const Text('Xem tất cả')),
-          ],
-        ),
-        const SizedBox(height: 8),
-        if (joinedRooms.isEmpty)
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: studyCommunityCardDecoration(theme),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('Bạn chưa tham gia phòng học nào'),
-                const SizedBox(height: 8),
-                FilledButton.icon(
+              const SizedBox(height: 8),
+              if (joinedRooms.isEmpty)
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: studyCommunityCardDecoration(theme),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Bạn chưa tham gia phòng học nào'),
+                      const SizedBox(height: 8),
+                      FilledButton.icon(
+                        onPressed: _openRooms,
+                        icon: const Icon(PhosphorIconsRegular.compass),
+                        label: const Text('Khám phá phòng'),
+                      ),
+                    ],
+                  ),
+                )
+              else
+                for (final room in joinedRooms) ...[
+                  StudyRoomCard(
+                    room: room,
+                    repository: widget.repository,
+                    currentUserId: widget.currentUserId,
+                    onOpenOverview: () => _openRoomDetail(room),
+                    onOpenDiscussion: widget.onOpenDiscussion,
+                  ),
+                  const SizedBox(height: 12),
+                ],
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Hội thoại gần đây',
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () => _invokeOrPreview(
+                      widget.onNavigateToChats,
+                      'Bản preview chưa nối danh sách Tin nhắn TV2.',
+                    ),
+                    child: const Text('Xem tất cả'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              if (widget.recentConversations.isEmpty)
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: studyCommunityCardDecoration(theme),
+                  child: const Text('Chưa có hội thoại gần đây.'),
+                )
+              else
+                for (final conversation in widget.recentConversations) ...[
+                  _ConversationTile(
+                    conversation: conversation,
+                    onTap: () => _openConversation(conversation),
+                  ),
+                  const SizedBox(height: 8),
+                ],
+              const SizedBox(height: 12),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
                   onPressed: _openRooms,
                   icon: const Icon(PhosphorIconsRegular.compass),
-                  label: const Text('Khám phá phòng'),
-                ),
-              ],
-            ),
-          )
-        else
-          for (final room in joinedRooms) ...[
-            StudyRoomCard(
-              room: room,
-              repository: widget.repository,
-              currentUserId: widget.currentUserId,
-              onOpenOverview: () => _openRoomDetail(room),
-              onOpenDiscussion: widget.onOpenDiscussion,
-            ),
-            const SizedBox(height: 12),
-          ],
-        const SizedBox(height: 16),
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                'Hội thoại gần đây',
-                style: theme.textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w700,
+                  label: const Text('Khám phá phòng học'),
                 ),
               ),
-            ),
-            TextButton(
-              onPressed: () => _invokeOrPreview(
-                widget.onNavigateToChats,
-                'Bản preview chưa nối danh sách Tin nhắn TV2.',
-              ),
-              child: const Text('Xem tất cả'),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        if (widget.recentConversations.isEmpty)
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: studyCommunityCardDecoration(theme),
-            child: const Text('Chưa có hội thoại gần đây.'),
-          )
-        else
-          for (final conversation in widget.recentConversations) ...[
-            _ConversationTile(
-              conversation: conversation,
-              onTap: () => _openConversation(conversation),
-            ),
-            const SizedBox(height: 8),
-          ],
-        const SizedBox(height: 12),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton.icon(
-            onPressed: _openRooms,
-            icon: const Icon(PhosphorIconsRegular.compass),
-            label: const Text('Khám phá phòng học'),
+            ],
           ),
         ),
       ],
@@ -604,7 +618,7 @@ class _GreetingBanner extends StatelessWidget {
     return ClipRRect(
       borderRadius: BorderRadius.circular(18),
       child: Container(
-        constraints: const BoxConstraints(minHeight: 88),
+        constraints: const BoxConstraints(minHeight: 112),
         decoration: BoxDecoration(
           color: colors.surfaceContainerLow,
           borderRadius: BorderRadius.circular(18),
@@ -637,7 +651,7 @@ class _GreetingBanner extends StatelessWidget {
               ),
             ],
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+              padding: const EdgeInsets.fromLTRB(16, 24, 16, 24),
               child: Row(
                 children: [
                   if (hasBanner)

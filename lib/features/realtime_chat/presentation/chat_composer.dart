@@ -135,28 +135,71 @@ extension _ChatComposer on _ChatScreenState {
     return 'Không thể nhận diện giọng nói lúc này. Hãy thử lại.';
   }
 
-  void onSpeechStatus(String status) {
-    if (!mounted) return;
-    if ((status == 'done' || status == 'notListening') && speechListening) {
+  /// A stopped microphone may still deliver its final transcript later.
+  void finishSpeechSession({String? message, bool notify = true}) {
+    speechSession++;
+    speechFinalTimer?.cancel();
+    speechFinalTimer = null;
+    final completion = speechSessionDone;
+    speechSessionDone = null;
+    if (mounted && notify) {
       refresh(() {
         speechListening = false;
+        speechProcessing = false;
+        speechInitializing = false;
         speechTruncated = false;
+        if (message != null) error = message;
       });
-    }
-  }
-
-  void onSpeechError(String code) {
-    if (!mounted) return;
-    refresh(() {
+    } else {
       speechListening = false;
+      speechProcessing = false;
       speechInitializing = false;
       speechTruncated = false;
-      error = readableSpeechError(code);
+    }
+    if (completion != null && !completion.isCompleted) completion.complete();
+  }
+
+  void waitForFinalSpeech(int session) {
+    speechFinalTimer?.cancel();
+    speechFinalTimer = Timer(const Duration(seconds: 3), () {
+      if (!mounted || session != speechSession) return;
+      finishSpeechSession(
+        message: speechHadResult
+            ? null
+            : 'Chưa nhận được văn bản. Hãy thử nói lại gần micro hơn.',
+      );
     });
   }
 
-  void onSpeechResult(SpeechInputUpdate update) {
-    if (!mounted || !speechListening) return;
+  void onSpeechStatus(int session, String status) {
+    if (!mounted || session != speechSession) return;
+    if (status == 'notListening' && !speechProcessing) {
+      refresh(() {
+        speechListening = false;
+        speechProcessing = true;
+      });
+      waitForFinalSpeech(session);
+    } else if (status == 'done') {
+      finishSpeechSession(
+        message: speechHadResult
+            ? null
+            : 'Chưa nhận được văn bản. Hãy thử nói lại gần micro hơn.',
+      );
+    }
+  }
+
+  void onSpeechError(int session, String code) {
+    if (!mounted || session != speechSession) return;
+    finishSpeechSession(message: readableSpeechError(code));
+  }
+
+  void onSpeechResult(int session, SpeechInputUpdate update) {
+    if (!mounted ||
+        session != speechSession ||
+        (!speechListening && !speechProcessing)) {
+      return;
+    }
+    if (update.recognizedWords.trim().isNotEmpty) speechHadResult = true;
     if (input.text != lastAppliedSpeechText) {
       speechUtteranceBase = input.text;
     }
@@ -172,37 +215,45 @@ extension _ChatComposer on _ChatScreenState {
     if (speechTruncated != merged.truncated) {
       refresh(() => speechTruncated = merged.truncated);
     }
+    if (update.isFinal && speechProcessing) finishSpeechSession();
   }
 
   Future<void> toggleSpeechInput() async {
-    if (speechInitializing) return;
+    if (speechInitializing ||
+        speechProcessing ||
+        speechStopping ||
+        speechCanceling) {
+      return;
+    }
     if (speechListening) {
       await stopSpeechInput();
       return;
     }
+    final session = ++speechSession;
+    speechSessionDone = Completer<void>();
+    speechHadResult = false;
     refresh(() {
       speechInitializing = true;
       error = null;
     });
     try {
       final ready = await speech.initialize(
-        onStatus: onSpeechStatus,
-        onError: onSpeechError,
+        onStatus: (status) => onSpeechStatus(session, status),
+        onError: (code) => onSpeechError(session, code),
       );
-      if (!mounted) return;
+      if (!mounted || session != speechSession) return;
       if (!ready) {
-        refresh(() {
-          speechInitializing = false;
-          speechListening = false;
-          error =
-              'Thiết bị không hỗ trợ nhập giọng nói hoặc chưa cấp quyền micro.';
-        });
+        finishSpeechSession(
+          message:
+              'Thiết bị không hỗ trợ nhập giọng nói hoặc chưa cấp quyền micro.',
+        );
         return;
       }
       if (!speechLocaleResolved) {
         final availableLocales = await speech.locales();
+        if (!mounted || session != speechSession) return;
         final sysLocale = await speech.systemLocaleId();
-        if (!mounted) return;
+        if (!mounted || session != speechSession) return;
         speechLocaleId = selectPreferredSpeechLocale(
           availableLocales,
           systemLocaleId: sysLocale,
@@ -217,56 +268,84 @@ extension _ChatComposer on _ChatScreenState {
         speechListening = true;
         speechTruncated = false;
       });
-      await speech.listen(localeId: speechLocaleId, onResult: onSpeechResult);
+      await speech.listen(
+        localeId: speechLocaleId,
+        onResult: (update) => onSpeechResult(session, update),
+      );
     } catch (_) {
-      if (!mounted) return;
-      refresh(() {
-        speechInitializing = false;
-        speechListening = false;
-        error = 'Không thể khởi động nhập giọng nói. Hãy thử lại.';
-      });
+      if (!mounted || session != speechSession) return;
+      finishSpeechSession(
+        message: 'Không thể khởi động nhập giọng nói. Hãy thử lại.',
+      );
     }
   }
 
   Future<void> stopSpeechInput() async {
-    if (mounted) {
-      refresh(() {
-        speechListening = false;
-        speechInitializing = false;
-        speechTruncated = false;
-      });
+    if (speechStopping || speechProcessing) {
+      await speechSessionDone?.future;
+      return;
     }
+    if (!speechListening) return;
+    final session = speechSession;
+    final completion = speechSessionDone;
+    speechStopping = true;
+    refresh(() {
+      speechListening = false;
+      speechProcessing = true;
+    });
+    waitForFinalSpeech(session);
     try {
       await speech.stop();
+      await completion?.future;
     } catch (_) {
-      // Ignore recognizer stop errors after updating UI state.
+      if (mounted && session == speechSession) {
+        finishSpeechSession(
+          message: 'Không thể kết thúc nhập giọng nói. Hãy thử lại.',
+        );
+      }
+    } finally {
+      if (mounted) {
+        refresh(() => speechStopping = false);
+      } else {
+        speechStopping = false;
+      }
     }
   }
 
-  Future<void> cancelSpeechInput() async {
+  Future<void> cancelSpeechInput({bool restoreDraft = true}) async {
+    if (speechCanceling) return;
+    speechCanceling = true;
+    speechCancelEpoch++;
     final restore = speechPreSessionDraft;
-    if (mounted) {
-      refresh(() {
-        speechListening = false;
-        speechInitializing = false;
-        speechTruncated = false;
-      });
+    finishSpeechSession();
+    if (restoreDraft && mounted) {
+      input.value = TextEditingValue(
+        text: restore,
+        selection: TextSelection.collapsed(offset: restore.length),
+      );
     }
-    input.value = TextEditingValue(
-      text: restore,
-      selection: TextSelection.collapsed(offset: restore.length),
-    );
     try {
       await speech.cancel();
     } catch (_) {
-      // Ignore recognizer cancel errors after restoring draft.
+      // Preserve draft even if platform cleanup fails.
+    } finally {
+      if (mounted) {
+        refresh(() => speechCanceling = false);
+      } else {
+        speechCanceling = false;
+      }
     }
   }
 
   Widget speechMicButton(bool canDictate, ColorScheme colors) => IconButton(
     key: const ValueKey('chat_composer_mic_button'),
     tooltip: speechListening ? 'Dừng nhập giọng nói' : 'Nhập bằng giọng nói',
-    onPressed: canDictate && !speechInitializing
+    onPressed:
+        canDictate &&
+            !speechInitializing &&
+            !speechProcessing &&
+            !speechStopping &&
+            !speechCanceling
         ? () => unawaited(toggleSpeechInput())
         : null,
     icon: speechInitializing
@@ -275,14 +354,18 @@ extension _ChatComposer on _ChatScreenState {
             child: CircularProgressIndicator(strokeWidth: 2),
           )
         : Icon(
-            speechListening ? PhosphorIconsFill.microphone : PhosphorIconsRegular.microphone,
+            speechListening
+                ? PhosphorIconsFill.microphone
+                : PhosphorIconsRegular.microphone,
             color: speechListening ? colors.error : null,
           ),
   );
 
   Widget speechStatusBar(ColorScheme colors) {
     final vietnamese = (speechLocaleId ?? '').toLowerCase().startsWith('vi');
-    final label = speechTruncated
+    final label = speechProcessing
+        ? 'Đang xử lý giọng nói…'
+        : speechTruncated
         ? 'Đang nghe · Đã đạt giới hạn 500 ký tự'
         : vietnamese
         ? 'Đang nghe tiếng Việt…'
@@ -321,7 +404,9 @@ extension _ChatComposer on _ChatScreenState {
               style: FilledButton.styleFrom(
                 visualDensity: VisualDensity.compact,
               ),
-              onPressed: () => unawaited(stopSpeechInput()),
+              onPressed: speechProcessing
+                  ? null
+                  : () => unawaited(stopSpeechInput()),
               child: const Text('Dừng'),
             ),
           ],

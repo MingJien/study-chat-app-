@@ -330,6 +330,7 @@ class _AppShellState extends State<AppShell> {
       appBar: AppBar(
         title: const Text('Bạn học'),
         actions: [
+          ProfileQrScanButton(onFound: (uid) => _openProfile(uid: uid)),
           if (_contactsTabIndex == 0)
             IconButton(
               tooltip: 'Tìm sinh viên',

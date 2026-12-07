@@ -270,6 +270,43 @@ void main() {
     expect(find.text('Hẹn học nhóm thứ Sáu'), findsOneWidget);
     expect(store.profiles['B']!.bio, bobProfile.bio);
   });
+  widgetCase('QR action opens scanner and returns scanned profile UID', (
+    tester,
+  ) async {
+    final found = <String>[];
+    await tester.pumpWidget(
+      wrap(
+        Scaffold(
+          appBar: AppBar(actions: [ProfileQrScanButton(onFound: found.add)]),
+        ),
+      ),
+    );
+    expect(find.byTooltip('Quét QR bạn học'), findsOneWidget);
+    await tester.tap(find.byTooltip('Quét QR bạn học'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ScanProfileScreen), findsOneWidget);
+    tester
+        .widget<ScanProfileScreen>(find.byType(ScanProfileScreen))
+        .onFound('B');
+    await tester.pumpAndSettle();
+    expect(found, ['B']);
+    expect(find.byType(ScanProfileScreen), findsNothing);
+  });
+  widgetCase('QR action back does not open a profile', (tester) async {
+    final found = <String>[];
+    await tester.pumpWidget(
+      wrap(
+        Scaffold(
+          appBar: AppBar(actions: [ProfileQrScanButton(onFound: found.add)]),
+        ),
+      ),
+    );
+    await tester.tap(find.byTooltip('Quét QR bạn học'));
+    await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(found, isEmpty);
+  });
   widgetCase('Scanner rejects external URL and accepts UID only once', (
     tester,
   ) async {
