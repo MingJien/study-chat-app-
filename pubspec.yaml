@@ -1,7 +1,7 @@
 name: study_chat_app
 description: Ung dung nhan tin va phong thao luan hoc tap cua nhom 3 thanh vien.
 publish_to: none
-version: 1.0.4+5
+version: 1.0.5+6
 
 environment:
   sdk: ^3.13.5

@@ -133,11 +133,22 @@ jobs:
           CERT_OUT="$("$APKSIGNER" verify --verbose --print-certs build/app/outputs/flutter-apk/app-release.apk)"
           echo "$CERT_OUT"
           EXPECTED_CERT_SHA256="e5700985c63e58e1cdbfeecd88c6fb042e4a7ee0c970a96cbbce1ae0fdbe9ab4"
-          ACTUAL_CERT_SHA256="$(echo "$CERT_OUT" | awk '/Signer #1 certificate SHA-256 digest:/ {print $NF; exit}' | tr -d ':')"
-          if [ "$ACTUAL_CERT_SHA256" != "$EXPECTED_CERT_SHA256" ]; then
-            echo "APK signer fingerprint does not match the Study Chat release key." >&2
+          mapfile -t CERT_DIGESTS < <(
+            printf '%s\n' "$CERT_OUT" \
+              | awk '/^[[:space:]]*(Signer #[0-9]+ certificate|V[0-9]+ Signer: certificate) SHA-256 digest:/ {print $NF}' \
+              | tr -d ':' \
+              | tr '[:upper:]' '[:lower:]'
+          )
+          if [ "${#CERT_DIGESTS[@]}" -eq 0 ]; then
+            echo "Could not find signer certificate SHA-256 digest in apksigner output." >&2
             exit 1
           fi
+          for digest in "${CERT_DIGESTS[@]}"; do
+            if [ "$digest" != "$EXPECTED_CERT_SHA256" ]; then
+              echo "APK signer fingerprint does not match the Study Chat release key." >&2
+              exit 1
+            fi
+          done
 
       - name: Publish GitHub Release
         env:
