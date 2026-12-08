@@ -259,7 +259,7 @@ class _MessageActionsState extends State<_MessageActions> {
         ],
       );
     }
-    if (!widget.enabled) return widget.child;
+    if (!widget.enabled && widget.onSelectText == null) return widget.child;
     final colors = Theme.of(context).colorScheme;
     final leftAligned = widget.alignStart || !widget.own;
     final edge = widget.alignStart
@@ -301,7 +301,7 @@ class _MessageActionsState extends State<_MessageActions> {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (!widget.recalled) ...[
+                if (widget.enabled && !widget.recalled) ...[
                   MouseRegion(
                     onEnter: (_) => showReactions(),
                     onExit: (_) => leaveReactions(),
@@ -329,17 +329,17 @@ class _MessageActionsState extends State<_MessageActions> {
                     },
                     icon: const Icon(PhosphorIconsRegular.shareFat),
                   ),
-                  if (widget.onSelectText != null)
-                    compactAction(
-                      tooltip: 'Chọn đoạn chữ',
-                      onPressed: () {
-                        widget.onDismissExpanded?.call();
-                        widget.onSelectText!();
-                      },
-                      icon: const Icon(PhosphorIconsRegular.cursorText),
-                    ),
                 ],
-                widget.menu,
+                if (!widget.recalled && widget.onSelectText != null)
+                  compactAction(
+                    tooltip: 'Chọn đoạn chữ',
+                    onPressed: () {
+                      widget.onDismissExpanded?.call();
+                      widget.onSelectText!();
+                    },
+                    icon: const Icon(PhosphorIconsRegular.cursorText),
+                  ),
+                if (widget.enabled) widget.menu,
               ],
             ),
           ),

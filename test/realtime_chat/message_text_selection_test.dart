@@ -187,6 +187,19 @@ void main() {
   testWidgets('text selection works on narrow 320px screen and when offline', (
     tester,
   ) async {
+    String? copiedText;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+          if (call.method == 'Clipboard.setData') {
+            copiedText = (call.arguments as Map)['text'] as String?;
+          }
+          return null;
+        });
+    addTearDown(
+      () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+
     tester.view.physicalSize = const Size(320, 640);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -212,15 +225,25 @@ void main() {
     await tester.pumpWidget(_buildApp(repo));
     await tester.pumpAndSettle();
 
-    await tester.longPress(find.text('Tin nhắn của mình khi ngoại tuyến'));
+    const offlineText = 'Tin nhắn của mình khi ngoại tuyến';
+    await tester.longPress(find.text(offlineText));
     await tester.pumpAndSettle();
     expect(find.byTooltip('Chọn đoạn chữ'), findsOneWidget);
+    expect(find.byTooltip('Trả lời'), findsNothing);
+    expect(find.byTooltip('Chuyển tiếp'), findsNothing);
 
     await tester.tap(find.byTooltip('Chọn đoạn chữ'));
     await tester.pumpAndSettle();
     expect(find.byType(SelectionArea), findsOneWidget);
     expect(find.text('Copy'), findsOneWidget);
     expect(find.text('Hỏi về đoạn này'), findsNothing);
+    await tester.tap(find.text('Copy'));
+    await tester.pumpAndSettle();
+    expect(copiedText, offlineText);
+
+    await tester.longPress(find.text('Tin đã thu hồi'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Chọn đoạn chữ'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }

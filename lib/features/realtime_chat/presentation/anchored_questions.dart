@@ -60,18 +60,28 @@ class _QuestionTextState extends State<_QuestionText> {
   void _scheduleSelectAll() {
     final revision = ++_entryRevision;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted ||
-          revision != _entryRevision ||
-          !widget.selectable ||
-          !widget.selectAllOnEntry) {
-        return;
-      }
-      final area = selectionKey.currentState;
-      if (area == null) return;
+      if (!_canSelectAll(revision)) return;
       selectionFocus.requestFocus();
-      area.selectableRegion.selectAll(SelectionChangedCause.toolbar);
+
+      // SelectionArea registers its child selectables after this State's
+      // post-frame callback. Wait for that registration frame before asking
+      // SelectableRegion to select all text.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!_canSelectAll(revision)) return;
+        final area = selectionKey.currentState;
+        if (area == null) return;
+        area.selectableRegion.selectAll(SelectionChangedCause.toolbar);
+      });
+      WidgetsBinding.instance.scheduleFrame();
     });
+    WidgetsBinding.instance.scheduleFrame();
   }
+
+  bool _canSelectAll(int revision) =>
+      mounted &&
+      revision == _entryRevision &&
+      widget.selectable &&
+      widget.selectAllOnEntry;
 
   QuestionAnchor? _currentAnchor() {
     if (!selection.registered) return null;
