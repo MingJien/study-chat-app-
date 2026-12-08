@@ -1,5 +1,7 @@
 package vn.classroom.study_chat_app
 
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -13,10 +15,43 @@ import java.io.File
 class MainActivity : FlutterActivity() {
     companion object {
         private const val UPDATER_CHANNEL = "vn.classroom.study_chat_app/updater"
+        private const val ROOM_LINK_CHANNEL = "vn.classroom.study_chat_app/room_link"
+    }
+
+    private var roomLinkChannel: MethodChannel? = null
+    private var pendingRoomLink: String? = null
+
+    private fun roomLink(intent: Intent?): String? = intent?.data
+        ?.takeIf { it.scheme == "studychat" && it.host == "group" }
+        ?.toString()
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        roomLink(intent)?.let {
+            pendingRoomLink = it
+            roomLinkChannel?.invokeMethod("inviteAvailable", null)
+        }
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        pendingRoomLink = roomLink(intent)
+        roomLinkChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, ROOM_LINK_CHANNEL).also { channel ->
+            channel.setMethodCallHandler { call, result ->
+                if (call.method == "takeInvite") {
+                    result.success(pendingRoomLink)
+                    pendingRoomLink = null
+                } else {
+                    result.notImplemented()
+                }
+            }
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val manager = getSystemService(NotificationManager::class.java)
+            manager?.createNotificationChannel(
+                NotificationChannel("study_chat_activity", "Tin nhắn và nhắc hẹn", NotificationManager.IMPORTANCE_HIGH),
+            )
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, UPDATER_CHANNEL)
             .setMethodCallHandler { call, result ->
                 when (call.method) {

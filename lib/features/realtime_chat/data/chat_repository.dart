@@ -356,6 +356,11 @@ class ChatRepository implements ChatApi {
   Stream<ChatReadPoint?> watchReadPoint(String cid) =>
       value('chatRead/$uid/$cid').map(ChatReadPoint.decode);
 
+  Stream<Map<String, dynamic>> watchChatActivity(String cid) => _watch(
+    'chatActivity/$cid?recent=20',
+    () => db.ref('chatActivity/$cid').orderByKey().limitToLast(20),
+  ).map((event) => fields(event.snapshot.value));
+
   Future<void> markRead(String cid, ChatReadPoint point) async {
     _check(network: true);
     // A second device can advance the cursor while this request is in flight.

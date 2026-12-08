@@ -9,6 +9,24 @@ String? roomInviteId(String input) {
       : null;
 }
 
+String roomShareLink(String cid, Uri base, String configured) {
+  final web = {'http', 'https'}.contains(base.scheme)
+      ? base
+      : Uri.tryParse(configured);
+  if (web != null &&
+      {'http', 'https'}.contains(web.scheme) &&
+      web.host.isNotEmpty) {
+    return web
+        .replace(queryParameters: {'joinRoom': cid}, fragment: '')
+        .toString();
+  }
+  return Uri(
+    scheme: 'studychat',
+    host: 'group',
+    queryParameters: {'joinRoom': cid},
+  ).toString();
+}
+
 Set<String> visibleRoomIds(Object? memberships, Object? invitations) => {
   for (final entry in fields(memberships).entries)
     if (entry.value == true) entry.key,
@@ -137,7 +155,11 @@ extension GroupTools on ChatRepository {
     if (room['ownerId'] != uid) {
       throw const ChatFailure('Chỉ trưởng nhóm được duyệt yêu cầu.');
     }
-    await rest.request(uid, 'PATCH', '', roomRequestApproval(cid, requester));
+    await updateChatActivity(
+      cid,
+      'joined',
+      roomRequestApproval(cid, requester),
+    );
   }
 
   Future<void> rejectJoinRequest(String cid, String requester) async {
@@ -151,7 +173,7 @@ extension GroupTools on ChatRepository {
 
   Future<void> leaveRoom(String cid) async {
     _check(network: true);
-    await rest.request(uid, 'PATCH', '', roomLeaveUpdates(cid, uid));
+    await updateChatActivity(cid, 'left', roomLeaveUpdates(cid, uid));
     await cache.forget(uid, cid);
   }
 
@@ -168,10 +190,9 @@ extension GroupTools on ChatRepository {
     }
     _check(network: true);
     try {
-      await rest.request(
-        uid,
-        'PATCH',
-        '',
+      await updateChatActivity(
+        cid,
+        'invited',
         roomInvitationUpdates(cid, uid, friends),
       );
     } on ChatFailure {
@@ -182,11 +203,12 @@ extension GroupTools on ChatRepository {
   }
 
   Future<void> setDeputy(String cid, String member, bool deputy) =>
-      write('roomMembers/$cid/$member/role', deputy ? 'deputy' : 'member');
+      updateChatActivity(cid, 'role', {
+        'roomMembers/$cid/$member/role': deputy ? 'deputy' : 'member',
+      });
 
   Future<void> transferRoom(String cid, String nextOwner) async {
-    _check(network: true);
-    await rest.request(uid, 'PATCH', '', {
+    await updateChatActivity(cid, 'leader', {
       'rooms/$cid/ownerId': nextOwner,
       'roomMembers/$cid/$nextOwner/role': 'owner',
       'roomMembers/$cid/$uid/role': 'member',
@@ -242,7 +264,35 @@ extension GroupTools on ChatRepository {
   }
 
   Future<void> voteInRoom(String cid, String poll, int mask) =>
-      write('roomVotes/$cid/$poll/$uid', mask == 0 ? null : mask);
+      updateChatActivity(cid, 'vote', {
+        'roomVotes/$cid/$poll/$uid': mask == 0 ? null : mask,
+      });
+
+  Future<void> setBoardPin(String cid, String itemPath, bool pinned) =>
+      itemPath.startsWith('chatReminders/')
+      ? write('$itemPath/pinned', pinned)
+      : updateChatActivity(cid, pinned ? 'pinned' : 'unpinned', {
+          '$itemPath/pinned': pinned,
+        });
+
+  Future<void> closeRoomPoll(String cid, String id) =>
+      updateChatActivity(cid, 'closed', {'roomPolls/$cid/$id/closed': true});
+
+  Future<void> removeFriend(String peer) async {
+    _check(network: true);
+    final cid = directId(uid, peer);
+    final chat = await rest
+        .request(uid, 'GET', 'directChats/$cid')
+        .onError<ChatFailure>((_, _) => null);
+    if (chat == null) {
+      await updateContact(peer, null, null);
+    } else {
+      await updateChatActivity(cid, 'unfriend', {
+        'contacts/$uid/$peer': null,
+        'contacts/$peer/$uid': null,
+      });
+    }
+  }
 
   Future<void> createReminder(
     String cid,
@@ -274,8 +324,11 @@ extension GroupTools on ChatRepository {
     });
   }
 
-  String reminderPath(String cid, bool personal) =>
-      personal ? 'chatReminders/$uid/$cid' : 'roomReminders/$cid';
+  String reminderPath(String cid, bool personal) => personal
+      ? 'chatReminders/$uid/$cid'
+      : cid.startsWith('dm_')
+      ? 'directReminders/$cid'
+      : 'roomReminders/$cid';
 
   Stream<List<ChatReminder>> watchReminders() {
     List<ChatReminder> decode(Object? raw) =>
@@ -285,17 +338,44 @@ extension GroupTools on ChatRepository {
             .toList();
     final personal = value('chatReminders/$uid')
         .map((raw) => fields(raw).values.expand(decode).toList());
-    final shared = _roomConversations
-        .map((rooms) => rooms.map((room) => room.id).toSet())
-        .distinct((a, b) => a.length == b.length && a.containsAll(b))
-        .switchMap(
-          (ids) => _combine([
-            for (final id in ids)
-              value('roomReminders/$id')
-                  .map(decode)
-                  .onErrorReturn(const <ChatReminder>[]),
-          ]).map((groups) => groups.expand((rows) => rows).toList()),
-        );
+    final shared =
+        Rx.combineLatest2(
+              _roomConversations,
+              value('userDirectChats/$uid'),
+              (rooms, direct) => {
+                ...rooms.map((room) => room.id),
+                ...fields(direct).keys,
+              },
+            )
+            .distinct((a, b) => a.length == b.length && a.containsAll(b))
+            .switchMap(
+              (ids) => _combine([
+                for (final id in ids)
+                  value(reminderPath(id, false))
+                      .map(decode)
+                      .onErrorReturn(const <ChatReminder>[]),
+              ]).map((groups) => groups.expand((rows) => rows).toList()),
+            );
     return Rx.combineLatest2(personal, shared, (a, b) => [...a, ...b]);
+  }
+
+  Map<String, Object> activityUpdate(String cid, String kind) => {
+    'chatActivity/$cid/${db.ref().push().key}': {
+      'author': uid,
+      'kind': kind,
+      'createdAt': ServerValue.timestamp,
+    },
+  };
+
+  Future<void> updateChatActivity(
+    String cid,
+    String kind,
+    Map<String, Object?> updates,
+  ) async {
+    _check(network: true);
+    await rest.request(uid, 'PATCH', '', {
+      ...updates,
+      ...activityUpdate(cid, kind),
+    });
   }
 }

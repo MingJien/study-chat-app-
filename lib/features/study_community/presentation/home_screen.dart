@@ -107,6 +107,7 @@ class HomeScreen extends StatefulWidget {
     this.onNavigateToContacts,
     this.onNavigateToProfile,
     this.onNavigateToSettings,
+    this.scanAction,
     this.onOpenDiscussion,
     this.onOpenProfile,
     this.onOpenDirectMessage,
@@ -123,6 +124,7 @@ class HomeScreen extends StatefulWidget {
   final VoidCallback? onNavigateToContacts;
   final VoidCallback? onNavigateToProfile;
   final VoidCallback? onNavigateToSettings;
+  final Widget? scanAction;
   final OpenRoomDiscussion? onOpenDiscussion;
   final OpenUserProfile? onOpenProfile;
   final OpenDirectMessage? onOpenDirectMessage;
@@ -238,6 +240,7 @@ class _HomeScreenState extends State<HomeScreen> {
         title: const Text('Trang chủ'),
         flexibleSpace: const _HomeCornerDecoration(),
         actions: [
+          ?widget.scanAction,
           IconButton(
             tooltip: 'Cài đặt',
             style: IconButton.styleFrom(

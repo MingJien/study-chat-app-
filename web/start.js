@@ -12,5 +12,11 @@ function initializeAuth(application, options) {
   }
   return instance;
 }
-Object.assign(window, {firebase_core: app, firebase_auth: {...auth, initializeAuth}, firebase_database: database});
+Object.assign(window, {
+  firebase_core: app,
+  firebase_auth: {...auth, initializeAuth},
+  firebase_database: database,
+  // This app registers push devices only on Android. Keep the web preview offline-capable.
+  flutterfire_ignore_scripts: ['messaging'],
+});
 await import('./flutter_bootstrap.js');

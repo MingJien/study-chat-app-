@@ -32,6 +32,7 @@ class _QuestionTextState extends State<_QuestionText> {
   final selectionFocus = FocusNode();
   QuestionAnchor? selected;
   int _entryRevision = 0;
+  final linkTaps = <String, TapGestureRecognizer>{};
 
   @override
   void initState() {
@@ -127,6 +128,9 @@ class _QuestionTextState extends State<_QuestionText> {
   void dispose() {
     _entryRevision++;
     selectionFocus.dispose();
+    for (final gesture in linkTaps.values) {
+      gesture.dispose();
+    }
     selection.dispose();
     super.dispose();
   }
@@ -136,11 +140,18 @@ class _QuestionTextState extends State<_QuestionText> {
     final text = widget.text;
     final marks = widget.marks.where((a) => a.excerpt(text) != null).toList();
     final hits = searchRanges(text, widget.searchTerm);
+    final links = chatLinks(text);
+    final used = links.map((link) => link.$3).toSet();
+    for (final key
+        in linkTaps.keys.where((key) => !used.contains(key)).toList()) {
+      linkTaps.remove(key)?.dispose();
+    }
     final edges = {
       0,
       text.length,
       for (final a in marks) ...[a.first, a.second],
       for (final (start, end) in hits) ...[start, end],
+      for (final (start, end, _) in links) ...[start, end],
     }.toList()..sort();
     final background = Theme.of(context).colorScheme.tertiaryContainer;
     final markedText = Theme.of(context).colorScheme.onTertiaryContainer;
@@ -148,28 +159,47 @@ class _QuestionTextState extends State<_QuestionText> {
       TextSpan(
         children: [
           for (var i = 1; i < edges.length; i++)
-            TextSpan(
-              text: text.substring(edges[i - 1], edges[i]),
-              style: hits.any((h) => h.$1 <= edges[i - 1] && h.$2 >= edges[i])
-                  ? TextStyle(
-                      backgroundColor: Theme.of(context).colorScheme.primary,
-                      color: Theme.of(context).colorScheme.onPrimary,
-                    )
-                  : marks.any(
-                      (mark) =>
-                          mark.first <= edges[i - 1] && mark.second >= edges[i],
-                    )
-                  ? TextStyle(
-                      backgroundColor: background,
-                      color: markedText,
-                      decoration: TextDecoration.underline,
-                    )
-                  : null,
-            ),
+            for (final link in [
+              links
+                  .where((l) => l.$1 <= edges[i - 1] && l.$2 >= edges[i])
+                  .firstOrNull,
+            ])
+              TextSpan(
+                text: text.substring(edges[i - 1], edges[i]),
+                recognizer: link == null
+                    ? null
+                    : linkTaps.putIfAbsent(
+                        link.$3,
+                        () =>
+                            TapGestureRecognizer()
+                              ..onTap = () => openChatLink(context, link.$3),
+                      ),
+                style: hits.any((h) => h.$1 <= edges[i - 1] && h.$2 >= edges[i])
+                    ? TextStyle(
+                        backgroundColor: Theme.of(context).colorScheme.primary,
+                        color: Theme.of(context).colorScheme.onPrimary,
+                      )
+                    : marks.any(
+                        (mark) =>
+                            mark.first <= edges[i - 1] &&
+                            mark.second >= edges[i],
+                      )
+                    ? TextStyle(
+                        backgroundColor: background,
+                        color: markedText,
+                        decoration: TextDecoration.underline,
+                      )
+                    : link != null
+                    ? TextStyle(
+                        color: Theme.of(context).colorScheme.primary,
+                        decoration: TextDecoration.underline,
+                      )
+                    : null,
+              ),
         ],
       ),
       style: widget.style,
-      semanticsLabel: text,
+      semanticsLabel: links.isEmpty ? text : null,
     );
     if (!widget.selectable) return paragraph;
     final selectableArea = TapRegion(

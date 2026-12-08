@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -22,6 +23,7 @@ import '../features/study_community/study_community.dart';
 import 'app_router.dart';
 import 'app_session_controller.dart';
 import 'app_theme.dart';
+import 'chat_push.dart';
 import 'shared_preferences_theme_mode_store.dart';
 
 class StudyChatApp extends StatefulWidget {
@@ -307,6 +309,13 @@ class _FirebaseAuthenticatedSession extends StatefulWidget {
 
 class _FirebaseAuthenticatedSessionState
     extends State<_FirebaseAuthenticatedSession> {
+  static const _roomLinks = MethodChannel(
+    'vn.classroom.study_chat_app/room_link',
+  );
+  bool get _onAndroid =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+  final _navigator = GlobalKey<NavigatorState>();
+  ChatPush? _push;
   late final ChatRepository _chatRepository = ChatRepository(
     widget.uid,
     widget.auth,
@@ -334,6 +343,18 @@ class _FirebaseAuthenticatedSessionState
   @override
   void initState() {
     super.initState();
+    if (_onAndroid) {
+      _roomLinks.setMethodCallHandler((call) async {
+        if (call.method == 'inviteAvailable') await _openPendingInvite();
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) => _openPendingInvite());
+    }
+    if (ChatPush.available) {
+      final push = _push = ChatPush(widget.db, widget.uid, _openPush);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(push.start());
+      });
+    }
     _errorsSub = _chatRepository.errors.listen((error) {
       if (mounted) {
         ScaffoldMessenger.of(context)
@@ -353,6 +374,37 @@ class _FirebaseAuthenticatedSessionState
       _checkReminders();
     }, onError: (Object _) {});
     unawaited(_loadReminderPrefs());
+  }
+
+  Future<void> _openPendingInvite() async {
+    if (!mounted) return;
+    try {
+      final value = await _roomLinks.invokeMethod<String>('takeInvite');
+      final cid = value == null ? null : roomInviteId(value);
+      if (cid != null) _openPush(cid, true);
+    } on MissingPluginException {
+      // Alternate Android hosts can omit the room-link channel.
+    }
+  }
+
+  void _openPush(String cid, bool roomInvite) {
+    final nav = _navigator.currentState;
+    if (nav == null || !mounted) return;
+    if (roomInvite) {
+      unawaited(nav.pushNamed<void>('/join-room', arguments: cid));
+      return;
+    }
+    unawaited(
+      nav.pushNamed<void>(
+        AppRoutes.chat,
+        arguments: ChatRouteArgs.existing(
+          conversationId: cid,
+          type: cid.startsWith('dm_')
+              ? ChatRouteType.direct
+              : ChatRouteType.group,
+        ),
+      ),
+    );
   }
 
   Future<void> _loadReminderPrefs() async {
@@ -429,6 +481,7 @@ class _FirebaseAuthenticatedSessionState
   Future<void> _performSignOut() async {
     _roomRepository.setActiveUser(null);
     try {
+      await _push?.signOut();
       await _chatRepository.close();
     } finally {
       await widget.authContacts.signOut();
@@ -437,6 +490,8 @@ class _FirebaseAuthenticatedSessionState
 
   @override
   void dispose() {
+    _push?.close();
+    if (_onAndroid) _roomLinks.setMethodCallHandler(null);
     _summariesSub.cancel();
     _errorsSub.cancel();
     _reminderSubscription.cancel();
@@ -467,7 +522,7 @@ class _FirebaseAuthenticatedSessionState
           .value('roomPhotos/$roomId')
           .map((value) => value is String ? value : null),
       child: Navigator(
-        key: ValueKey('tv1-signed-in/${widget.uid}'),
+        key: _navigator,
         onGenerateRoute: router.onGenerateRoute,
       ),
     );

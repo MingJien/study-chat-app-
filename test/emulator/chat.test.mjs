@@ -65,6 +65,50 @@ test('TV2 · Firebase Auth, RTDB và quyền theo hội thoại',async t=>{
     await denied(request(c,'GET','directChats/'+id));
     await denied(request(c,'PUT','userDirectChats/'+c.localId+'/'+id,true));
   });
+  await t.test('Chat riêng · lịch chung, lịch cá nhân, bảng tin và quyền ghim', async () => {
+    const shared = `directReminders/${id}/shared`;
+    const personal = `chatReminders/${a.localId}/${id}/private`;
+    const activity = `chatActivity/${id}`;
+    const event = (kind) => ({ author: a.localId, kind, createdAt: stamp });
+    const recent = { orderBy: '"$key"', limitToLast: '20' };
+    const reminder = { author: a.localId, text: 'Hẹn ôn bài', at: Date.now() + 60000, createdAt: stamp, repeat: 'none', days: 0, offset: 420 };
+    await ok(request(a, 'PUT', shared, reminder));
+    await ok(request(a, 'PUT', personal, reminder));
+    assert.equal((await ok(request(b, 'GET', shared))).text, reminder.text);
+    await denied(request(b, 'GET', personal));
+    await denied(request(c, 'GET', shared));
+    await denied(request(c, 'PUT', shared + '/pinned', true));
+    await denied(request(b, 'PUT', shared + '/pinned', true));
+    await denied(request(b, 'DELETE', shared));
+    await ok(request(a, 'PATCH', '', { [shared + '/pinned']: true, [activity + '/pin']: event('pinned') }));
+    assert.equal((await ok(request(b, 'GET', shared))).pinned, true);
+    assert.equal((await ok(request(b, 'GET', activity, undefined, recent))).pin.kind, 'pinned');
+    await denied(request(c, 'GET', activity, undefined, recent));
+    await denied(request(b, 'PUT', activity + '/spoof', event('pinned')));
+    await denied(request(a, 'PUT', activity + '/pin', event('unpinned')));
+    await denied(request(a, 'PUT', activity + '/fake-leader', event('leader')));
+    await denied(request(b, 'PUT', activity + '/fake-role', { author: b.localId, kind: 'role', createdAt: stamp }));
+    await ok(request(a, 'PUT', shared + '/pinned', false));
+    await ok(request(a, 'PUT', personal + '/pinned', true));
+    const note = `roomNotes/${id}/note`;
+    await ok(request(a, 'PUT', note, { author: a.localId, text: 'Nộp bài thứ Sáu', createdAt: stamp }));
+    assert.equal((await ok(request(b, 'GET', note))).text, 'Nộp bài thứ Sáu');
+    await denied(request(c, 'GET', note));
+    const poll = `roomPolls/${id}/poll`;
+    await ok(request(a, 'PUT', poll, { author: a.localId, text: 'Học lúc nào?', createdAt: stamp, multiple: false, pinned: true, limit: 3, options: { v1: 'Sáng', v2: 'Chiều' } }));
+    await ok(request(b, 'PUT', `roomVotes/${id}/poll/${b.localId}`, 2));
+    await ok(request(a, 'PUT', poll + '/pinned', false));
+    await denied(request(c, 'GET', poll));
+  });
+  await t.test('Android push · mỗi người chỉ quản lý thiết bị của mình', async () => {
+    const path = `pushDevices/${a.localId}/android`;
+    const registration = { token: 'dev-token-for-tests-only-00000001', updatedAt: stamp };
+    await ok(request(a, 'PUT', path, registration));
+    await denied(request(b, 'GET', path));
+    await denied(request(b, 'PUT', path, registration));
+    await denied(request(a, 'PUT', 'pushReminderQueue/fake', { next: Date.now() }));
+    await ok(request(a, 'DELETE', path));
+  });
   await t.test('T07/T09 · hai người gửi đồng thời, stream nhận sự kiện và thứ tự ổn định',async()=>{
     const ctl=new AbortController();
     try {
@@ -265,8 +309,15 @@ test('TV2 · Firebase Auth, RTDB và quyền theo hội thoại',async t=>{
     await ok(indexedRequest(a,'PUT','roomInvitations/'+cid+'/'+b.localId,{inviterId:a.localId,createdAt:stamp}));
     await ok(indexedRequest(b,'PATCH','',{[membership(b)]:{uid:b.localId,role:'member'},['roomInvitations/'+cid+'/'+b.localId]:null}));
     assert.equal(Object.keys(await ok(request(b,'GET','roomMembers/'+cid))).length,2);
+    const activity = 'chatActivity/' + cid;
+    const ownerEvent = (kind) => ({ author: a.localId, kind, createdAt: stamp });
+    await denied(request(b, 'PUT', activity + '/fake-leader', { author: b.localId, kind: 'leader', createdAt: stamp }));
+    await denied(request(b, 'PUT', activity + '/fake-role', { author: b.localId, kind: 'role', createdAt: stamp }));
+    await ok(indexedRequest(a, 'PATCH', '', {
+      [membership(b) + '/role']: 'deputy',
+      [activity + '/owner-role']: ownerEvent('role'),
+    }));
     await denied(indexedRequest(b,'PUT',membership(b)+'/role','deputy'));
-    await ok(request(a,'PUT',membership(b)+'/role','deputy'));
     const note='roomNotes/'+cid+'/n1';
     await ok(request(b,'PUT',note,{text:'Mang laptop',author:b.localId,createdAt:stamp}));
     await denied(request(c,'GET',note));
@@ -297,7 +348,12 @@ test('TV2 · Firebase Auth, RTDB và quyền theo hội thoại',async t=>{
     await denied(indexedRequest(a,'DELETE',membership(a)));
     const owner='rooms/'+cid+'/ownerId';
     await denied(request(a,'PUT',owner,b.localId));
-    await ok(indexedRequest(a,'PATCH','',{[owner]:b.localId,[membership(a)+'/role']:'member',[membership(b)+'/role']:'owner'}));
+    await ok(indexedRequest(a,'PATCH','',{
+      [owner]: b.localId,
+      [membership(a)+'/role']: 'member',
+      [membership(b)+'/role']: 'owner',
+      [activity+'/owner-leader']: ownerEvent('leader'),
+    }));
     await denied(request(c,'GET',owner));
     assert.equal(await ok(request(b,'GET',owner)),b.localId);
     await denied(indexedRequest(a,'PUT',membership(a)+'/role','deputy'));

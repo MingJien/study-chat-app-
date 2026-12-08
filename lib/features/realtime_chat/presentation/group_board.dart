@@ -57,18 +57,22 @@ class _GroupBoardState extends State<GroupBoard> {
   ChatRepository get repo => widget.repo;
   ChatSummary get chat => widget.chat;
   bool get group => chat.type == ChatType.group;
-  late String tab = group ? widget.initial : 'reminders';
+  late String tab = widget.initial;
   late final stream = Rx.combineLatestList<Object?>([
     for (final path in [
       'roomNotes/${chat.id}',
       'roomPolls/${chat.id}',
       'roomVotes/${chat.id}',
-      'roomReminders/${chat.id}',
+      repo.reminderPath(chat.id, false),
       'roomMembers/${chat.id}/${repo.uid}',
       'interactions/${chat.id}',
       'roomNotices/${chat.id}',
     ])
-      group ? repo.value(path) : Stream<Object?>.value(null),
+      group ||
+              (!path.startsWith('roomMembers/') &&
+                  !path.startsWith('roomNotices/'))
+          ? repo.value(path)
+          : Stream<Object?>.value(null),
     repo.value(repo.reminderPath(chat.id, true)),
     repo.value('chatPrefs/${repo.uid}/${chat.id}'),
   ]).map((rows) => rows.map(fields).toList());
@@ -101,7 +105,7 @@ class _GroupBoardState extends State<GroupBoard> {
 
   Future<void> add(String action) => run(() async {
     if (action == 'note') {
-      final note = await askText(context, 'Ghi chú nhóm', 1000);
+      final note = await askText(context, 'Viết ghi chú', 1000);
       if (note == null || note.isEmpty || !mounted) return;
       await repo.createRoomNote(chat.id, note);
     } else if (action == 'poll') {
@@ -137,21 +141,34 @@ class _GroupBoardState extends State<GroupBoard> {
     String text,
     String subtitle,
     IconData icon,
-    VoidCallback? remove,
-  ) => Card(
+    VoidCallback? remove, {
+    VoidCallback? pin,
+    bool pinned = false,
+  }) => Card(
     child: ListTile(
-      leading: Icon(icon),
+      leading: Icon(pinned ? PhosphorIconsRegular.pushPin : icon),
       title: Text(text),
       subtitle: Text(subtitle),
-      trailing: remove == null
+      trailing: remove == null && pin == null
           ? null
-          : IconButton(
-              tooltip: 'Xóa mục',
-              icon: const Icon(PhosphorIconsRegular.trash),
-              onPressed: remove,
+          : PopupMenuButton<String>(
+              tooltip: 'Tùy chọn mục',
+              onSelected: (value) => (value == 'pin' ? pin : remove)?.call(),
+              itemBuilder: (_) => [
+                if (pin != null)
+                  PopupMenuItem(
+                    value: 'pin',
+                    child: Text(pinned ? 'Bỏ ghim' : 'Ghim'),
+                  ),
+                if (remove != null)
+                  const PopupMenuItem(value: 'remove', child: Text('Xóa mục')),
+              ],
             ),
     ),
   );
+
+  VoidCallback pin(String path, bool pinned) =>
+      () => run(() => repo.setBoardPin(chat.id, path, !pinned));
 
   VoidCallback remove(String path, String label) =>
       () => run(() async {
@@ -161,32 +178,29 @@ class _GroupBoardState extends State<GroupBoard> {
           'Mục này sẽ được gỡ khỏi danh sách.',
           'Xóa',
         )) {
-          await repo.write(path, null);
+          if (path.startsWith('chatReminders/')) {
+            await repo.write(path, null);
+          } else {
+            await repo.updateChatActivity(chat.id, 'removed', {path: null});
+          }
         }
       });
 
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: Text(group ? 'Bảng tin nhóm' : 'Lịch nhắc hẹn'),
+      title: Text(group ? 'Bảng tin nhóm' : 'Bảng tin hội thoại'),
       actions: [
-        if (group)
-          PopupMenuButton<String>(
-            tooltip: 'Thêm vào bảng tin',
-            icon: const Icon(PhosphorIconsRegular.plus),
-            onSelected: add,
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: 'note', child: Text('Viết ghi chú')),
-              PopupMenuItem(value: 'poll', child: Text('Tạo bình chọn')),
-              PopupMenuItem(value: 'reminder', child: Text('Tạo nhắc hẹn')),
-            ],
-          )
-        else
-          IconButton(
-            tooltip: 'Tạo nhắc hẹn',
-            icon: const Icon(PhosphorIconsRegular.alarm),
-            onPressed: () => add('reminder'),
-          ),
+        PopupMenuButton<String>(
+          tooltip: 'Thêm vào bảng tin',
+          icon: const Icon(PhosphorIconsRegular.plus),
+          onSelected: add,
+          itemBuilder: (_) => const [
+            PopupMenuItem(value: 'note', child: Text('Viết ghi chú')),
+            PopupMenuItem(value: 'poll', child: Text('Tạo bình chọn')),
+            PopupMenuItem(value: 'reminder', child: Text('Tạo nhắc hẹn')),
+          ],
+        ),
       ],
     ),
     body: SafeArea(
@@ -195,42 +209,41 @@ class _GroupBoardState extends State<GroupBoard> {
           constraints: const BoxConstraints(maxWidth: 760),
           child: Column(
             children: [
-              if (group)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
-                  child: ShaderMask(
-                    shaderCallback: (bounds) => const LinearGradient(
-                      begin: Alignment.centerLeft,
-                      end: Alignment.centerRight,
-                      colors: [Colors.white, Colors.white, Colors.transparent],
-                      stops: [0.0, 0.93, 1.0],
-                    ).createShader(bounds),
-                    blendMode: BlendMode.dstIn,
-                    child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      padding: const EdgeInsets.only(right: 12),
-                      child: Row(
-                        children: [
-                          for (final (key, label) in [
-                            ('all', 'Tất cả'),
-                            ('pins', 'Tin ghim'),
-                            ('notes', 'Ghi chú'),
-                            ('polls', 'Bình chọn'),
-                            ('reminders', 'Nhắc hẹn'),
-                          ])
-                            Padding(
-                              padding: const EdgeInsets.only(right: 6),
-                              child: ChoiceChip(
-                                label: Text(label),
-                                selected: tab == key,
-                                onSelected: (_) => setState(() => tab = key),
-                              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
+                child: ShaderMask(
+                  shaderCallback: (bounds) => const LinearGradient(
+                    begin: Alignment.centerLeft,
+                    end: Alignment.centerRight,
+                    colors: [Colors.white, Colors.white, Colors.transparent],
+                    stops: [0.0, 0.93, 1.0],
+                  ).createShader(bounds),
+                  blendMode: BlendMode.dstIn,
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.only(right: 12),
+                    child: Row(
+                      children: [
+                        for (final (key, label) in [
+                          ('all', 'Tất cả'),
+                          ('pins', 'Tin ghim'),
+                          ('notes', 'Ghi chú'),
+                          ('polls', 'Bình chọn'),
+                          ('reminders', 'Nhắc hẹn'),
+                        ])
+                          Padding(
+                            padding: const EdgeInsets.only(right: 6),
+                            child: ChoiceChip(
+                              label: Text(label),
+                              selected: tab == key,
+                              onSelected: (_) => setState(() => tab = key),
                             ),
-                        ],
-                      ),
+                          ),
+                      ],
                     ),
                   ),
                 ),
+              ),
               Expanded(
                 child: StreamBuilder(
                   stream: stream,
@@ -257,10 +270,15 @@ class _GroupBoardState extends State<GroupBoard> {
                               if (ChatReminder.decode(e.key, e.value)
                                   case final reminder?)
                                 (personal, reminder),
-                        ]..sort(
-                          (a, b) => (a.$2.surrounding(now).$2 ?? a.$2.at)
-                              .compareTo(b.$2.surrounding(now).$2 ?? b.$2.at),
-                        );
+                        ]..sort((a, b) {
+                          final pinOrder =
+                              (b.$2.pinned ? 1 : 0) - (a.$2.pinned ? 1 : 0);
+                          return pinOrder != 0
+                              ? pinOrder
+                              : (a.$2.surrounding(now).$2 ?? a.$2.at).compareTo(
+                                  b.$2.surrounding(now).$2 ?? b.$2.at,
+                                );
+                        });
                     final cards = <Widget>[
                       if (showing('pins') && rows[6]['content'] is String)
                         removableCard(
@@ -281,13 +299,25 @@ class _GroupBoardState extends State<GroupBoard> {
                             cid: chat.id,
                             mid: item.key,
                             prefs: rows[8],
+                            onUnpin: () => run(
+                              () => repo.updateChatActivity(
+                                chat.id,
+                                'unpinned',
+                                {
+                                  'interactions/${chat.id}/${item.key}/pinned':
+                                      null,
+                                },
+                              ),
+                            ),
                             onOpen: (message) {
                               Navigator.pop(context);
                               widget.openMessage(message);
                             },
                           ),
-                      if (showing('polls'))
-                        for (final e in ordered(rows[1]))
+                      for (final e in ordered(rows[1]))
+                        if (showing('polls') ||
+                            (tab == 'pins' &&
+                                fields(e.value)['pinned'] == true))
                           _PollCard(
                             key: ValueKey(e.key),
                             repo: repo,
@@ -299,8 +329,10 @@ class _GroupBoardState extends State<GroupBoard> {
                             run: run,
                             now: now,
                           ),
-                      if (showing('notes'))
-                        for (final e in ordered(rows[0]))
+                      for (final e in ordered(rows[0]))
+                        if (showing('notes') ||
+                            (tab == 'pins' &&
+                                fields(e.value)['pinned'] == true))
                           removableCard(
                             fields(e.value)['text'] as String,
                             'Ghi chú · ${timeLabel(fields(e.value)['createdAt'] as int, full: true)}',
@@ -311,12 +343,26 @@ class _GroupBoardState extends State<GroupBoard> {
                                     'ghi chú',
                                   )
                                 : null,
+                            pinned: fields(e.value)['pinned'] == true,
+                            pin:
+                                canManage ||
+                                    fields(e.value)['author'] == repo.uid
+                                ? pin(
+                                    'roomNotes/${chat.id}/${e.key}',
+                                    fields(e.value)['pinned'] == true,
+                                  )
+                                : null,
                           ),
-                      if (showing('reminders'))
-                        for (final (personal, reminder) in reminders)
+                      for (final (personal, reminder) in reminders)
+                        if (showing('reminders') ||
+                            (tab == 'pins' && reminder.pinned))
                           removableCard(
                             reminder.text,
-                            '${personal ? 'Chỉ mình tôi' : 'Cả nhóm'} · ${_boardDate(reminder.surrounding(now).$2 ?? reminder.at)}\n${reminder.surrounding(now).$2 == null ? 'Đã đến giờ' : reminder.repeat.label}',
+                            '${personal
+                                ? 'Chỉ mình tôi'
+                                : group
+                                ? 'Cả nhóm'
+                                : 'Cả hai người'} · ${_boardDate(reminder.surrounding(now).$2 ?? reminder.at)}\n${reminder.surrounding(now).$2 == null ? 'Đã đến giờ' : reminder.repeat.label}',
                             PhosphorIconsRegular.alarm,
                             personal || canManage || reminder.author == repo.uid
                                 ? remove(
@@ -324,13 +370,21 @@ class _GroupBoardState extends State<GroupBoard> {
                                     'nhắc hẹn',
                                   )
                                 : null,
+                            pinned: reminder.pinned,
+                            pin:
+                                personal ||
+                                    canManage ||
+                                    reminder.author == repo.uid
+                                ? pin(
+                                    '${repo.reminderPath(chat.id, personal)}/${reminder.id}',
+                                    reminder.pinned,
+                                  )
+                                : null,
                           ),
                     ];
                     return cards.isEmpty
                         ? StatePanel(
-                            group
-                                ? 'Chưa có mục nào trong phần này.'
-                                : 'Bạn chưa có nhắc hẹn.',
+                            'Chưa có mục nào trong phần này.',
                             icon: PhosphorIconsRegular.squaresFour,
                           )
                         : ListView(
@@ -369,11 +423,13 @@ class _BoardPin extends StatefulWidget {
     required this.mid,
     required this.prefs,
     required this.onOpen,
+    required this.onUnpin,
   });
   final ChatRepository repo;
   final String cid, mid;
   final Map<String, dynamic> prefs;
   final ValueChanged<ChatMessage> onOpen;
+  final VoidCallback onUnpin;
   @override
   State<_BoardPin> createState() => _BoardPinState();
 }
@@ -397,6 +453,11 @@ class _BoardPinState extends State<_BoardPin> {
           leading: const Icon(PhosphorIconsRegular.pushPin),
           title: Text(m.content),
           subtitle: const Text('Xem tin nhắn gốc'),
+          trailing: IconButton(
+            tooltip: 'Bỏ ghim tin nhắn',
+            icon: const Icon(PhosphorIconsRegular.pushPinSlash),
+            onPressed: widget.onUnpin,
+          ),
           onTap: () => widget.onOpen(m),
         ),
       );
@@ -472,6 +533,22 @@ class _PollCardState extends State<_PollCard> {
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                 ),
+                if (widget.canManage || poll['author'] == widget.repo.uid)
+                  IconButton(
+                    tooltip: poll['pinned'] == true ? 'Bỏ ghim' : 'Ghim',
+                    icon: Icon(
+                      poll['pinned'] == true
+                          ? PhosphorIconsRegular.pushPinSlash
+                          : PhosphorIconsRegular.pushPin,
+                    ),
+                    onPressed: () => widget.run(
+                      () => widget.repo.setBoardPin(
+                        widget.cid,
+                        'roomPolls/${widget.cid}/${widget.pollId}',
+                        poll['pinned'] != true,
+                      ),
+                    ),
+                  ),
               ],
             ),
             Text(
@@ -537,9 +614,9 @@ class _PollCardState extends State<_PollCard> {
                           'Thành viên vẫn xem được kết quả hiện tại.',
                           'Kết thúc',
                         )) {
-                          await widget.repo.write(
-                            'roomPolls/${widget.cid}/${widget.pollId}/closed',
-                            true,
+                          await widget.repo.closeRoomPoll(
+                            widget.cid,
+                            widget.pollId,
                           );
                         }
                       }),

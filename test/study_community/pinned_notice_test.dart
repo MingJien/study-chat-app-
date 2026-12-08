@@ -203,6 +203,10 @@ void main() {
   testWidgets(
     'owner pins with validation, edits, cancels unpin, and confirms unpin',
     (tester) async {
+      tester.view.physicalSize = const Size(800, 1200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
       await tester.pumpWidget(
         MaterialApp(
           home: RoomDetailScreen(
@@ -374,6 +378,10 @@ void main() {
   testWidgets(
     'async failure preserves existing notice, unlocks actions, and retries',
     (tester) async {
+      tester.view.physicalSize = const Size(800, 1200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
       final controlled = _ControlledNoticeRepository(
         profiles: const {
           'owner_uid': UserProfile(

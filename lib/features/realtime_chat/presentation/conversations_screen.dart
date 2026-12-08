@@ -60,54 +60,46 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
             ],
           ),
         ),
-        ShaderMask(
-          shaderCallback: (bounds) => const LinearGradient(
-            begin: Alignment.centerLeft,
-            end: Alignment.centerRight,
-            colors: [Colors.white, Colors.white, Colors.transparent],
-            stops: [0.0, 0.93, 1.0],
-          ).createShader(bounds),
-          blendMode: BlendMode.dstIn,
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.fromLTRB(16, 10, 24, 4),
-            child: Row(
-              spacing: 8,
-              children: [
-                for (final (value, name) in [
-                  (null, 'Tất cả'),
-                  (ChatType.direct, 'Chat riêng'),
-                  (ChatType.group, 'Phòng học'),
-                ])
-                  ChoiceChip(
-                    label: Text(name),
-                    selected: !archived && !pinned && filter == value,
-                    onSelected: (_) => setState(() {
-                      filter = value;
-                      archived = false;
-                      pinned = false;
-                    }),
-                  ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+          child: Wrap(
+            spacing: 8,
+            children: [
+              for (final (value, name) in [
+                (null, 'Tất cả'),
+                (ChatType.direct, 'Chat riêng'),
+                (ChatType.group, 'Nhóm'),
+              ])
                 ChoiceChip(
-                  label: const Text("Đã ghim"),
-                  selected: pinned,
+                  label: Text(name),
+                  selected: !archived && !pinned && filter == value,
                   onSelected: (_) => setState(() {
-                    pinned = true;
+                    filter = value;
                     archived = false;
-                    filter = null;
-                  }),
-                ),
-                ChoiceChip(
-                  label: const Text("Lưu trữ"),
-                  selected: archived,
-                  onSelected: (_) => setState(() {
-                    archived = true;
                     pinned = false;
-                    filter = null;
                   }),
                 ),
-              ],
-            ),
+              ChoiceChip(
+                label: const Text('Đã ghim'),
+                avatar: const Icon(PhosphorIconsRegular.pushPin, size: 16),
+                selected: pinned,
+                onSelected: (_) => setState(() {
+                  pinned = true;
+                  archived = false;
+                  filter = null;
+                }),
+              ),
+              ChoiceChip(
+                label: const Text('Lưu trữ'),
+                avatar: const Icon(PhosphorIconsRegular.archive, size: 16),
+                selected: archived,
+                onSelected: (_) => setState(() {
+                  archived = true;
+                  pinned = false;
+                  filter = null;
+                }),
+              ),
+            ],
           ),
         ),
         Expanded(

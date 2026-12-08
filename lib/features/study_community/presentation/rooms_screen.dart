@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
+import '../../realtime_chat/data/chat_repository.dart' show roomInviteId;
+
 import '../data/room_repository.dart';
 import '../domain/study_room_models.dart';
 import 'create_room_screen.dart';
@@ -346,12 +348,14 @@ class _RoomsScreenState extends State<RoomsScreen> {
   }
 
   Widget _buildLoadedContent() {
-    if (widget.repository.rooms.isEmpty &&
+    if (widget.loadFriendUids == null &&
+        widget.repository.rooms.isEmpty &&
         widget.repository.unavailableInvitationCodes.isEmpty) {
       return _EmptyState(onCreateRoom: _openCreateRoom);
     }
 
     final searched = widget.repository.searchRooms(_searchController.text);
+    final exactCode = roomInviteId(_searchController.text);
     final rooms = switch (_filter) {
       _RoomFilter.all => searched,
       _RoomFilter.joined => searched.where(_isJoinedOrOwned).toList(),
@@ -367,7 +371,7 @@ class _RoomsScreenState extends State<RoomsScreen> {
             child: TextField(
               controller: _searchController,
               decoration: InputDecoration(
-                hintText: 'Tìm phòng theo tên hoặc môn học',
+                hintText: 'Tìm theo tên, môn học hoặc mã phòng',
                 prefixIcon: const Icon(PhosphorIconsRegular.magnifyingGlass),
                 suffixIcon: _searchController.text.isEmpty
                     ? null
@@ -382,8 +386,26 @@ class _RoomsScreenState extends State<RoomsScreen> {
               ),
               textInputAction: TextInputAction.search,
               onChanged: (_) => setState(() {}),
+              onSubmitted: (_) {
+                if (exactCode != null &&
+                    widget.loadFriendUids != null &&
+                    !searched.any((room) => room.roomId == exactCode)) {
+                  Navigator.of(context)
+                      .pushNamed('/join-room', arguments: exactCode);
+                }
+              },
             ),
           ),
+          if (exactCode != null &&
+              widget.loadFriendUids != null &&
+              !searched.any((room) => room.roomId == exactCode))
+            ListTile(
+              leading: const Icon(Icons.link),
+              title: const Text('Mở lời mời theo mã phòng'),
+              onTap: () =>
+                  Navigator.of(context)
+                      .pushNamed('/join-room', arguments: exactCode),
+            ),
           SizedBox(
             height: 44,
             child: ListView(

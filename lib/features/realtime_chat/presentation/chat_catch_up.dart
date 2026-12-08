@@ -105,7 +105,9 @@ extension _CatchUpTools on _ChatScreenState {
         .markRead(chat.id, point)
         .then(
           (_) {
-            if (lastRead?.isBefore(point) != false) lastRead = point;
+            if (mounted && lastRead?.isBefore(point) != false) {
+              refresh(() => lastRead = point);
+            }
           },
           onError: (Object _) {
             if (identical(requestedRead, point)) requestedRead = null;

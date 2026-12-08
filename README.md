@@ -6,6 +6,16 @@
 
 Mở thư mục này, chọn **Run and Debug → TV2 · Mở Study Chat trong trình duyệt** và nhấn **F5**. Bản web đã biên dịch dùng Firebase Emulator trên máy. Có thể chạy cùng cấu hình bằng `python tools/preview.py` rồi mở <http://127.0.0.1:8765>.
 
+Trên `fix-tv2`, tải artifact `study-chat-fix-tv2-web` trong GitHub Actions. Giải nén file tải về và đặt `study-chat-web.zip` bên trong vào `preview/` trước khi nhấn F5.
+
+### Bản Android Cloud có thông báo đẩy
+
+1. Đặt `android/app/google-services.json` và `config/firebase.android.json` của cùng ứng dụng Android `vn.classroom.study_chat_app`. Đặt `FIREBASE_EMULATOR` thành `false` và dùng cấu hình ký của APK đã phát hành nếu muốn cập nhật tại chỗ.
+2. Trong `functions/.env.<project-id>`, đặt `STUDY_CHAT_DATABASE_INSTANCE` bằng tên instance RTDB, `STUDY_CHAT_DATABASE_URL` bằng URL đầy đủ của instance và `STUDY_CHAT_FUNCTIONS_REGION` bằng vùng Cloud Functions hỗ trợ trigger của instance. Triển khai Rules và Functions trên cùng dự án Firebase có bật Cloud Messaging và Cloud Scheduler.
+3. Từ thư mục dự án, chạy `npx firebase-tools deploy --only database,functions --project <project-id>` rồi chạy `powershell -File tools/build_release_apk.ps1`. APK cài trên điện thoại cần cấp quyền thông báo. Để thử, đưa app của người nhận xuống nền rồi gửi tin hoặc đặt lịch chung bằng tài khoản khác.
+
+APK demo trong Actions dùng Firebase Emulator. Bản web và APK demo vẫn có hoạt động hội thoại và nhắc hẹn khi app đang mở. Mã nguồn Functions/Rules ở nhánh tích hợp không tự triển khai lên Firebase thật; bản APK v1.0.5 đã phát hành cũng chưa chứa thay đổi này. Trước khi triển khai Cloud, cần đánh giá giới hạn thiết bị/lịch nhắc để tránh quá tải, thu hồi token khi đăng xuất ngoại tuyến và cách chuyển đổi các mục hàng đợi nhắc hẹn nếu trước đó đã triển khai khóa hàng đợi dạng cũ. Kiểm tra `npm audit --prefix functions` cũng còn 8 cảnh báo mức vừa trong phụ thuộc Firebase Admin và các gói gián tiếp; cần xử lý/đánh giá riêng trước khi vận hành backend thật. Thanh hoạt động hội thoại hiện theo dõi toàn bộ ghi chú, bình chọn và lịch nhắc của cuộc trò chuyện; cần đo tải và bổ sung truy vấn/nhật ký giới hạn trước khi dùng ở phòng có lịch sử lớn, không cắt bớt lịch lặp theo thời điểm tạo vì sẽ mất nhắc hẹn còn hiệu lực. Dòng hoạt động trong chat là thông tin do ứng dụng gửi, không phải nhật ký kiểm toán đáng tin cậy; quyền thành viên/vai trò luôn lấy từ trạng thái phòng chính thức.
+
 Chọn **Minh An**, **Hải Bình** hoặc **Lan Chi** trên màn hình đầu để vào thẳng tài khoản demo. Mở thêm cửa sổ InPrivate và chọn một bạn khác để thử chat hai chiều. Ba nút này chỉ xuất hiện trong cấu hình Emulator. Xem [hướng dẫn TV2](docs/members/tv2/README.md).
 
 Trong chat, chọn **Thêm vào tin nhắn → Đặt câu hỏi học tập**. Người khác trả lời bằng thao tác **Trả lời** trên câu hỏi. Người đặt câu hỏi mở menu của lời giải và chọn **Chốt làm đáp án cho câu hỏi**. Cả hai có thể mở **Công cụ hội thoại → Thẻ tự ôn**, lật thẻ và tự đánh giá ngay trong cuộc trò chuyện.

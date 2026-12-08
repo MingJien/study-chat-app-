@@ -179,24 +179,6 @@ extension _ChatNavigation on _ChatScreenState {
       refresh(() => activeActionMessage = null);
     }
     saveReadPoint();
-    if (focusedMessage != null ||
-        history != null ||
-        !scroll.hasClients ||
-        !scroll.position.hasContentDimensions ||
-        (scroll.position.extentBefore >= 200) == showJump) {
-      return;
-    }
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted ||
-          focusedMessage != null ||
-          history != null ||
-          !scroll.hasClients ||
-          !scroll.position.hasContentDimensions) {
-        return;
-      }
-      final show = scroll.position.extentBefore >= 200;
-      if (show != showJump) refresh(() => showJump = show);
-    });
   }
 
   Future<void> loadOlder(ChatMessage firstVisible) async {
@@ -261,7 +243,6 @@ extension _ChatNavigation on _ChatScreenState {
     refresh(() {
       history = null;
       focusedMessage = null;
-      showJump = false;
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && scroll.hasClients && focusedMessage == null) jump();

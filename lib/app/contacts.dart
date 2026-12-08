@@ -265,7 +265,7 @@ Future<bool> unfriend(
   )) {
     return false;
   }
-  await repo.updateContact(peer, null, null);
+  await repo.removeFriend(peer);
   return true;
 }
 

@@ -126,6 +126,10 @@ void main() {
   testWidgets(
     'joins once, updates count, confirms/cancels leave and loses chat',
     (tester) async {
+      tester.view.physicalSize = const Size(800, 1200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
       var opens = 0;
       await tester.pumpWidget(
         detail(
@@ -202,6 +206,10 @@ void main() {
   );
 
   testWidgets('join/leave updates list labels on return', (tester) async {
+    tester.view.physicalSize = const Size(800, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
       MaterialApp(
         home: RoomsScreen(repository: repository, currentUserId: 'member'),
@@ -237,6 +245,10 @@ void main() {
   testWidgets(
     'pending request can be cancelled and owner sees approval action',
     (tester) async {
+      tester.view.physicalSize = const Size(800, 1200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
       await repository.joinRoom(room.roomId, currentUserId: 'member');
       await tester.pumpWidget(detail());
       expect(find.text('Chờ duyệt'), findsOneWidget);
@@ -317,6 +329,10 @@ void main() {
   testWidgets('failures preserve membership, unlock actions and allow retry', (
     tester,
   ) async {
+    tester.view.physicalSize = const Size(800, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(detail());
     repository.failJoin = true;
     await tester.tap(find.text('Tham gia phòng'));

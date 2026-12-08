@@ -221,7 +221,7 @@ class _ReminderFormState extends State<_ReminderForm> {
   DateTime at = DateTime.now().add(const Duration(minutes: 30));
   ReminderRepeat repeat = ReminderRepeat.none;
   int days = 0, preset = 1;
-  late bool personal = widget.chat.type == ChatType.direct;
+  bool personal = false;
   bool busy = false;
   String? error;
 
@@ -294,17 +294,23 @@ class _ReminderFormState extends State<_ReminderForm> {
               maxLength: 300,
               decoration: const InputDecoration(labelText: 'Nội dung nhắc hẹn'),
             ),
-            if (widget.chat.type == ChatType.group)
-              SegmentedButton<bool>(
-                segments: const [
-                  ButtonSegment(value: false, label: Text('Cả nhóm')),
-                  ButtonSegment(value: true, label: Text('Chỉ mình tôi')),
-                ],
-                selected: {personal},
-                onSelectionChanged: busy
-                    ? null
-                    : (selection) => setState(() => personal = selection.first),
-              ),
+            SegmentedButton<bool>(
+              segments: [
+                ButtonSegment(
+                  value: false,
+                  label: Text(
+                    widget.chat.type == ChatType.group
+                        ? 'Cả nhóm'
+                        : 'Cả hai người',
+                  ),
+                ),
+                const ButtonSegment(value: true, label: Text('Chỉ mình tôi')),
+              ],
+              selected: {personal},
+              onSelectionChanged: busy
+                  ? null
+                  : (selection) => setState(() => personal = selection.first),
+            ),
             const SizedBox(height: 12),
             Wrap(
               spacing: 6,

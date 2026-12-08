@@ -183,7 +183,7 @@ Mật khẩu có ít nhất 6 ký tự, gồm ít nhất một chữ và một c
 
 Firebase profile là nguồn chuẩn của tên. Khi profile đã lưu mà cập nhật Auth name thất bại, API báo `profile-sync-pending`; lần `ensureOwnProfile` hoặc đăng nhập kế tiếp đồng bộ lại tên. Tạo hồ sơ thiếu dùng transaction create-if-absent nên không ghi đè hồ sơ đã tồn tại. Gate chờ đăng ký hoàn tất trước khi vào AppShell. Khi không thể đồng bộ, vẫn giữ phiên, có thử lại và xem danh bạ SQLite; không tự đăng xuất khi mất mạng.
 
-Trong Cá nhân, mở QR hồ sơ rồi chọn Chia sẻ ảnh QR để mở bảng chia sẻ Android. Người nhận mở Bạn học → Quét QR, quét camera hoặc chọn ảnh QR đã nhận. Có thể dán liên kết QR trực tiếp trong màn này. Hai tài khoản cần dùng cùng dữ liệu Firebase để mở hồ sơ.
+Trong Hồ sơ sinh viên, mở QR hồ sơ rồi chọn Chia sẻ ảnh QR để mở bảng chia sẻ Android. Người nhận mở Trang chủ → Quét QR cạnh nút Cài đặt, quét camera hoặc chọn ảnh QR đã nhận. Có thể dán liên kết QR trực tiếp trong màn này. Hai tài khoản cần dùng cùng dữ liệu Firebase để mở hồ sơ.
 
 ## Firebase thật của nhóm
 
