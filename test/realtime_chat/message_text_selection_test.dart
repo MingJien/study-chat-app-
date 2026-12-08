@@ -33,13 +33,6 @@ class _FakeChatRepository implements ChatRepository {
       Stream<Map<String, dynamic>>.value(const {});
 
   @override
-  String reminderPath(String cid, bool personal) => personal
-      ? 'chatReminders/$uid/$cid'
-      : cid.startsWith('dm_')
-      ? 'directReminders/$cid'
-      : 'roomReminders/$cid';
-
-  @override
   Stream<ChatReadPoint?> watchReadPoint(String conversationId) =>
       Stream<ChatReadPoint?>.value(null);
 
