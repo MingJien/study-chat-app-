@@ -156,10 +156,12 @@ void main() {
       expect(find.text('Hỏi về đoạn này'), findsOneWidget);
       expect(find.textContaining('Hỏi về đoạn · '), findsNothing);
 
-      // Copy immediately works.
+      // Copy immediately works and exits text-selection mode cleanly.
       await tester.tap(find.text('Copy'));
       await tester.pumpAndSettle();
       expect(copiedText, messageText);
+      expect(find.byType(SelectionArea), findsNothing);
+      expect(find.text('Copy'), findsNothing);
 
       // Re-enter selection, tap outside to exit cleanly.
       await tester.longPress(find.text(messageText));
@@ -240,10 +242,127 @@ void main() {
     await tester.tap(find.text('Copy'));
     await tester.pumpAndSettle();
     expect(copiedText, offlineText);
+    expect(find.byType(SelectionArea), findsNothing);
 
     await tester.longPress(find.text('Tin đã thu hồi'));
     await tester.pumpAndSettle();
     expect(find.byTooltip('Chọn đoạn chữ'), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'MessageBubble auto-selects on toggle and direct entry and cancels cleanly',
+    (tester) async {
+      String? copiedText;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+            if (call.method == 'Clipboard.setData') {
+              copiedText = (call.arguments as Map)['text'] as String?;
+            }
+            return null;
+          });
+      addTearDown(
+        () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+
+      const toggleText = 'Đoạn văn bản bật chọn';
+      final enabled = ValueNotifier<bool>(false);
+      addTearDown(enabled.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ValueListenableBuilder<bool>(
+              valueListenable: enabled,
+              builder: (context, isEnabled, _) => MessageBubble(
+                message: const ChatMessage(
+                  'm_toggle',
+                  'uid_peer',
+                  toggleText,
+                  1000,
+                ),
+                own: false,
+                showAuthor: false,
+                profile: null,
+                fallback: 'Peer',
+                onProfile: () {},
+                textSelectionEnabled: isEnabled,
+                onExitTextSelection: () => enabled.value = false,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      enabled.value = true;
+      await tester.pumpAndSettle();
+      expect(find.byType(SelectionArea), findsOneWidget);
+      final toggleListener = tester.widget<SelectionListener>(
+        find.byType(SelectionListener),
+      );
+      final toggleRange = toggleListener.selectionNotifier.selection.range;
+      expect(toggleRange, isNotNull);
+      expect(toggleRange!.startOffset, 0);
+      expect(toggleRange.endOffset, toggleText.length);
+      expect(find.text('Copy'), findsOneWidget);
+
+      await tester.tap(find.text('Copy'));
+      await tester.pumpAndSettle();
+      expect(copiedText, toggleText);
+
+      // Cancel pending auto-select before queued callbacks finish.
+      enabled.value = false;
+      await tester.pump();
+      enabled.value = true;
+      await tester.pump();
+      enabled.value = false;
+      await tester.pumpAndSettle();
+      expect(find.byType(SelectionArea), findsNothing);
+      expect(find.text('Copy'), findsNothing);
+      expect(tester.takeException(), isNull);
+
+      // Direct entry with textSelectionEnabled initially true.
+      const directText = 'Đoạn văn bản mở sẵn';
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: MessageBubble(
+              message: const ChatMessage(
+                'm_direct',
+                'uid_peer',
+                directText,
+                2000,
+              ),
+              own: false,
+              showAuthor: false,
+              profile: null,
+              fallback: 'Peer',
+              onProfile: () {},
+              textSelectionEnabled: true,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(SelectionArea), findsOneWidget);
+      final directListener = tester.widget<SelectionListener>(
+        find.byType(SelectionListener),
+      );
+      final directRange = directListener.selectionNotifier.selection.range;
+      expect(directRange, isNotNull);
+      expect(directRange!.startOffset, 0);
+      expect(directRange.endOffset, directText.length);
+      expect(find.text('Copy'), findsOneWidget);
+      await tester.tap(find.text('Copy'));
+      await tester.pumpAndSettle();
+      expect(copiedText, directText);
+
+      // Unmount while selection active without errors.
+      await tester.pumpWidget(const MaterialApp(home: Scaffold()));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

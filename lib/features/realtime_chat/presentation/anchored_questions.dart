@@ -57,24 +57,44 @@ class _QuestionTextState extends State<_QuestionText> {
     }
   }
 
+  static const int _maxAutoSelectAttempts = 8;
+
   void _scheduleSelectAll() {
     final revision = ++_entryRevision;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!_canSelectAll(revision)) return;
-      selectionFocus.requestFocus();
+    _attemptSelectAll(revision, attempt: 0, requestedFocus: false);
+  }
 
-      // SelectionArea registers its child selectables after this State's
-      // post-frame callback. Wait for that registration frame before asking
-      // SelectableRegion to select all text.
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!_canSelectAll(revision)) return;
-        final area = selectionKey.currentState;
-        if (area == null) return;
+  void _attemptSelectAll(
+    int revision, {
+    required int attempt,
+    required bool requestedFocus,
+  }) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_canSelectAll(revision) || _hasSelectedRange()) return;
+      if (!requestedFocus) {
+        selectionFocus.requestFocus();
+      }
+
+      // Notifier.registered alone does not imply nested SelectionContainer
+      // registrars have flushed their Selectables; retry across bounded
+      // frames only until a non-empty selection range is observed.
+      final area = selectionKey.currentState;
+      if (area != null) {
         area.selectableRegion.selectAll(SelectionChangedCause.toolbar);
-      });
-      WidgetsBinding.instance.scheduleFrame();
+        if (_hasSelectedRange()) return;
+      }
+
+      if (attempt + 1 < _maxAutoSelectAttempts) {
+        _attemptSelectAll(revision, attempt: attempt + 1, requestedFocus: true);
+      }
     });
     WidgetsBinding.instance.scheduleFrame();
+  }
+
+  bool _hasSelectedRange() {
+    if (!selection.registered) return false;
+    final range = selection.selection.range;
+    return range != null && range.startOffset != range.endOffset;
   }
 
   bool _canSelectAll(int revision) =>
@@ -175,7 +195,18 @@ class _QuestionTextState extends State<_QuestionText> {
                       widget.onAsk!(anchor);
                     },
                   ),
-              ...region.contextMenuButtonItems,
+              for (final item in region.contextMenuButtonItems)
+                if (item.type == ContextMenuButtonType.copy &&
+                    item.onPressed != null &&
+                    widget.onExitSelection != null)
+                  item.copyWith(
+                    onPressed: () {
+                      item.onPressed!();
+                      widget.onExitSelection?.call();
+                    },
+                  )
+                else
+                  item,
             ],
           ),
         ),
