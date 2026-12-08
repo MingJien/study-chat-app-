@@ -39,7 +39,11 @@ async function notify(root, recipients, { cid, kind, body, tag }) {
         tokens: batch.map(([, device]) => device.token),
         notification: { title: 'Study Chat', body },
         data: { uid, cid, kind },
-        android: { priority: 'high', notification: { channelId, tag } },
+        android: {
+          priority: 'high',
+          ...(kind === 'reminder-due' && { ttl: 10 * 60 * 1000 }),
+          notification: { channelId, tag },
+        },
       });
       await Promise.all(result.responses.map(async (response, index) => {
         if (response.success) return;

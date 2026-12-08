@@ -178,8 +178,23 @@ void main() {
       await tester.pumpAndSettle();
       expect(mail.requestedEmail, 'alice@test.edu');
       expect(find.text('Kiểm tra email của bạn'), findsOneWidget);
-      expect(find.textContaining('Gửi lại sau'), findsOneWidget);
       expect(find.byType(TextField), findsOneWidget);
+      final cooldown = find.textContaining('Gửi lại sau');
+      await tester.scrollUntilVisible(
+        cooldown,
+        120,
+        scrollable: find
+            .descendant(
+              of: find.byType(ListView),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      final button = find.ancestor(
+        of: cooldown,
+        matching: find.byType(FilledButton),
+      );
+      expect(tester.widget<FilledButton>(button).onPressed, isNull);
     },
   );
   widgetCase('Change password validates confirmation then updates', (

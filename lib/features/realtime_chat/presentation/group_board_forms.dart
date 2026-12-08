@@ -221,7 +221,7 @@ class _ReminderFormState extends State<_ReminderForm> {
   DateTime at = DateTime.now().add(const Duration(minutes: 30));
   ReminderRepeat repeat = ReminderRepeat.none;
   int days = 0, preset = 1;
-  late bool personal = widget.chat.type == ChatType.direct;
+  bool personal = false;
   bool busy = false;
   String? error;
 

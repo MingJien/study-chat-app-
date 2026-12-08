@@ -9,9 +9,10 @@ import 'package:study_chat_app/features/realtime_chat/domain/speech_input.dart';
 import 'package:study_chat_app/features/realtime_chat/presentation/chat_screen.dart';
 
 class _FakeChatRepository implements ChatRepository {
-  _FakeChatRepository({this.messages = const []});
+  _FakeChatRepository({this.messages = const [], this.values = const {}});
 
   final List<ChatMessage> messages;
+  final Map<String, Object?> values;
   final sentMessages =
       <({String conversationId, String content, String? id})>[];
   final _connection = StreamController<bool>.broadcast();
@@ -27,7 +28,7 @@ class _FakeChatRepository implements ChatRepository {
   Stream<bool> get connection => _connection.stream;
 
   @override
-  Stream<Object?> value(String path) => Stream<Object?>.value(null);
+  Stream<Object?> value(String path) => Stream<Object?>.value(values[path]);
 
   @override
   Stream<ChatReadPoint?> watchReadPoint(String conversationId) =>
@@ -181,18 +182,75 @@ class _FakeSpeechInputGateway implements SpeechInputGateway {
   }
 }
 
-Widget _buildChatTestApp(_FakeChatRepository repo, SpeechInputGateway speech) {
-  const summary = ChatSummary(
-    id: 'dm_uid_me|uid_peer',
-    title: 'Minh An',
-    peerUid: 'uid_peer',
-  );
-  return MaterialApp(home: ChatScreen(repo, summary, speechInput: speech));
-}
+const _summary = ChatSummary(
+  id: 'dm_uid_me|uid_peer',
+  title: 'Minh An',
+  peerUid: 'uid_peer',
+);
+
+Widget _buildChatTestApp(
+  _FakeChatRepository repo,
+  SpeechInputGateway speech, {
+  RouteFactory? onGenerateRoute,
+}) => MaterialApp(
+  home: ChatScreen(repo, _summary, speechInput: speech),
+  onGenerateRoute: onGenerateRoute,
+);
 
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
+  });
+
+  testWidgets('chat displays a shared reminder when it is due', (tester) async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final repo = _FakeChatRepository(
+      values: {
+        'directReminders/${_summary.id}': {
+          'review': {
+            'author': 'uid_peer',
+            'text': 'Ôn bài trước giờ thi',
+            'createdAt': now - 60000,
+            'at': now - 500,
+            'repeat': 'none',
+            'days': 0,
+            'offset': 420,
+          },
+        },
+      },
+    );
+    addTearDown(repo.close);
+    await tester.pumpWidget(_buildChatTestApp(repo, _FakeSpeechInputGateway()));
+    await tester.pumpAndSettle();
+    expect(find.text('Đến giờ nhắc hẹn'), findsOneWidget);
+    expect(find.text('Ôn bài trước giờ thi'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('tapping a room code in a message opens the join route', (
+    tester,
+  ) async {
+    final repo = _FakeChatRepository(
+      messages: const [ChatMessage('link', 'uid_peer', 'room_mobile', 1)],
+    );
+    addTearDown(repo.close);
+    await tester.pumpWidget(
+      _buildChatTestApp(
+        repo,
+        _FakeSpeechInputGateway(),
+        onGenerateRoute: (settings) {
+          expect(settings.name, '/join-room');
+          expect(settings.arguments, 'room_mobile');
+          return MaterialPageRoute<void>(
+            builder: (_) => const Scaffold(body: Text('Yêu cầu vào phòng')),
+          );
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('room_mobile', findRichText: true));
+    await tester.pumpAndSettle();
+    expect(find.text('Yêu cầu vào phòng'), findsOneWidget);
   });
 
   testWidgets('scrolling read history does not show a new-message badge', (

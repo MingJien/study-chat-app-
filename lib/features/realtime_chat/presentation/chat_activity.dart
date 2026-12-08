@@ -163,17 +163,19 @@ class _ChatActivityState extends State<ChatActivity> {
         final detail = private
             ? '${reminder.text} · Chỉ mình tôi'
             : reminder.text;
-        if (last != null && now - last < dueWindow.inMilliseconds) {
+        if (row['createdAt'] case final int at) {
+          add(at, 'Đã tạo nhắc hẹn', detail: detail, tab: 'reminders');
+        }
+        if (last != null) {
+          final highlightUntil = last + dueWindow.inMilliseconds;
           add(
             last,
             'Đến giờ nhắc hẹn',
             detail: detail,
             tab: 'reminders',
-            due: true,
+            due: now < highlightUntil,
           );
-          refreshAfter(last + dueWindow.inMilliseconds);
-        } else if (row['createdAt'] case final int at) {
-          add(at, 'Đã tạo nhắc hẹn', detail: detail, tab: 'reminders');
+          refreshAfter(highlightUntil);
         }
       }
     }
