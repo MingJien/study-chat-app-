@@ -58,9 +58,7 @@ class AppUpdateCheckResult {
   final String? errorMessage;
 }
 
-final RegExp _versionPattern = RegExp(
-  r'(\d+)\.(\d+)(?:\.(\d+))?(?:\+(\d+))?',
-);
+final RegExp _versionPattern = RegExp(r'(\d+)\.(\d+)(?:\.(\d+))?(?:\+(\d+))?');
 
 ({List<int> semver, int? buildNumber})? parseVersionTag(String rawTag) {
   final match = _versionPattern.firstMatch(rawTag.trim());
@@ -161,8 +159,8 @@ abstract class UpdaterPlatform {
 
 class MethodChannelUpdaterPlatform implements UpdaterPlatform {
   MethodChannelUpdaterPlatform({MethodChannel? channel})
-      : _channel = channel ??
-            const MethodChannel('vn.classroom.study_chat_app/updater');
+    : _channel =
+          channel ?? const MethodChannel('vn.classroom.study_chat_app/updater');
 
   final MethodChannel _channel;
 
@@ -174,8 +172,9 @@ class MethodChannelUpdaterPlatform implements UpdaterPlatform {
   Future<InstalledAppVersion?> getAppVersion() async {
     if (!isSupported) return null;
     try {
-      final raw =
-          await _channel.invokeMapMethod<String, dynamic>('getAppVersion');
+      final raw = await _channel.invokeMapMethod<String, dynamic>(
+        'getAppVersion',
+      );
       if (raw == null) return null;
       final name = raw['versionName'] as String? ?? '0.0.0';
       final codeNum = raw['versionCode'] as num? ?? 0;
@@ -215,18 +214,16 @@ class MethodChannelUpdaterPlatform implements UpdaterPlatform {
 }
 
 class AppUpdater {
-  AppUpdater({
-    http.Client? client,
-    UpdaterPlatform? platform,
-    String? repo,
-  })  : _client = client ?? http.Client(),
-        _ownsClient = client == null,
-        _platform = platform ?? MethodChannelUpdaterPlatform(),
-        _repo = repo ??
-            const String.fromEnvironment(
-              'UPDATE_GITHUB_REPO',
-              defaultValue: 'MingJien/study-chat-app-',
-            );
+  AppUpdater({http.Client? client, UpdaterPlatform? platform, String? repo})
+    : _client = client ?? http.Client(),
+      _ownsClient = client == null,
+      _platform = platform ?? MethodChannelUpdaterPlatform(),
+      _repo =
+          repo ??
+          const String.fromEnvironment(
+            'UPDATE_GITHUB_REPO',
+            defaultValue: 'MingJien/study-chat-app-',
+          );
 
   final http.Client _client;
   final bool _ownsClient;
@@ -244,13 +241,12 @@ class AppUpdater {
     try {
       final current = await _platform.getAppVersion();
       if (current == null) {
-        return const AppUpdateCheckResult(status: UpdateCheckStatus.unsupported);
+        return const AppUpdateCheckResult(
+          status: UpdateCheckStatus.unsupported,
+        );
       }
 
-      final uri = Uri.https(
-        'api.github.com',
-        '/repos/$_repo/releases/latest',
-      );
+      final uri = Uri.https('api.github.com', '/repos/$_repo/releases/latest');
       final response = await _client.get(
         uri,
         headers: const <String, String>{
@@ -297,8 +293,9 @@ class AppUpdater {
       );
 
       return AppUpdateCheckResult(
-        status:
-            newer ? UpdateCheckStatus.updateAvailable : UpdateCheckStatus.upToDate,
+        status: newer
+            ? UpdateCheckStatus.updateAvailable
+            : UpdateCheckStatus.upToDate,
         currentVersion: current,
         update: newer ? update : null,
       );

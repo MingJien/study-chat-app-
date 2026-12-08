@@ -77,19 +77,25 @@ void main() {
     test('allows https GitHub hosts and rejects http or untrusted hosts', () {
       expect(
         isTrustedDownloadUri(
-          Uri.parse('https://github.com/MingJien/study-chat-app-/releases/download/v1.0.1/app-release.apk'),
+          Uri.parse(
+            'https://github.com/MingJien/study-chat-app-/releases/download/v1.0.1/app-release.apk',
+          ),
         ),
         isTrue,
       );
       expect(
         isTrustedDownloadUri(
-          Uri.parse('https://objects.githubusercontent.com/github-production-release-asset/app-release.apk'),
+          Uri.parse(
+            'https://objects.githubusercontent.com/github-production-release-asset/app-release.apk',
+          ),
         ),
         isTrue,
       );
       expect(
         isTrustedDownloadUri(
-          Uri.parse('http://github.com/MingJien/study-chat-app-/releases/download/v1.0.1/app-release.apk'),
+          Uri.parse(
+            'http://github.com/MingJien/study-chat-app-/releases/download/v1.0.1/app-release.apk',
+          ),
         ),
         isFalse,
       );
@@ -122,18 +128,17 @@ void main() {
       final parsed = parseGitHubReleaseJson(<String, dynamic>{
         'tag_name': 'v1.0.1',
         'body': 'Sửa lỗi đăng nhập',
-        'html_url': 'https://github.com/MingJien/study-chat-app-/releases/tag/v1.0.1',
+        'html_url':
+            'https://github.com/MingJien/study-chat-app-/releases/tag/v1.0.1',
         'assets': <dynamic>[
           <String, dynamic>{
             'name': 'checksums.txt',
-            'browser_download_url':
-                'https://github.com/MingJien/study-chat-app-/releases/download/v1.0.1/checksums.txt',
+            'browser_download_url': 'https://github.com/MingJien/study-chat-app-/releases/download/v1.0.1/checksums.txt',
           },
           <String, dynamic>{
             'name': 'app-release.apk',
             'size': 25165824,
-            'browser_download_url':
-                'https://github.com/MingJien/study-chat-app-/releases/download/v1.0.1/app-release.apk',
+            'browser_download_url': 'https://github.com/MingJien/study-chat-app-/releases/download/v1.0.1/app-release.apk',
           },
         ],
       });
@@ -171,8 +176,7 @@ void main() {
                 <String, dynamic>{
                   'name': 'app-release.apk',
                   'size': 2048,
-                  'browser_download_url':
-                      'https://github.com/MingJien/study-chat-app-/releases/download/v1.1.0/app-release.apk',
+                  'browser_download_url': 'https://github.com/MingJien/study-chat-app-/releases/download/v1.1.0/app-release.apk',
                 },
               ],
             }),
@@ -191,33 +195,35 @@ void main() {
       expect(result.update?.versionName, '1.1.0');
     });
 
-    test('returns upToDate when release tag matches installed version', () async {
-      final updater = AppUpdater(
-        client: MockClient(
-          (_) async => http.Response(
-            jsonEncode(<String, dynamic>{
-              'tag_name': 'v1.0.0',
-              'body': '',
-              'html_url': 'https://github.com/MingJien/study-chat-app-/releases/tag/v1.0.0',
-              'assets': <dynamic>[
-                <String, dynamic>{
-                  'name': 'app-release.apk',
-                  'size': 2048,
-                  'browser_download_url':
-                      'https://github.com/MingJien/study-chat-app-/releases/download/v1.0.0/app-release.apk',
-                },
-              ],
-            }),
-            200,
+    test(
+      'returns upToDate when release tag matches installed version',
+      () async {
+        final updater = AppUpdater(
+          client: MockClient(
+            (_) async => http.Response(
+              jsonEncode(<String, dynamic>{
+                'tag_name': 'v1.0.0',
+                'body': '',
+                'html_url': 'https://github.com/MingJien/study-chat-app-/releases/tag/v1.0.0',
+                'assets': <dynamic>[
+                  <String, dynamic>{
+                    'name': 'app-release.apk',
+                    'size': 2048,
+                    'browser_download_url': 'https://github.com/MingJien/study-chat-app-/releases/download/v1.0.0/app-release.apk',
+                  },
+                ],
+              }),
+              200,
+            ),
           ),
-        ),
-        platform: _FakeUpdaterPlatform(),
-      );
-      addTearDown(updater.dispose);
+          platform: _FakeUpdaterPlatform(),
+        );
+        addTearDown(updater.dispose);
 
-      final result = await updater.checkForUpdate();
-      expect(result.status, UpdateCheckStatus.upToDate);
-      expect(result.update, isNull);
-    });
+        final result = await updater.checkForUpdate();
+        expect(result.status, UpdateCheckStatus.upToDate);
+        expect(result.update, isNull);
+      },
+    );
   });
 }

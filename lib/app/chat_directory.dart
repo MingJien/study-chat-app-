@@ -251,7 +251,9 @@ class _ChatDirectoryState extends State<ChatDirectory> {
                                           arguments: ChatArgs.direct(id),
                                         ),
                                       )
-                                    : const Icon(PhosphorIconsRegular.caretRight),
+                                    : const Icon(
+                                        PhosphorIconsRegular.caretRight,
+                                      ),
                                 onTap: () => Navigator.pushNamed(
                                   context,
                                   '/profile',

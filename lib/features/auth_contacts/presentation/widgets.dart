@@ -133,7 +133,12 @@ class ModuleBody extends StatelessWidget {
 /// A full-bleed, scrollable form that stays reachable above the keyboard.
 /// All colors come from the host theme; TV1 does not replace the app theme.
 class AuthPageFrame extends StatelessWidget {
-  const AuthPageFrame({super.key, required this.child, this.header, this.footer});
+  const AuthPageFrame({
+    super.key,
+    required this.child,
+    this.header,
+    this.footer,
+  });
   final Widget child;
   final Widget? header;
   final Widget? footer;

@@ -556,7 +556,9 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                   helperText: ProfileValidation.passwordHint,
                   helperMaxLines: 3,
                   errorMaxLines: 3,
-                  prefixIcon: const Icon(PhosphorIconsRegular.arrowCounterClockwise),
+                  prefixIcon: const Icon(
+                    PhosphorIconsRegular.arrowCounterClockwise,
+                  ),
                   suffixIcon: IconButton(
                     tooltip: _obscure ? 'Hiện mật khẩu' : 'Ẩn mật khẩu',
                     onPressed: () => setState(() => _obscure = !_obscure),

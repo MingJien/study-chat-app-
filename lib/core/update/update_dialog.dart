@@ -151,10 +151,7 @@ class _AppUpdateDialogState extends State<_AppUpdateDialog> {
             ],
             if (widget.update.releaseNotes.isNotEmpty) ...[
               const SizedBox(height: 12),
-              Text(
-                'Ghi chú phát hành:',
-                style: theme.textTheme.labelMedium,
-              ),
+              Text('Ghi chú phát hành:', style: theme.textTheme.labelMedium),
               const SizedBox(height: 4),
               ConstrainedBox(
                 constraints: const BoxConstraints(maxHeight: 160),

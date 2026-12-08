@@ -283,9 +283,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      Finder memoryBanner() => find.byWidgetPredicate(
-        (w) => w is Image && w.image is MemoryImage,
-      );
+      Finder memoryBanner() =>
+          find.byWidgetPredicate((w) => w is Image && w.image is MemoryImage);
 
       expect(find.text('Chưa đặt ảnh nền'), findsOneWidget);
       expect(memoryBanner(), findsNothing);
