@@ -2,6 +2,9 @@
   "database": {
     "rules": "firebase/database.rules.json"
   },
+  "functions": {
+    "source": "functions"
+  },
   "emulators": {
     "auth": {
       "host": "127.0.0.1",

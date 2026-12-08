@@ -263,6 +263,11 @@ class _AppShellState extends State<AppShell> {
               onNavigateToProfile: () => setState(() => _selectedIndex = 4),
               onNavigateToSettings: () =>
                   Navigator.of(context).pushNamed(AppRoutes.settings),
+              scanAction: widget.authContacts == null
+                  ? null
+                  : ProfileQrScanButton(
+                      onFound: (uid) => _openProfile(uid: uid),
+                    ),
               onOpenDiscussion: _openDiscussion,
               onOpenProfile: _openProfile,
               onOpenDirectMessage: _openDirectMessage,
@@ -330,7 +335,6 @@ class _AppShellState extends State<AppShell> {
       appBar: AppBar(
         title: const Text('Bạn học'),
         actions: [
-          ProfileQrScanButton(onFound: (uid) => _openProfile(uid: uid)),
           if (_contactsTabIndex == 0)
             IconButton(
               tooltip: 'Tìm sinh viên',
@@ -430,7 +434,7 @@ class _AppShellState extends State<AppShell> {
   Widget _buildPreviewAccountTab() {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Cá nhân'),
+        title: const Text('Hồ sơ sinh viên'),
         actions: [
           IconButton(
             tooltip: 'Cài đặt',
@@ -631,7 +635,7 @@ class _FloatingCapsuleNavBar extends StatelessWidget {
     _CapsuleNavSpec(
       icon: PhosphorIconsRegular.user,
       selectedIcon: PhosphorIconsFill.user,
-      label: 'Cá nhân',
+      label: 'Hồ sơ',
     ),
   ];
 

@@ -9,6 +9,9 @@ import 'package:study_chat_app/features/realtime_chat/domain/speech_input.dart';
 import 'package:study_chat_app/features/realtime_chat/presentation/chat_screen.dart';
 
 class _FakeChatRepository implements ChatRepository {
+  _FakeChatRepository({this.messages = const []});
+
+  final List<ChatMessage> messages;
   final sentMessages =
       <({String conversationId, String content, String? id})>[];
   final _connection = StreamController<bool>.broadcast();
@@ -28,11 +31,17 @@ class _FakeChatRepository implements ChatRepository {
 
   @override
   Stream<ChatReadPoint?> watchReadPoint(String conversationId) =>
-      Stream<ChatReadPoint?>.value(null);
+      Stream<ChatReadPoint?>.value(
+        messages.isEmpty ? null : ChatReadPoint.message(messages.last),
+      );
+
+  @override
+  Stream<Map<String, dynamic>> watchChatActivity(String cid) =>
+      Stream.value(const {});
 
   @override
   Stream<ChatPageData> watchMessages(String conversationId, ChatType type) =>
-      Stream<ChatPageData>.value(const ChatPageData([], cached: false));
+      Stream<ChatPageData>.value(ChatPageData(messages, cached: false));
 
   @override
   Stream<ChatPresence> watchPresence(String uid) =>
@@ -184,6 +193,29 @@ Widget _buildChatTestApp(_FakeChatRepository repo, SpeechInputGateway speech) {
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
+  });
+
+  testWidgets('scrolling read history does not show a new-message badge', (
+    tester,
+  ) async {
+    final repo = _FakeChatRepository(
+      messages: [
+        for (var i = 0; i < 24; i++)
+          ChatMessage('read_$i', 'uid_peer', 'Tin đã đọc $i', i + 1),
+      ],
+    );
+    addTearDown(repo.close);
+    await tester.pumpWidget(_buildChatTestApp(repo, _FakeSpeechInputGateway()));
+    await tester.pumpAndSettle();
+    final list = find.byType(ListView);
+    final scroll = tester.state<ScrollableState>(
+      find.descendant(of: list, matching: find.byType(Scrollable)),
+    );
+    await tester.drag(list, const Offset(0, 300));
+    await tester.pumpAndSettle();
+    expect(scroll.position.pixels, greaterThan(0));
+    expect(find.text('Tin mới'), findsNothing);
+    expect(find.textContaining('tin chưa đọc'), findsNothing);
   });
 
   group('Speech input domain helpers', () {

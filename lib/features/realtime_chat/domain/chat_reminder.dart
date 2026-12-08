@@ -20,12 +20,14 @@ class ChatReminder {
     this.at,
     this.offset,
     this.repeat,
-    this.days,
-  );
+    this.days, {
+    this.pinned = false,
+  });
 
   final String id, text, author;
   final int at, offset, days;
   final ReminderRepeat repeat;
+  final bool pinned;
 
   static ChatReminder? decode(String id, Object? raw) {
     final data = fields(raw);
@@ -42,7 +44,16 @@ class ChatReminder {
         repeat == null) {
       return null;
     }
-    return ChatReminder(id, text, author, at, offset, repeat, days);
+    return ChatReminder(
+      id,
+      text,
+      author,
+      at,
+      offset,
+      repeat,
+      days,
+      pinned: data['pinned'] == true,
+    );
   }
 
   // The original offset keeps a reminder at the chosen classroom time for

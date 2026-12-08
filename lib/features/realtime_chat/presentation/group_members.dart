@@ -122,19 +122,11 @@ class _GroupMembersPageState extends State<GroupMembersPage> {
   }
 
   Future<void> copyLink() async {
-    final base = Uri.base;
-    final configured = Uri.tryParse(
+    final value = roomShareLink(
+      cid,
+      Uri.base,
       const String.fromEnvironment('STUDY_CHAT_WEB_URL'),
     );
-    final origin = const ['http', 'https'].contains(base.scheme)
-        ? base
-        : configured;
-    final value =
-        origin != null && const ['http', 'https'].contains(origin.scheme)
-        ? origin
-              .replace(queryParameters: {'joinRoom': cid}, fragment: '')
-              .toString()
-        : cid;
     await Clipboard.setData(ClipboardData(text: value));
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(

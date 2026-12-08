@@ -150,6 +150,11 @@ void main() {
     expect(find.text('Lập trình Mobile'), findsNothing);
     expect(find.text('Cơ sở dữ liệu'), findsOneWidget);
 
+    await tester.enterText(search, 'room_mobile');
+    await tester.pump();
+    expect(find.text('Lập trình Mobile'), findsOneWidget);
+    expect(find.text('Cơ sở dữ liệu'), findsNothing);
+
     await tester.enterText(search, 'không tồn tại');
     await tester.pump();
     expect(find.text('Không tìm thấy phòng phù hợp'), findsOneWidget);

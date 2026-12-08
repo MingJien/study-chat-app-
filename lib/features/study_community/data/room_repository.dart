@@ -1148,15 +1148,28 @@ class RoomRepository extends ChangeNotifier implements StudyCommunityContract {
   }) => updatePinnedNotice(roomId, currentUserId: currentUserId, content: '');
 
   List<StudyRoom> searchRooms(String query) {
-    final normalizedQuery = query.trim().toLowerCase();
-    if (normalizedQuery.isEmpty) return rooms;
+    final term = query.trim().toLowerCase();
+    int relevance(StudyRoom room) {
+      final id = room.roomId.toLowerCase();
+      final name = room.roomName.toLowerCase();
+      final subject = room.subject.toLowerCase();
+      if (term.isEmpty || id == term) return 0;
+      if (name.startsWith(term)) return 1;
+      if (subject.startsWith(term) || id.startsWith(term)) return 2;
+      if (name.contains(term) || subject.contains(term) || id.contains(term)) {
+        return 3;
+      }
+      return 4;
+    }
 
-    return List.unmodifiable(
-      _rooms.where((room) {
-        return room.roomName.toLowerCase().contains(normalizedQuery) ||
-            room.subject.toLowerCase().contains(normalizedQuery);
-      }),
-    );
+    final found = _rooms.where((room) => relevance(room) < 4).toList()
+      ..sort((a, b) {
+        final rank = relevance(a).compareTo(relevance(b));
+        if (rank != 0) return rank;
+        final date = b.createdAt.compareTo(a.createdAt);
+        return date == 0 ? a.roomId.compareTo(b.roomId) : date;
+      });
+    return List.unmodifiable(found);
   }
 
   Future<void> loadRooms({bool force = false}) async {

@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/gestures.dart' show TapGestureRecognizer;
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:flutter/services.dart'
     show
@@ -27,7 +28,9 @@ import '../data/chat_repository.dart';
 import '../data/device_speech_input.dart';
 import '../domain/chat.dart';
 import '../domain/speech_input.dart';
+import 'chat_activity.dart';
 import 'chat_widgets.dart';
+import 'chat_links.dart';
 import 'followed_questions.dart';
 import 'group_board.dart';
 import 'group_members.dart';
@@ -97,7 +100,7 @@ class _ChatScreenState extends State<ChatScreen> {
   ChatMessage? replying;
   QuestionAnchor? draftAnchor;
   bool question = false;
-  bool sending = false, showJump = false;
+  bool sending = false;
   String? error, lastId, retryId, retryText, scrollToSentId;
   late SpeechInputGateway speech = widget.speechInput ?? DeviceSpeechInput();
   bool speechInitializing = false,
@@ -192,7 +195,6 @@ class _ChatScreenState extends State<ChatScreen> {
       return;
     }
     if (scroll.hasClients) scroll.jumpTo(scroll.position.minScrollExtent);
-    if (showJump) setState(() => showJump = false);
   }
 
   void arrived(List<ChatMessage> rows) {
@@ -205,7 +207,13 @@ class _ChatScreenState extends State<ChatScreen> {
         if (!mounted) return;
         locatingUnread = false;
         if (revision == focusRevision && !searching) {
-          perform(() => focusMessage(target));
+          if (scroll.hasClients &&
+              scroll.position.hasContentDimensions &&
+              scroll.position.maxScrollExtent <= 1) {
+            saveReadPoint();
+          } else {
+            perform(() => focusMessage(target));
+          }
         }
       });
       return;
@@ -228,11 +236,7 @@ class _ChatScreenState extends State<ChatScreen> {
     lastId = next;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      if (near) {
-        jump();
-      } else {
-        setState(() => showJump = true);
-      }
+      if (near) jump();
     });
   }
 
@@ -319,12 +323,13 @@ class _ChatScreenState extends State<ChatScreen> {
                   onPressed: openSearch,
                   icon: const Icon(PhosphorIconsRegular.magnifyingGlass),
                 ),
-                if (chat.type == ChatType.group)
-                  IconButton(
-                    tooltip: 'Bảng tin nhóm',
-                    icon: const Icon(PhosphorIconsRegular.squaresFour),
-                    onPressed: () => openGroupBoard(),
-                  ),
+                IconButton(
+                  tooltip: chat.type == ChatType.group
+                      ? 'Bảng tin nhóm'
+                      : 'Bảng tin hội thoại',
+                  icon: const Icon(PhosphorIconsRegular.squaresFour),
+                  onPressed: () => openGroupBoard(),
+                ),
                 IconButton(
                   tooltip: 'Công cụ hội thoại',
                   icon: const Icon(PhosphorIconsRegular.dotsThreeVertical),
@@ -496,6 +501,14 @@ class _ChatScreenState extends State<ChatScreen> {
                           dense: true,
                           leading: Icon(PhosphorIconsRegular.cloudSlash),
                           title: Text('Ngoại tuyến · Đang xem tin đã lưu'),
+                        ),
+                      if (!searching && !cached && data != null && !s.hasError)
+                        ChatActivity(
+                          key: ValueKey(chat.id),
+                          repo: repo,
+                          cid: chat.id,
+                          clearedAt: prefs['clearedAt'] as int? ?? 0,
+                          onBoard: openGroupBoard,
                         ),
                       if (notice != null && !cached && !s.hasError)
                         StreamBuilder(
@@ -1199,10 +1212,10 @@ class _ChatScreenState extends State<ChatScreen> {
                                           );
                                         }),
                                       ),
-                                      if (showJump ||
-                                          history != null ||
-                                          focused ||
-                                          (!searching && unreadCount > 0))
+                                      if (!searching &&
+                                          (unreadCount > 0 ||
+                                              history != null ||
+                                              focused))
                                         Positioned(
                                           bottom: 8,
                                           right: 12,
@@ -1214,7 +1227,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                             label: Text(
                                               !searching && unreadCount > 0
                                                   ? unreadLabel
-                                                  : 'Tin mới',
+                                                  : 'Về cuối chat',
                                             ),
                                           ),
                                         ),
@@ -1296,11 +1309,14 @@ class _ChatScreenState extends State<ChatScreen> {
                                       'Gửi tệp hoặc ảnh · tối đa 1 MiB',
                                     ),
                                   ),
-                                  if (chat.type == ChatType.group)
-                                    const PopupMenuItem(
-                                      value: 'poll',
-                                      child: Text('Tạo bình chọn'),
-                                    ),
+                                  const PopupMenuItem(
+                                    value: 'poll',
+                                    child: Text('Tạo bình chọn'),
+                                  ),
+                                  const PopupMenuItem(
+                                    value: 'note',
+                                    child: Text('Viết ghi chú'),
+                                  ),
                                   const PopupMenuItem(
                                     value: 'reminder',
                                     child: Text('Tạo nhắc hẹn'),

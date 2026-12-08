@@ -175,10 +175,10 @@
     },
     "roomNotes": {
       "$cid": {
-        ".read": "auth != null && root.child('roomMembers').child($cid).child(auth.uid).exists()",
+        ".read": "auth != null && (root.child('roomMembers').child($cid).child(auth.uid).exists() || root.child('directChats').child($cid).child('first').val() == auth.uid || root.child('directChats').child($cid).child('second').val() == auth.uid)",
         "$id": {
-          ".write": "auth != null && root.child('roomMembers').child($cid).child(auth.uid).exists() && ((!data.exists() && newData.exists()) || (!newData.exists() && (data.child('author').val() == auth.uid || (root.child('rooms').child($cid).child('ownerId').val() == auth.uid || root.child('roomMembers').child($cid).child(auth.uid).child('role').val() == 'deputy'))))",
-          ".validate": "newData.hasChildren(['text','author','createdAt']) && newData.child('author').val() == auth.uid && newData.child('createdAt').val() == now",
+          ".write": "auth != null && (root.child('roomMembers').child($cid).child(auth.uid).exists() || root.child('directChats').child($cid).child('first').val() == auth.uid || root.child('directChats').child($cid).child('second').val() == auth.uid) && ((!data.exists() && newData.exists()) || (!newData.exists() && (data.child('author').val() == auth.uid || (root.child('rooms').child($cid).child('ownerId').val() == auth.uid || root.child('roomMembers').child($cid).child(auth.uid).child('role').val() == 'deputy'))))",
+          ".validate": "newData.hasChildren(['text','author','createdAt']) && (data.exists() || (newData.child('author').val() == auth.uid && newData.child('createdAt').val() == now))",
           "text": {
             ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 1000"
           },
@@ -190,15 +190,19 @@
           },
           "$other": {
             ".validate": false
+          },
+          "pinned": {
+            ".write": "auth != null && (root.child('roomMembers').child($cid).child(auth.uid).exists() || root.child('directChats').child($cid).child('first').val() == auth.uid || root.child('directChats').child($cid).child('second').val() == auth.uid) && (data.parent().child('author').val() == auth.uid || (root.child('rooms').child($cid).child('ownerId').val() == auth.uid || root.child('roomMembers').child($cid).child(auth.uid).child('role').val() == 'deputy')) && data.parent().exists() && newData.isBoolean()",
+            ".validate": "newData.isBoolean()"
           }
         }
       }
     },
     "roomPolls": {
       "$cid": {
-        ".read": "auth != null && root.child('roomMembers').child($cid).child(auth.uid).exists()",
+        ".read": "auth != null && (root.child('roomMembers').child($cid).child(auth.uid).exists() || root.child('directChats').child($cid).child('first').val() == auth.uid || root.child('directChats').child($cid).child('second').val() == auth.uid)",
         "$pid": {
-          ".write": "auth != null && root.child('roomMembers').child($cid).child(auth.uid).exists() && !data.exists() && newData.child('author').val() == auth.uid",
+          ".write": "auth != null && (root.child('roomMembers').child($cid).child(auth.uid).exists() || root.child('directChats').child($cid).child('first').val() == auth.uid || root.child('directChats').child($cid).child('second').val() == auth.uid) && !data.exists() && newData.child('author').val() == auth.uid",
           ".validate": "newData.hasChildren(['text','author','createdAt','multiple','pinned','limit','options']) && (data.exists() || (newData.child('createdAt').val() == now && !newData.child('closed').exists())) && ((newData.child('limit').val() == 3 && newData.child('options').hasChildren(['v1','v2'])) || (newData.child('limit').val() == 7 && newData.child('options').hasChildren(['v1','v2','v4'])) || (newData.child('limit').val() == 15 && newData.child('options').hasChildren(['v1','v2','v4','v8'])) || (newData.child('limit').val() == 31 && newData.child('options').hasChildren(['v1','v2','v4','v8','v16'])) || (newData.child('limit').val() == 63 && newData.child('options').hasChildren(['v1','v2','v4','v8','v16','v32'])) || (newData.child('limit').val() == 127 && newData.child('options').hasChildren(['v1','v2','v4','v8','v16','v32','v64'])) || (newData.child('limit').val() == 255 && newData.child('options').hasChildren(['v1','v2','v4','v8','v16','v32','v64','v128'])))",
           "text": {
             ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 200"
@@ -213,6 +217,7 @@
             ".validate": "newData.isBoolean()"
           },
           "pinned": {
+            ".write": "auth != null && (root.child('roomMembers').child($cid).child(auth.uid).exists() || root.child('directChats').child($cid).child('first').val() == auth.uid || root.child('directChats').child($cid).child('second').val() == auth.uid) && (data.parent().child('author').val() == auth.uid || (root.child('rooms').child($cid).child('ownerId').val() == auth.uid || root.child('roomMembers').child($cid).child(auth.uid).child('role').val() == 'deputy')) && data.parent().exists() && newData.isBoolean()",
             ".validate": "newData.isBoolean()"
           },
           "limit": {
@@ -227,7 +232,7 @@
             }
           },
           "closed": {
-            ".write": "auth != null && root.child('roomMembers').child($cid).child(auth.uid).exists() && (!data.exists() && newData.val() == true) && (data.parent().child('author').val() == auth.uid || (root.child('rooms').child($cid).child('ownerId').val() == auth.uid || root.child('roomMembers').child($cid).child(auth.uid).child('role').val() == 'deputy'))",
+            ".write": "auth != null && (root.child('roomMembers').child($cid).child(auth.uid).exists() || root.child('directChats').child($cid).child('first').val() == auth.uid || root.child('directChats').child($cid).child('second').val() == auth.uid) && (!data.exists() && newData.val() == true) && (data.parent().child('author').val() == auth.uid || (root.child('rooms').child($cid).child('ownerId').val() == auth.uid || root.child('roomMembers').child($cid).child(auth.uid).child('role').val() == 'deputy'))",
             ".validate": "newData.val() == true"
           },
           "$other": {
@@ -238,10 +243,10 @@
     },
     "roomVotes": {
       "$cid": {
-        ".read": "auth != null && root.child('roomMembers').child($cid).child(auth.uid).exists()",
+        ".read": "auth != null && (root.child('roomMembers').child($cid).child(auth.uid).exists() || root.child('directChats').child($cid).child('first').val() == auth.uid || root.child('directChats').child($cid).child('second').val() == auth.uid)",
         "$pid": {
           "$uid": {
-            ".write": "auth != null && auth.uid == $uid && root.child('roomMembers').child($cid).child(auth.uid).exists() && root.child('roomPolls').child($cid).child($pid).exists() && !root.child('roomPolls').child($cid).child($pid).child('closed').exists() && (!root.child('roomPolls').child($cid).child($pid).child('closesAt').exists() || root.child('roomPolls').child($cid).child($pid).child('closesAt').val() > now)",
+            ".write": "auth != null && auth.uid == $uid && (root.child('roomMembers').child($cid).child(auth.uid).exists() || root.child('directChats').child($cid).child('first').val() == auth.uid || root.child('directChats').child($cid).child('second').val() == auth.uid) && root.child('roomPolls').child($cid).child($pid).exists() && !root.child('roomPolls').child($cid).child($pid).child('closed').exists() && (!root.child('roomPolls').child($cid).child($pid).child('closesAt').exists() || root.child('roomPolls').child($cid).child($pid).child('closesAt').val() > now)",
             ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() > 0 && newData.val() <= root.child('roomPolls').child($cid).child($pid).child('limit').val() && (root.child('roomPolls').child($cid).child($pid).child('multiple').val() == true || newData.val() == 1 || newData.val() == 2 || newData.val() == 4 || newData.val() == 8 || newData.val() == 16 || newData.val() == 32 || newData.val() == 64 || newData.val() == 128)"
           }
         }
@@ -252,7 +257,7 @@
         ".read": "auth != null && root.child('roomMembers').child($cid).child(auth.uid).exists()",
         "$id": {
           ".write": "auth != null && root.child('roomMembers').child($cid).child(auth.uid).exists() && ((!data.exists() && newData.exists()) || (!newData.exists() && (data.child('author').val() == auth.uid || (root.child('rooms').child($cid).child('ownerId').val() == auth.uid || root.child('roomMembers').child($cid).child(auth.uid).child('role').val() == 'deputy'))))",
-          ".validate": "newData.hasChildren(['text','author','createdAt','at','repeat','days','offset']) && newData.child('author').val() == auth.uid && newData.child('createdAt').val() == now",
+          ".validate": "newData.hasChildren(['text','author','createdAt','at','repeat','days','offset']) && (data.exists() || (newData.child('author').val() == auth.uid && newData.child('createdAt').val() == now))",
           "text": {
             ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 300"
           },
@@ -276,9 +281,94 @@
           },
           "$other": {
             ".validate": false
+          },
+          "pinned": {
+            ".write": "auth != null && root.child('roomMembers').child($cid).child(auth.uid).exists() && (data.parent().child('author').val() == auth.uid || (root.child('rooms').child($cid).child('ownerId').val() == auth.uid || root.child('roomMembers').child($cid).child(auth.uid).child('role').val() == 'deputy')) && data.parent().exists() && newData.isBoolean()",
+            ".validate": "newData.isBoolean()"
           }
         }
       }
+    },
+    "directReminders": {
+      "$cid": {
+        ".read": "auth != null && (root.child('directChats').child($cid).child('first').val() == auth.uid || root.child('directChats').child($cid).child('second').val() == auth.uid)",
+        "$id": {
+          ".write": "auth != null && (root.child('directChats').child($cid).child('first').val() == auth.uid || root.child('directChats').child($cid).child('second').val() == auth.uid) && ((!data.exists() && newData.exists()) || (!newData.exists() && data.child('author').val() == auth.uid))",
+          ".validate": "newData.hasChildren(['text','author','createdAt','at','repeat','days','offset']) && (data.exists() || (newData.child('author').val() == auth.uid && newData.child('createdAt').val() == now))",
+          "text": {
+            ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 300"
+          },
+          "at": {
+            ".validate": "newData.isNumber() && newData.val() > now && newData.val() <= now + 366000000000"
+          },
+          "repeat": {
+            ".validate": "newData.val() == 'none' || newData.val() == 'daily' || newData.val() == 'weekly' || newData.val() == 'days' || newData.val() == 'monthly' || newData.val() == 'yearly'"
+          },
+          "days": {
+            ".validate": "newData.isNumber() && newData.val() % 1 == 0 && ((newData.parent().child('repeat').val() == 'days' && newData.val() >= 1 && newData.val() <= 127) || (newData.parent().child('repeat').val() != 'days' && newData.val() == 0))"
+          },
+          "offset": {
+            ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= -840 && newData.val() <= 840"
+          },
+          "author": {
+            ".validate": "newData.val() == auth.uid"
+          },
+          "createdAt": {
+            ".validate": "newData.val() == now"
+          },
+          "$other": {
+            ".validate": false
+          },
+          "pinned": {
+            ".write": "auth != null && (root.child('directChats').child($cid).child('first').val() == auth.uid || root.child('directChats').child($cid).child('second').val() == auth.uid) && data.parent().child('author').val() == auth.uid && data.parent().exists() && newData.isBoolean()",
+            ".validate": "newData.isBoolean()"
+          }
+        }
+      }
+    },
+    "chatActivity": {
+      "$cid": {
+        ".read": "auth != null && (root.child('roomMembers').child($cid).child(auth.uid).exists() || (root.child('directChats').child($cid).child('first').val() == auth.uid || root.child('directChats').child($cid).child('second').val() == auth.uid)) && query.orderByKey && query.limitToLast != null && query.limitToLast <= 20",
+        "$id": {
+          ".write": "auth != null && (root.child('roomMembers').child($cid).child(auth.uid).exists() || (root.child('directChats').child($cid).child('first').val() == auth.uid || root.child('directChats').child($cid).child('second').val() == auth.uid)) && !data.exists() && newData.exists()",
+          ".validate": "newData.hasChildren(['author','kind','createdAt'])",
+          "author": {
+            ".validate": "newData.val() == auth.uid"
+          },
+          "createdAt": {
+            ".validate": "newData.val() == now"
+          },
+          "kind": {
+            ".validate": "newData.val() == 'joined' || newData.val() == 'left' || newData.val() == 'invited' || newData.val() == 'role' || newData.val() == 'leader' || newData.val() == 'vote' || newData.val() == 'closed' || newData.val() == 'unfriend' || newData.val() == 'renamed' || newData.val() == 'removed' || newData.val() == 'pinned' || newData.val() == 'unpinned'"
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      }
+    },
+    "pushDevices": {
+      "$uid": {
+        ".read": "auth != null && auth.uid == $uid",
+        "$installation": {
+          ".write": "auth != null && auth.uid == $uid",
+          ".validate": "newData.hasChildren(['token','updatedAt'])",
+          "token": {
+            ".validate": "newData.isString() && newData.val().length >= 32 && newData.val().length <= 4096"
+          },
+          "updatedAt": {
+            ".validate": "newData.val() == now"
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      }
+    },
+    "pushReminderQueue": {
+      ".indexOn": [
+        "next"
+      ]
     },
     "chatReminders": {
       "$uid": {
@@ -286,7 +376,7 @@
         "$cid": {
           "$id": {
             ".write": "auth != null && auth.uid == $uid && ((!data.exists() && newData.exists() && (root.child('roomMembers').child($cid).child(auth.uid).exists() || root.child('directChats').child($cid).child('first').val() == auth.uid || root.child('directChats').child($cid).child('second').val() == auth.uid)) || (data.exists() && !newData.exists()))",
-            ".validate": "newData.hasChildren(['text','author','createdAt','at','repeat','days','offset']) && newData.child('author').val() == auth.uid && newData.child('createdAt').val() == now",
+            ".validate": "newData.hasChildren(['text','author','createdAt','at','repeat','days','offset']) && (data.exists() || (newData.child('author').val() == auth.uid && newData.child('createdAt').val() == now))",
             "text": {
               ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 300"
             },
@@ -310,6 +400,10 @@
             },
             "$other": {
               ".validate": false
+            },
+            "pinned": {
+              ".write": "auth != null && auth.uid == $uid && data.parent().exists() && newData.isBoolean()",
+              ".validate": "newData.isBoolean()"
             }
           }
         }

@@ -91,7 +91,7 @@ class _ProfileQrScreenState extends State<ProfileQrScreen> {
           children: [
             const SectionLabel(
               'Kết nối bằng một lần quét',
-              'Bạn học mở tab Bạn học, chọn Quét QR trong Classmate để xem hồ sơ của bạn.',
+              'Bạn học mở Trang chủ, chọn nút Quét QR cạnh nút Cài đặt để xem hồ sơ của bạn.',
             ),
             Center(
               child: StudentAvatar(

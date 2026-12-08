@@ -1,0 +1,63 @@
+name: Fix TV2
+
+on:
+  push:
+    branches: [fix-tv2]
+
+permissions:
+  contents: read
+
+jobs:
+  verify-web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.7'
+          cache: true
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter analyze --no-pub
+      - run: flutter test --no-pub
+      - run: npm ci --prefix functions
+      - run: npm test --prefix functions
+      - run: node -e "import('./functions/index.mjs')"
+      - run: npx --yes firebase-tools@15.37.0 emulators:exec --only auth,database --project demo-classroom-tv2 "node --test test/emulator/chat.test.mjs"
+      - run: dart run sqflite_common_ffi_web:setup
+      - run: python tools/prepare_web.py
+      - run: flutter build web --release --no-pub --no-web-resources-cdn
+      - run: cd build/web && zip -qr "$RUNNER_TEMP/study-chat-web.zip" .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: study-chat-fix-tv2-web
+          path: ${{ runner.temp }}/study-chat-web.zip
+          retention-days: 30
+
+  android-demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.7'
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter build apk --release --no-pub --target-platform android-arm64 --dart-define=EMULATOR_HOST=127.0.0.1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: study-chat-fix-tv2-android-demo
+          path: build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 30

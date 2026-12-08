@@ -130,6 +130,12 @@ extension _ChatTools on _ChatScreenState {
       );
 
   Future<void> composeTool(String action) async {
+    if (action == 'note') {
+      final note = await askText(context, 'Viết ghi chú', 1000);
+      if (note == null || note.isEmpty || !mounted) return;
+      await repo.createRoomNote(chat.id, note);
+      return;
+    }
     if (action == 'poll' || action == 'reminder') {
       final created = action == 'poll'
           ? await GroupBoard.createPoll(context, repo, chat)
@@ -365,6 +371,18 @@ extension _ChatTools on _ChatScreenState {
         return;
       case 'reminders':
         await openGroupBoard('reminders');
+        return;
+      case 'pinned':
+      case 'archived':
+        final alreadySet = prefs[key] == true;
+        await repo.preference(chat.id, key, alreadySet ? null : true);
+        if (!mounted) return;
+        messageFeedback(switch ((key, alreadySet)) {
+          ('pinned', true) => 'Đã bỏ ghim hội thoại',
+          ('pinned', false) => 'Đã ghim hội thoại',
+          ('archived', true) => 'Đã đưa hội thoại về hộp thư',
+          _ => 'Đã chuyển hội thoại vào Lưu trữ',
+        });
         return;
       case 'clear':
         if (await clearChatHistory(context, repo, chat.id) && mounted) {
@@ -805,15 +823,9 @@ extension _ChatTools on _ChatScreenState {
                       children: [
                         quickAction(Icons.search, 'Tìm tin', openSearch),
                         quickAction(
-                          isGroup
-                              ? Icons.dashboard_outlined
-                              : Icons.alarm_outlined,
-                          isGroup ? 'Bảng tin' : 'Nhắc hẹn',
-                          () => isGroup
-                              ? openGroupBoard()
-                              : perform(
-                                  () => chatTool('reminders', meta, prefs),
-                                ),
+                          Icons.dashboard_outlined,
+                          'Bảng tin',
+                          () => openGroupBoard(),
                         ),
                         if (canEditGroupPhoto)
                           quickAction(
@@ -874,6 +886,20 @@ extension _ChatTools on _ChatScreenState {
                   toolTile('reminders', Icons.alarm_outlined, 'Lịch nhắc hẹn'),
                   const Divider(height: 16),
                   sectionTitle('Quản lý'),
+                  toolTile(
+                    'pinned',
+                    Icons.push_pin_outlined,
+                    prefs['pinned'] == true
+                        ? 'Bỏ ghim hội thoại'
+                        : 'Ghim hội thoại',
+                  ),
+                  toolTile(
+                    'archived',
+                    Icons.archive_outlined,
+                    prefs['archived'] == true
+                        ? 'Đưa về hộp thư'
+                        : 'Lưu trữ hội thoại',
+                  ),
                   if (isFriend)
                     toolTile(
                       'unfriend',

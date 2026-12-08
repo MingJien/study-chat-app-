@@ -5,12 +5,24 @@ Push-Location $RepoRoot
 try {
     $FirebaseConfig = Join-Path $RepoRoot 'config\firebase.android.json'
     $KeyProperties = Join-Path $RepoRoot 'android\key.properties'
+    $NativeConfig = Join-Path $RepoRoot 'android\app\google-services.json'
 
     if (-not (Test-Path $FirebaseConfig)) {
         throw "Missing $FirebaseConfig. Copy config\firebase.android.example.json and fill in your Firebase values."
     }
     if (-not (Test-Path $KeyProperties)) {
         throw "Missing $KeyProperties. Release signing requires android\key.properties and android\app\upload-keystore.jks."
+    }
+    if (-not (Test-Path $NativeConfig)) {
+        throw "Missing $NativeConfig. Download the Android configuration for vn.classroom.study_chat_app from the same Firebase project."
+    }
+    $cloud = Get-Content -Raw -LiteralPath $FirebaseConfig | ConvertFrom-Json
+    $native = Get-Content -Raw -LiteralPath $NativeConfig | ConvertFrom-Json
+    $client = $native.client | Where-Object { $_.client_info.android_client_info.package_name -eq 'vn.classroom.study_chat_app' }
+    if ($native.project_info.project_id -ne $cloud.FIREBASE_PROJECT_ID -or
+        $native.project_info.project_number -ne $cloud.FIREBASE_SENDER_ID -or
+        $client.client_info.mobilesdk_app_id -ne $cloud.FIREBASE_APP_ID) {
+        throw 'Firebase Android configuration files must identify the same Android app.'
     }
 
     # Pre-cache prebuilt Android sqlite3 binaries so Dart's build hook reuses them locally
