@@ -322,6 +322,8 @@ void main() {
     await tester.tap(find.text('Tham gia phòng'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Vui lòng thử lại'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
     expect(find.text('1 thành viên'), findsOneWidget);
     repository.failJoin = false;
     await tester.tap(find.text('Tham gia phòng'));
@@ -340,6 +342,8 @@ void main() {
     await tester.tap(find.text('Xác nhận rời phòng'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Vui lòng thử lại'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
     await _scrollDetailTo(tester, find.text('2 thành viên'), delta: -200);
     expect(find.text('2 thành viên'), findsOneWidget);
     expect(find.text('Vào thảo luận'), findsOneWidget);
