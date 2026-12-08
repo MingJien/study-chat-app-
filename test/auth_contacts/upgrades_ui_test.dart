@@ -178,7 +178,34 @@ void main() {
       await tester.pumpAndSettle();
       expect(mail.requestedEmail, 'alice@test.edu');
       expect(find.text('Kiểm tra email của bạn'), findsOneWidget);
-      expect(find.textContaining('Gửi lại sau'), findsOneWidget);
+      final screenScrollable = find.descendant(
+        of: find.byType(ForgotPasswordScreen),
+        matching: find.byType(Scrollable),
+      );
+      final cooldownLabel = find.textContaining('Gửi lại sau');
+      await tester.scrollUntilVisible(
+        cooldownLabel,
+        200,
+        scrollable: screenScrollable,
+      );
+      await tester.ensureVisible(cooldownLabel);
+      await tester.pump();
+      expect(cooldownLabel, findsOneWidget);
+      final cooldownButton = tester.widget<FilledButton>(
+        find.ancestor(of: cooldownLabel, matching: find.byType(FilledButton)),
+      );
+      expect(cooldownButton.onPressed, isNull);
+      mail.requestedEmail = null;
+      await tester.tap(cooldownLabel);
+      await tester.pump();
+      expect(mail.requestedEmail, isNull);
+      await tester.scrollUntilVisible(
+        find.byType(TextField),
+        -200,
+        scrollable: screenScrollable,
+      );
+      await tester.ensureVisible(find.byType(TextField));
+      await tester.pump();
       expect(find.byType(TextField), findsOneWidget);
     },
   );

@@ -78,7 +78,18 @@ void main() {
       expect(find.text('Mobile'), findsOneWidget);
 
       // Tap "Vào thảo luận" -> opens /chat with group roomId
-      await tester.scrollUntilVisible(find.text('Vào thảo luận'), 200);
+      final roomDetailScrollable = find.descendant(
+        of: find.byType(RoomDetailScreen),
+        matching: find.byType(Scrollable),
+      );
+      expect(roomDetailScrollable, findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Vào thảo luận'),
+        200,
+        scrollable: roomDetailScrollable,
+      );
+      await tester.ensureVisible(find.text('Vào thảo luận'));
+      await tester.pump();
       await tester.tap(find.text('Vào thảo luận'));
       await tester.pumpAndSettle();
       expect(
