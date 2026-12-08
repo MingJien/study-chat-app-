@@ -35,10 +35,15 @@ Future<void> _scrollDetailTo(
   Finder finder, {
   double delta = 200,
 }) async {
-  final scrollable = find.descendant(
-    of: find.byType(RoomDetailScreen),
-    matching: find.byType(Scrollable),
-  );
+  final scrollable = find
+      .descendant(
+        of: find.descendant(
+          of: find.byType(RoomDetailScreen),
+          matching: find.byType(ListView),
+        ),
+        matching: find.byType(Scrollable),
+      )
+      .first;
   await tester.scrollUntilVisible(finder, delta, scrollable: scrollable);
   await tester.ensureVisible(finder);
   await tester.pump();

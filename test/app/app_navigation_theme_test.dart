@@ -78,11 +78,14 @@ void main() {
       expect(find.text('Mobile'), findsOneWidget);
 
       // Tap "Vào thảo luận" -> opens /chat with group roomId
-      final roomDetailScrollable = find.descendant(
+      final roomDetailList = find.descendant(
         of: find.byType(RoomDetailScreen),
-        matching: find.byType(Scrollable),
+        matching: find.byType(ListView),
       );
-      expect(roomDetailScrollable, findsOneWidget);
+      expect(roomDetailList, findsOneWidget);
+      final roomDetailScrollable = find
+          .descendant(of: roomDetailList, matching: find.byType(Scrollable))
+          .first;
       await tester.scrollUntilVisible(
         find.text('Vào thảo luận'),
         200,
