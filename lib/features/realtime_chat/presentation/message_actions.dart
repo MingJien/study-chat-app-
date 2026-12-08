@@ -126,13 +126,15 @@ class _MessageActions extends StatefulWidget {
     required this.onReact,
     required this.myReaction,
     required this.menu,
+    this.onSelectText,
+    this.textSelectionActive = false,
     this.selection,
   });
 
   final Widget child, menu;
-  final bool own, alignStart, expanded, enabled, recalled;
+  final bool own, alignStart, expanded, enabled, recalled, textSelectionActive;
   final VoidCallback onReply, onForward;
-  final VoidCallback? onToggleExpanded, onDismissExpanded;
+  final VoidCallback? onToggleExpanded, onDismissExpanded, onSelectText;
   final ValueChanged<String> onReact;
   final String? myReaction;
   final Widget? selection;
@@ -327,6 +329,15 @@ class _MessageActionsState extends State<_MessageActions> {
                     },
                     icon: const Icon(PhosphorIconsRegular.shareFat),
                   ),
+                  if (widget.onSelectText != null)
+                    compactAction(
+                      tooltip: 'Chọn đoạn chữ',
+                      onPressed: () {
+                        widget.onDismissExpanded?.call();
+                        widget.onSelectText!();
+                      },
+                      icon: const Icon(PhosphorIconsRegular.cursorText),
+                    ),
                 ],
                 widget.menu,
               ],
@@ -338,7 +349,7 @@ class _MessageActionsState extends State<_MessageActions> {
 
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
-      onLongPress: widget.onToggleExpanded,
+      onLongPress: widget.textSelectionActive ? null : widget.onToggleExpanded,
       child: MouseRegion(
         onEnter: (_) => setState(() => hovered = true),
         onExit: (_) {
@@ -349,7 +360,7 @@ class _MessageActionsState extends State<_MessageActions> {
           clipBehavior: Clip.none,
           children: [
             widget.child,
-            if (showActions)
+            if (showActions && !widget.textSelectionActive)
               Positioned(
                 top: widget.alignStart ? -4 : -12,
                 right: widget.alignStart ? 8 : (leftAligned ? 12 : null),
@@ -455,7 +466,11 @@ extension _MessageTools on _ChatScreenState {
                 'Chốt làm đáp án cho câu hỏi',
               ),
             if (message.senderId == repo.uid)
-              ('recall', PhosphorIconsRegular.arrowCounterClockwise, 'Thu hồi với mọi người'),
+              (
+                'recall',
+                PhosphorIconsRegular.arrowCounterClockwise,
+                'Thu hồi với mọi người',
+              ),
           ],
           ('hide', PhosphorIconsRegular.trash, 'Xóa ở phía tôi'),
         ])
@@ -487,8 +502,11 @@ extension _MessageTools on _ChatScreenState {
     bool marked,
     ChatMessage? parent,
   ) async {
-    if (activeActionMessage != null) {
-      refresh(() => activeActionMessage = null);
+    if (activeActionMessage != null || activeTextSelectionMessage != null) {
+      refresh(() {
+        activeActionMessage = null;
+        activeTextSelectionMessage = null;
+      });
     }
     final path = 'interactions/${chat.id}/${message.id}';
     switch (action) {

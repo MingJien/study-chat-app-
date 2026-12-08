@@ -6,14 +6,20 @@ class _QuestionText extends StatefulWidget {
     this.style,
     this.marks = const [],
     this.onAsk,
-    this.askOnSelection = false,
+    this.selectable = false,
+    this.selectAllOnEntry = false,
+    this.showInlineAskButton = false,
+    this.onExitSelection,
     this.searchTerm = '',
   });
   final String text;
   final TextStyle? style;
   final Iterable<QuestionAnchor> marks;
   final ValueChanged<QuestionAnchor>? onAsk;
-  final bool askOnSelection;
+  final bool selectable;
+  final bool selectAllOnEntry;
+  final bool showInlineAskButton;
+  final VoidCallback? onExitSelection;
   final String searchTerm;
 
   @override
@@ -22,54 +28,75 @@ class _QuestionText extends StatefulWidget {
 
 class _QuestionTextState extends State<_QuestionText> {
   final selection = SelectionListenerNotifier();
+  final selectionKey = GlobalKey<SelectionAreaState>();
+  final selectionFocus = FocusNode();
   QuestionAnchor? selected;
-  QuestionAnchor? offered;
-  Timer? selectionDelay;
-  bool selecting = false;
+  int _entryRevision = 0;
 
   @override
   void initState() {
     super.initState();
     selection.addListener(updateSelection);
+    if (widget.selectable && widget.selectAllOnEntry) {
+      _scheduleSelectAll();
+    }
+  }
+
+  @override
+  void didUpdateWidget(_QuestionText oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.selectable && oldWidget.selectable) {
+      _entryRevision++;
+      selected = null;
+    } else if (widget.selectable &&
+        widget.selectAllOnEntry &&
+        (!oldWidget.selectable ||
+            !oldWidget.selectAllOnEntry ||
+            widget.text != oldWidget.text)) {
+      _scheduleSelectAll();
+    }
+  }
+
+  void _scheduleSelectAll() {
+    final revision = ++_entryRevision;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted ||
+          revision != _entryRevision ||
+          !widget.selectable ||
+          !widget.selectAllOnEntry) {
+        return;
+      }
+      final area = selectionKey.currentState;
+      if (area == null) return;
+      selectionFocus.requestFocus();
+      area.selectableRegion.selectAll(SelectionChangedCause.toolbar);
+    });
+  }
+
+  QuestionAnchor? _currentAnchor() {
+    if (!selection.registered) return null;
+    final range = selection.selection.range;
+    if (range == null) return null;
+    final start = range.startOffset, end = range.endOffset;
+    final candidate = QuestionAnchor.text(
+      start < end ? start : end,
+      start < end ? end : start,
+    );
+    return candidate.excerpt(widget.text)?.trim().isNotEmpty == true
+        ? candidate
+        : null;
   }
 
   void updateSelection() {
-    if (!selection.registered) return;
-    final range = selection.selection.range;
-    QuestionAnchor? anchor;
-    if (range != null) {
-      final start = range.startOffset, end = range.endOffset;
-      final candidate = QuestionAnchor.text(
-        start < end ? start : end,
-        start < end ? end : start,
-      );
-      if (candidate.excerpt(widget.text)?.trim().isNotEmpty == true) {
-        anchor = candidate;
-      }
-    }
+    final anchor = _currentAnchor();
     if (anchor == selected) return;
-    if (widget.askOnSelection) {
-      selected = anchor;
-      if (anchor == null) offered = null;
-      if (!selecting) offerSelection();
-    } else {
-      setState(() => selected = anchor);
-    }
-  }
-
-  void offerSelection() {
-    selectionDelay?.cancel();
-    selectionDelay = Timer(const Duration(milliseconds: 180), () {
-      final anchor = selected;
-      if (!mounted || selecting || anchor == null || anchor == offered) return;
-      offered = anchor;
-      widget.onAsk?.call(anchor);
-    });
+    setState(() => selected = anchor);
   }
 
   @override
   void dispose() {
-    selectionDelay?.cancel();
+    _entryRevision++;
+    selectionFocus.dispose();
     selection.dispose();
     super.dispose();
   }
@@ -114,59 +141,52 @@ class _QuestionTextState extends State<_QuestionText> {
       style: widget.style,
       semanticsLabel: text,
     );
-    if (widget.onAsk == null) return paragraph;
-    if (widget.askOnSelection) {
-      return Listener(
-        onPointerDown: (_) {
-          selecting = true;
-          selectionDelay?.cancel();
-        },
-        onPointerUp: (_) {
-          selecting = false;
-          offerSelection();
-        },
-        onPointerCancel: (_) {
-          selecting = false;
-          selectionDelay?.cancel();
-        },
-        child: SelectionArea(
-          child: SelectionListener(
-            selectionNotifier: selection,
-            child: Semantics(container: true, child: paragraph),
+    if (!widget.selectable) return paragraph;
+    final selectableArea = TapRegion(
+      groupId: SelectableRegion,
+      onTapOutside: widget.onExitSelection == null
+          ? null
+          : (_) => widget.onExitSelection!(),
+      child: SelectionArea(
+        key: selectionKey,
+        focusNode: selectionFocus,
+        contextMenuBuilder: (context, region) => TapRegion(
+          groupId: SelectableRegion,
+          child: AdaptiveTextSelectionToolbar.buttonItems(
+            anchors: region.contextMenuAnchors,
+            buttonItems: [
+              if (widget.onAsk != null)
+                if ((selected ?? _currentAnchor()) case final anchor?)
+                  ContextMenuButtonItem(
+                    label: 'Hỏi về đoạn này',
+                    onPressed: () {
+                      region.hideToolbar();
+                      widget.onExitSelection?.call();
+                      widget.onAsk!(anchor);
+                    },
+                  ),
+              ...region.contextMenuButtonItems,
+            ],
           ),
         ),
-      );
-    }
+        child: SelectionListener(
+          selectionNotifier: selection,
+          child: paragraph,
+        ),
+      ),
+    );
+    if (!widget.showInlineAskButton) return selectableArea;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SelectionArea(
-          contextMenuBuilder: (context, region) =>
-              AdaptiveTextSelectionToolbar.buttonItems(
-                anchors: region.contextMenuAnchors,
-                buttonItems: [
-                  if (selected case final anchor?)
-                    ContextMenuButtonItem(
-                      label: 'Hỏi về đoạn này',
-                      onPressed: () {
-                        region.hideToolbar();
-                        widget.onAsk?.call(anchor);
-                      },
-                    ),
-                  ...region.contextMenuButtonItems,
-                ],
-              ),
-          child: SelectionListener(
-            selectionNotifier: selection,
-            child: paragraph,
-          ),
-        ),
-        if (selected case final anchor?)
-          TextButton.icon(
-            onPressed: () => widget.onAsk!(anchor),
-            icon: const Icon(PhosphorIconsRegular.chatTeardropText, size: 17),
-            label: const Text('Hỏi về đoạn này'),
-          ),
+        selectableArea,
+        if (widget.onAsk != null)
+          if (selected case final anchor?)
+            TextButton.icon(
+              onPressed: () => widget.onAsk!(anchor),
+              icon: const Icon(PhosphorIconsRegular.chatTeardropText, size: 17),
+              label: const Text('Hỏi về đoạn này'),
+            ),
       ],
     );
   }
@@ -287,7 +307,9 @@ class _MarkedImageState extends State<_MarkedImage> {
                         : 'Mở câu hỏi tại điểm ${i + 1}',
                     onPressed: () => widget.onMark(item.key),
                     icon: Icon(
-                      item.key == '' ? PhosphorIconsRegular.mapPinPlus : PhosphorIconsFill.mapPin,
+                      item.key == ''
+                          ? PhosphorIconsRegular.mapPinPlus
+                          : PhosphorIconsFill.mapPin,
                     ),
                   ),
                 ),
@@ -465,6 +487,8 @@ extension _AnchoredQuestions on _ChatScreenState {
                                 _QuestionText(
                                   live.content,
                                   marks: highlights,
+                                  selectable: true,
+                                  showInlineAskButton: true,
                                   onAsk: repo.online
                                       ? (value) => Navigator.pop(dialog, value)
                                       : null,
