@@ -270,9 +270,15 @@ class StatePanel extends StatelessWidget {
 }
 
 class ChatArgs {
-  const ChatArgs.direct(this.peerUid) : roomId = null, summary = null;
-  const ChatArgs.room(this.roomId) : peerUid = null, summary = null;
-  const ChatArgs.existing(this.summary) : peerUid = null, roomId = null;
-  final String? peerUid, roomId;
+  const ChatArgs.direct(this.peerUid, {this.messageId})
+    : roomId = null,
+      summary = null;
+  const ChatArgs.room(this.roomId, {this.messageId})
+    : peerUid = null,
+      summary = null;
+  const ChatArgs.existing(this.summary, {this.messageId})
+    : peerUid = null,
+      roomId = null;
+  final String? peerUid, roomId, messageId;
   final ChatSummary? summary;
 }

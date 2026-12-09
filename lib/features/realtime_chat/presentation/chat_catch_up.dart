@@ -10,6 +10,14 @@ extension _CatchUpTools on _ChatScreenState {
       _routeIsCurrent;
 
   void trackReading(ChatPageData? data, ChatReadPoint? stored, bool inView) {
+    if (data != null &&
+        inView &&
+        widget.initialMessageId != null &&
+        !initialTargetHandled &&
+        !searching &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+      locatingUnread = true;
+    }
     if (!inView || data == null || data.cached || !canMarkRead) {
       wasAway = true;
       readCandidate = null;
@@ -39,11 +47,7 @@ extension _CatchUpTools on _ChatScreenState {
         !searching &&
         unread.isNotEmpty &&
         focusedMessage == null) {
-      unreadEntry =
-          data.messages
-              .where((message) => message.id == start.id)
-              .firstOrNull ??
-          unread.first;
+      unreadEntry = unread.first;
       locatingUnread = true;
     }
     openedLive = true;

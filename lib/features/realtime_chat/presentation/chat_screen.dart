@@ -43,10 +43,17 @@ part 'message_actions.dart';
 part 'chat_composer.dart';
 
 class ChatScreen extends StatefulWidget {
-  const ChatScreen(this.repo, this.chat, {super.key, this.speechInput});
+  const ChatScreen(
+    this.repo,
+    this.chat, {
+    super.key,
+    this.speechInput,
+    this.initialMessageId,
+  });
   final ChatRepository repo;
   final ChatSummary chat;
   final SpeechInputGateway? speechInput;
+  final String? initialMessageId;
   @override
   State<ChatScreen> createState() => _ChatScreenState();
 }
@@ -92,7 +99,7 @@ class _ChatScreenState extends State<ChatScreen> {
   final selectedMessages = <String, ChatMessage>{};
   ChatReadPoint? catchUpStart, lastRead, requestedRead;
   bool wasAway = true, showCatchUp = false;
-  bool openedLive = false, locatingUnread = false;
+  bool openedLive = false, locatingUnread = false, initialTargetHandled = false;
   bool _routeIsCurrent = true;
   ChatMessage? unreadEntry;
   int unreadCount = 0;
@@ -200,8 +207,31 @@ class _ChatScreenState extends State<ChatScreen> {
     if (scroll.hasClients) scroll.jumpTo(scroll.position.minScrollExtent);
   }
 
-  void arrived(List<ChatMessage> rows) {
+  void arrived(List<ChatMessage> rows, {required bool cached}) {
     final next = rows.lastOrNull?.id;
+    final initialId = widget.initialMessageId;
+    if (initialId != null && !initialTargetHandled) {
+      // Wait until trackReading has a visible page ready to focus.
+      if (!locatingUnread) return;
+      // A cached page can omit older messages. Keep the target for the live page.
+      if (cached && !rows.any((row) => row.id == initialId && !row.recalled)) {
+        locatingUnread = false;
+        return;
+      }
+      initialTargetHandled = true;
+      final fallback = unreadEntry;
+      unreadEntry = null;
+      lastId = next;
+      final revision = focusRevision;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && revision == focusRevision) {
+          unawaited(openInitialTarget(initialId, fallback, revision));
+        } else {
+          locatingUnread = false;
+        }
+      });
+      return;
+    }
     if (unreadEntry case final target?) {
       unreadEntry = null;
       lastId = next;
@@ -626,7 +656,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                 )
                               : Builder(
                                   builder: (_) {
-                                    arrived(liveMessages);
+                                    arrived(liveMessages, cached: cached);
                                     final focused = focusedMessage != null;
                                     final window = (
                                       rows: timeline,
@@ -1259,40 +1289,45 @@ class _ChatScreenState extends State<ChatScreen> {
                                             return Column(
                                               key: ValueKey('day_${m.id}'),
                                               mainAxisSize: MainAxisSize.min,
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.stretch,
                                               children: [
-                                                Padding(
-                                                  padding:
-                                                      const EdgeInsets.symmetric(
-                                                        vertical: 10,
-                                                      ),
-                                                  child: Container(
+                                                Center(
+                                                  child: Padding(
                                                     padding:
                                                         const EdgeInsets.symmetric(
-                                                          horizontal: 12,
-                                                          vertical: 4,
+                                                          vertical: 10,
                                                         ),
-                                                    decoration: BoxDecoration(
-                                                      color: colors
-                                                          .surfaceContainerHighest
-                                                          .withValues(
-                                                            alpha: 0.7,
+                                                    child: Container(
+                                                      padding:
+                                                          const EdgeInsets.symmetric(
+                                                            horizontal: 12,
+                                                            vertical: 4,
                                                           ),
-                                                      borderRadius:
-                                                          BorderRadius.circular(
-                                                            999,
-                                                          ),
-                                                    ),
-                                                    child: Text(
-                                                      dayLabel,
-                                                      style: Theme.of(context)
-                                                          .textTheme
-                                                          .labelSmall
-                                                          ?.copyWith(
-                                                            color: colors
-                                                                .onSurfaceVariant,
-                                                            fontWeight:
-                                                                FontWeight.w600,
-                                                          ),
+                                                      decoration: BoxDecoration(
+                                                        color: colors
+                                                            .surfaceContainerHighest
+                                                            .withValues(
+                                                              alpha: 0.7,
+                                                            ),
+                                                        borderRadius:
+                                                            BorderRadius.circular(
+                                                              999,
+                                                            ),
+                                                      ),
+                                                      child: Text(
+                                                        dayLabel,
+                                                        style: Theme.of(context)
+                                                            .textTheme
+                                                            .labelSmall
+                                                            ?.copyWith(
+                                                              color: colors
+                                                                  .onSurfaceVariant,
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .w600,
+                                                            ),
+                                                      ),
                                                     ),
                                                   ),
                                                 ),

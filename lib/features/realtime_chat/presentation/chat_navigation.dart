@@ -145,6 +145,7 @@ extension _ChatNavigation on _ChatScreenState {
         controller: scroll,
         padding: padding,
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [for (var i = 0; i < rows.length; i++) buildRow(i)],
         ),
       );
@@ -215,6 +216,49 @@ extension _ChatNavigation on _ChatScreenState {
       throw const ChatFailure('Tin gốc hiện không có trong lịch sử của bạn.');
     }
     if (mounted) await focusMessage(original);
+  }
+
+  Future<void> openInitialTarget(
+    String id,
+    ChatMessage? firstUnread,
+    int revision,
+  ) async {
+    try {
+      ChatMessage? target;
+      try {
+        target = await replyTarget(id, liveMessages);
+      } catch (_) {
+        // The notification may refer to a message no longer available.
+      }
+      if (!mounted || revision != focusRevision) return;
+      bool stillVisible(ChatMessage? message) =>
+          message != null &&
+          !message.recalled &&
+          repo
+              .visible([message], currentPrefs)
+              .any((row) => row.id == message.id);
+      final visibleTarget = stillVisible(target) ? target : null;
+      final fallback = stillVisible(firstUnread) ? firstUnread : null;
+      final chosen = visibleTarget ?? fallback;
+      if (chosen != null) {
+        try {
+          await focusMessage(chosen);
+        } catch (_) {
+          if (visibleTarget != null &&
+              stillVisible(fallback) &&
+              mounted &&
+              focusRevision == revision + 1) {
+            try {
+              await focusMessage(fallback!);
+            } catch (_) {
+              // The unread message may also have disappeared meanwhile.
+            }
+          }
+        }
+      }
+    } finally {
+      if (mounted) locatingUnread = false;
+    }
   }
 
   Future<void> focusMessage(ChatMessage target) async {

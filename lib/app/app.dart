@@ -387,7 +387,7 @@ class _FirebaseAuthenticatedSessionState
     }
   }
 
-  void _openPush(String cid, bool roomInvite) {
+  void _openPush(String cid, bool roomInvite, {String? messageId}) {
     final nav = _navigator.currentState;
     if (nav == null || !mounted) return;
     if (roomInvite) {
@@ -399,6 +399,7 @@ class _FirebaseAuthenticatedSessionState
         AppRoutes.chat,
         arguments: ChatRouteArgs.existing(
           conversationId: cid,
+          messageId: messageId,
           type: cid.startsWith('dm_')
               ? ChatRouteType.direct
               : ChatRouteType.group,

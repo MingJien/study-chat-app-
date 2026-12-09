@@ -6,6 +6,7 @@ import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { defineString } from 'firebase-functions/params';
 import { warn } from 'firebase-functions/logger';
 import { nextReminderAt, reminderQueueKey } from './reminder.mjs';
+import { pushData } from './push_payload.mjs';
 
 const app = initializeApp();
 const region = defineString('STUDY_CHAT_FUNCTIONS_REGION', { default: 'us-central1' });
@@ -29,7 +30,7 @@ async function participants(root, cid) {
   return Object.keys(members);
 }
 
-async function notify(root, recipients, { cid, kind, body, tag }) {
+async function notify(root, recipients, { cid, kind, body, tag, messageId }) {
   await Promise.all([...new Set(recipients)].map(async (uid) => {
     const deviceRef = root.child(`pushDevices/${uid}`);
     const devices = Object.entries((await deviceRef.get()).val() ?? {});
@@ -38,7 +39,7 @@ async function notify(root, recipients, { cid, kind, body, tag }) {
       const result = await getMessaging(app).sendEachForMulticast({
         tokens: batch.map(([, device]) => device.token),
         notification: { title: 'Study Chat', body },
-        data: { uid, cid, kind },
+        data: pushData(uid, cid, kind, messageId),
         android: {
           priority: 'high',
           ...(kind === 'reminder-due' && { ttl: 10 * 60 * 1000 }),
@@ -67,6 +68,7 @@ function chatCreated(path, kind, body, actorField = 'author') {
     const actor = event.data.child(actorField).val();
     await notify(root, (await participants(root, cid)).filter((uid) => uid !== actor), {
       cid, kind, body, tag: `${kind}-${cid}-${id}`,
+      ...(kind === 'message' && { messageId: id }),
     });
   });
 }

@@ -54,25 +54,31 @@ ChatArgs? resolveChatArgsForTv2(
     case ChatRouteType.direct:
       final peer = args.peerUid?.trim();
       if (peer != null && peer.isNotEmpty) {
-        return ChatArgs.direct(peer);
+        return ChatArgs.direct(peer, messageId: args.messageId);
       }
       final conversationId = args.conversationId;
       if (conversationId != null) {
         final summary = knownSummaries[conversationId];
-        if (summary != null) return ChatArgs.existing(summary);
+        if (summary != null) {
+          return ChatArgs.existing(summary, messageId: args.messageId);
+        }
         final inferredPeer = _extractPeerUidFromDirectId(
           conversationId,
           currentUserId,
         );
-        if (inferredPeer != null) return ChatArgs.direct(inferredPeer);
+        if (inferredPeer != null) {
+          return ChatArgs.direct(inferredPeer, messageId: args.messageId);
+        }
       }
       return null;
     case ChatRouteType.group:
       final conversationId = args.roomId ?? args.conversationId;
       if (conversationId == null || conversationId.trim().isEmpty) return null;
       final summary = knownSummaries[conversationId];
-      if (summary != null) return ChatArgs.existing(summary);
-      return ChatArgs.room(conversationId.trim());
+      if (summary != null) {
+        return ChatArgs.existing(summary, messageId: args.messageId);
+      }
+      return ChatArgs.room(conversationId.trim(), messageId: args.messageId);
   }
 }
 
@@ -302,7 +308,11 @@ class AppRouter {
             );
           }
           if (chatArgs.summary != null) {
-            return ChatScreen(repo, chatArgs.summary!);
+            return ChatScreen(
+              repo,
+              chatArgs.summary!,
+              initialMessageId: chatArgs.messageId,
+            );
           }
           return _OpenChat(repo, chatArgs);
         },
@@ -468,7 +478,11 @@ class _OpenChatState extends State<_OpenChat> {
   Widget build(BuildContext context) => FutureBuilder(
     future: chat,
     builder: (_, s) => s.hasData
-        ? ChatScreen(widget.repo, s.requireData)
+        ? ChatScreen(
+            widget.repo,
+            s.requireData,
+            initialMessageId: widget.args.messageId,
+          )
         : Scaffold(
             appBar: AppBar(),
             body: s.hasError

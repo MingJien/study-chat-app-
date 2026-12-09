@@ -37,25 +37,38 @@ class ChatRouteArgs {
     this.peerUid,
     this.roomId,
     this.conversationId,
+    this.messageId,
   });
 
-  const ChatRouteArgs.direct({required String peerUid})
-    : this._(type: ChatRouteType.direct, peerUid: peerUid);
+  const ChatRouteArgs.direct({required String peerUid, String? messageId})
+    : this._(
+        type: ChatRouteType.direct,
+        peerUid: peerUid,
+        messageId: messageId,
+      );
 
-  const ChatRouteArgs.group({required String roomId})
-    : this._(type: ChatRouteType.group, roomId: roomId, conversationId: roomId);
+  const ChatRouteArgs.group({required String roomId, String? messageId})
+    : this._(
+        type: ChatRouteType.group,
+        roomId: roomId,
+        conversationId: roomId,
+        messageId: messageId,
+      );
 
   const ChatRouteArgs.existing({
     required String conversationId,
     required ChatRouteType type,
+    String? messageId,
   }) : this._(
          type: type,
          conversationId: conversationId,
          roomId: type == ChatRouteType.group ? conversationId : null,
+         messageId: messageId,
        );
 
   final ChatRouteType type;
   final String? peerUid;
   final String? roomId;
   final String? conversationId;
+  final String? messageId;
 }
