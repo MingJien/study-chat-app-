@@ -78,6 +78,10 @@ class _NoSpeech implements SpeechInputGateway {
   Future<String?> systemLocaleId() async => null;
 }
 
+Finder timelineRow(String id) => find.byWidgetPredicate(
+  (widget) => widget is Semantics && widget.key == ValueKey<String>(id),
+);
+
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
@@ -157,9 +161,12 @@ void main() {
           .map((bubble) => bubble.message.id)
           .toList();
       expect(highlighted, ['first_today']);
-      final first = tester.getRect(find.byKey(const ValueKey('first_today')));
-      final second = tester.getRect(find.byKey(const ValueKey('second_today')));
-      final sent = tester.getRect(find.byKey(const ValueKey('sent_today')));
+      expect(timelineRow('first_today'), findsOneWidget);
+      expect(timelineRow('second_today'), findsOneWidget);
+      expect(timelineRow('sent_today'), findsOneWidget);
+      final first = tester.getRect(timelineRow('first_today'));
+      final second = tester.getRect(timelineRow('second_today'));
+      final sent = tester.getRect(timelineRow('sent_today'));
       expect(first.width, greaterThan(300));
       expect(second.width, greaterThan(300));
       expect(first.left, closeTo(16, 2));
@@ -243,7 +250,8 @@ void main() {
           .map((bubble) => bubble.message.id)
           .toList();
       expect(highlighted, ['notified']);
-      final target = tester.getRect(find.byKey(const ValueKey('notified')));
+      expect(timelineRow('notified'), findsOneWidget);
+      final target = tester.getRect(timelineRow('notified'));
       final viewport = tester.getRect(find.byType(SingleChildScrollView).first);
       expect(target.overlaps(viewport), isTrue);
       expect(repo.markReadCalls, 0);
@@ -314,7 +322,8 @@ void main() {
           .map((bubble) => bubble.message.id)
           .toList();
       expect(highlighted, ['notified']);
-      final target = tester.getRect(find.byKey(const ValueKey('notified')));
+      expect(timelineRow('notified'), findsOneWidget);
+      final target = tester.getRect(timelineRow('notified'));
       final viewport = tester.getRect(find.byType(SingleChildScrollView).first);
       expect(target.overlaps(viewport), isTrue);
       expect(tester.takeException(), isNull);
