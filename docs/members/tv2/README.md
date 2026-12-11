@@ -4,7 +4,7 @@ Nhánh giao bài và cập nhật của TV2 là `tv2`. Mở thư mục gốc tro
 
 ## Chạy và đăng nhập
 
-Ở màn hình đăng nhập, chọn **Minh An**, **Hải Bình** hoặc **Lan Chi** để vào thẳng tài khoản demo. F5 tự tạo ba tài khoản trong Firebase Emulator và giữ UID của tài khoản đã tồn tại. Mở thêm cửa sổ InPrivate để đăng nhập vai thứ hai. Các nút demo chỉ xuất hiện ở bản build bật `FIREBASE_EMULATOR`.
+F5 tạo ba tài khoản trên Firebase Emulator và giữ UID của tài khoản đã tồn tại. Đăng nhập bằng `an@demo.example.test` (Minh An), `binh@demo.example.test` (Hải Bình) hoặc `chi@demo.example.test` (Lan Chi), cùng mật khẩu `StudyChat-local-demo1`. Mở thêm cửa sổ InPrivate để đăng nhập vai thứ hai.
 
 ### Thử chức năng mới
 
@@ -31,7 +31,7 @@ Bản CI chạy với Firebase Emulator. Đối với bản phát hành, nhóm c
 
 - Cần Python 3.9+, Node.js 22+ có `npx`, Java 21+ và trình duyệt. F5 mở trình duyệt mặc định của máy. Lần đầu cần Internet để lấy Firebase CLI và Database Emulator. Các lần sau dùng cache của công cụ. Java của Database Emulator có giới hạn heap mặc định 192 MB.
 - Có thể chạy `python tools/preview.py` trong terminal VS Code rồi mở <http://127.0.0.1:8765>. Cổng Auth là 9099, Database là 9000 và Emulator Hub là 4400. Khi đóng demo bằng Ctrl+C, CLI xuất dữ liệu vào `.local-data/firebase` để nhập lại lần sau.
-- Chọn **Đăng ký**, nhập email thử nghiệm, mật khẩu ít nhất sáu ký tự và tên hiển thị. Tạo tài khoản thứ hai trong cửa sổ InPrivate hoặc một hồ sơ trình duyệt khác. Hai tab thường dùng cùng phiên Auth.
+- Đăng ký tài khoản mới cần cấu hình dịch vụ email. Hai tab trong cùng hồ sơ trình duyệt dùng chung phiên Auth.
 - Trong **Bạn học**, bấm biểu tượng nhắn tin của bạn đối thoại. Trong **Phòng học**, nút **+** tạo phòng, chạm vào tên phòng để tham gia và mở chat. Chủ phòng quản lý thông báo ghim qua menu của phòng. Thành viên dùng menu để rời phòng.
 - Dùng menu tài khoản để xem hồ sơ hoặc đăng xuất. Nút mặt trăng/mặt trời đổi và lưu giao diện. Danh sách tin có tìm kiếm theo tên và lọc chat riêng/phòng.
 - Khi đang ở màn chat, ngắt kết nối RTDB để xem nhãn **Ngoại tuyến** và tối đa 30 tin đã lưu. Thiết bị cần có ít nhất một lần nhận dữ liệu online. Sau khi có mạng, màn hình cập nhật từ Firebase.

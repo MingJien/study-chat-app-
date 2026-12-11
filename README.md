@@ -16,7 +16,7 @@ Trên `fix-tv2`, tải artifact `study-chat-fix-tv2-web` trong GitHub Actions. G
 
 APK demo trong Actions dùng Firebase Emulator. Bản web và APK demo vẫn có hoạt động hội thoại và nhắc hẹn khi app đang mở.
 
-Chọn **Minh An**, **Hải Bình** hoặc **Lan Chi** trên màn hình đầu để vào thẳng tài khoản demo. Mở thêm cửa sổ InPrivate và chọn một bạn khác để thử chat hai chiều. Ba nút này chỉ xuất hiện trong cấu hình Emulator. Xem [hướng dẫn TV2](docs/members/tv2/README.md).
+F5 tạo sẵn các tài khoản demo `an@demo.example.test`, `binh@demo.example.test` và `chi@demo.example.test` trên Firebase Emulator, cùng mật khẩu `StudyChat-local-demo1`. Mở thêm cửa sổ InPrivate và đăng nhập tài khoản thứ hai để thử chat hai chiều. Chế độ demo dùng email và mật khẩu. Đăng ký, mã email và khôi phục mật khẩu cần cấu hình dịch vụ email. Xem [hướng dẫn TV2](docs/members/tv2/README.md).
 
 Trong chat, chọn **Thêm vào tin nhắn → Đặt câu hỏi học tập**. Người khác trả lời bằng thao tác **Trả lời** trên câu hỏi. Người đặt câu hỏi mở menu của lời giải và chọn **Chốt làm đáp án cho câu hỏi**. Cả hai có thể mở **Công cụ hội thoại → Thẻ tự ôn**, lật thẻ và tự đánh giá ngay trong cuộc trò chuyện.
 

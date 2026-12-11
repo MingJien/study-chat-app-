@@ -16,7 +16,7 @@ async function send(page, text) {
 async function addHistory(suffix) {
   const auth = sign => fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=demo-key',{
     method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({email:sign+'@demo.example.test',password:'StudyChat-local-demo',returnSecureToken:true}),
+    body:JSON.stringify({email:sign+'@demo.example.test',password:'StudyChat-local-demo1',returnSecureToken:true}),
   }).then(r=>r.json());
   const [an, chi] = await Promise.all(['an','chi'].map(auth));
   const cid = 'dm_'+[an.localId,chi.localId].sort().join('|');

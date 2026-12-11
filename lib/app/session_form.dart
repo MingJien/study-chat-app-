@@ -181,7 +181,7 @@ class _SessionFormState extends State<SessionForm> {
                       ? null
                       : () {
                           email.text = '$slug@demo.example.test';
-                          password.text = 'StudyChat-local-demo';
+                          password.text = 'StudyChat-local-demo1';
                           submit();
                         },
                 ),
