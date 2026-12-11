@@ -25,13 +25,11 @@ class GroupBoard extends StatefulWidget {
     super.key,
     required this.openMessage,
     this.initial = 'all',
-    this.onClose,
   });
   final ChatRepository repo;
   final ChatSummary chat;
   final ValueChanged<ChatMessage> openMessage;
   final String initial;
-  final VoidCallback? onClose;
 
   static Future<bool?> createReminder(
     BuildContext context,
@@ -192,7 +190,6 @@ class _GroupBoardState extends State<GroupBoard> {
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
     appBar: AppBar(
-      automaticallyImplyLeading: widget.onClose == null,
       backgroundColor: Theme.of(context).colorScheme.surfaceContainerLow,
       shape: Border(
         bottom: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
@@ -214,12 +211,6 @@ class _GroupBoardState extends State<GroupBoard> {
             PopupMenuItem(value: 'reminder', child: Text('Tạo nhắc hẹn')),
           ],
         ),
-        if (widget.onClose != null)
-          IconButton(
-            tooltip: 'Đóng bảng tin',
-            icon: const Icon(PhosphorIconsRegular.x),
-            onPressed: widget.onClose,
-          ),
       ],
     ),
     body: SafeArea(
@@ -320,9 +311,7 @@ class _GroupBoardState extends State<GroupBoard> {
                               ),
                             ),
                             onOpen: (message) {
-                              if (widget.onClose == null) {
-                                Navigator.pop(context);
-                              }
+                              Navigator.pop(context);
                               widget.openMessage(message);
                             },
                           ),

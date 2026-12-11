@@ -43,30 +43,16 @@ part 'message_actions.dart';
 part 'chat_composer.dart';
 
 class ChatScreen extends StatefulWidget {
-  const ChatScreen(
-    this.repo,
-    this.chat, {
-    super.key,
-    this.speechInput,
-    this.embedded = false,
-    this.active = true,
-  });
-
+  const ChatScreen(this.repo, this.chat, {super.key, this.speechInput});
   final ChatRepository repo;
   final ChatSummary chat;
   final SpeechInputGateway? speechInput;
-  final bool embedded;
-  final bool active;
   @override
   State<ChatScreen> createState() => _ChatScreenState();
 }
 
 class _ChatScreenState extends State<ChatScreen> {
   static final drafts = _LocalChatDrafts();
-  static const _boardWidth = 320.0;
-  double get _boardBreakpoint => widget.embedded ? 840 : 960;
-  ({String tab, Key key})? _inlineBoard;
-
   final input = TextEditingController(), scroll = ScrollController();
   late final String draftKey =
       'study-chat-draft/${Uri.encodeComponent(repo.uid)}/${Uri.encodeComponent(chat.id)}';
@@ -316,58 +302,19 @@ class _ChatScreenState extends State<ChatScreen> {
     stream: details,
     builder: (_, d) => StreamBuilder(
       stream: preferences,
-      builder: (_, p) => LayoutBuilder(
-        builder: (context, constraints) {
-          final board = constraints.maxWidth >= _boardBreakpoint
-              ? _inlineBoard
-              : null;
-          return Row(
-            children: [
-              Expanded(
-                child: buildChat(
-                  context,
-                  fields(d.data),
-                  fields(p.data),
-                  (widget.embedded || constraints.maxWidth >= 960) &&
-                      constraints.maxWidth >= 510,
-                ),
-              ),
-              if (board != null) ...[
-                const VerticalDivider(width: 1),
-                SizedBox(
-                  width: _boardWidth,
-                  child: GroupBoard(
-                    repo,
-                    chat,
-                    key: board.key,
-                    initial: board.tab,
-                    onClose: () => setState(() => _inlineBoard = null),
-                    openMessage: (message) =>
-                        perform(() => focusMessage(message)),
-                  ),
-                ),
-              ],
-            ],
-          );
-        },
-      ),
+      builder: (_, p) => buildChat(context, fields(d.data), fields(p.data)),
     ),
   );
   Widget buildChat(
     BuildContext context,
     Map<String, dynamic> meta,
     Map<String, dynamic> prefs,
-    bool showBoardLabel,
   ) {
     final colors = Theme.of(context).colorScheme;
-    final boardTooltip = chat.type == ChatType.group
-        ? 'Bảng tin nhóm'
-        : 'Bảng tin hội thoại';
     currentPrefs = prefs;
     return Scaffold(
       appBar: AppBar(
-        automaticallyImplyLeading: !widget.embedded,
-        titleSpacing: widget.embedded ? 16 : 0,
+        titleSpacing: 0,
         toolbarHeight: 64,
         backgroundColor: colors.surfaceContainerLow,
         shape: Border(bottom: BorderSide(color: colors.outlineVariant)),
@@ -379,32 +326,13 @@ class _ChatScreenState extends State<ChatScreen> {
                   onPressed: openSearch,
                   icon: const Icon(PhosphorIconsRegular.magnifyingGlass),
                 ),
-                if (showBoardLabel)
-                  Tooltip(
-                    message: boardTooltip,
-                    child: FilledButton.tonalIcon(
-                      style: FilledButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        backgroundColor: colors.primaryContainer,
-                        foregroundColor: colors.onPrimaryContainer,
-                        shape: const StadiumBorder(),
-                        minimumSize: const Size(0, 36),
-                        tapTargetSize: MaterialTapTargetSize.padded,
-                      ),
-                      icon: const Icon(
-                        PhosphorIconsRegular.squaresFour,
-                        size: 18,
-                      ),
-                      label: const Text('Bảng tin'),
-                      onPressed: openGroupBoard,
-                    ),
-                  )
-                else
-                  IconButton(
-                    tooltip: boardTooltip,
-                    icon: const Icon(PhosphorIconsRegular.squaresFour),
-                    onPressed: openGroupBoard,
-                  ),
+                IconButton(
+                  tooltip: chat.type == ChatType.group
+                      ? 'Bảng tin nhóm'
+                      : 'Bảng tin hội thoại',
+                  icon: const Icon(PhosphorIconsRegular.squaresFour),
+                  onPressed: openGroupBoard,
+                ),
                 IconButton(
                   tooltip: 'Công cụ hội thoại',
                   icon: const Icon(PhosphorIconsRegular.dotsThreeVertical),
@@ -526,8 +454,7 @@ class _ChatScreenState extends State<ChatScreen> {
                   trackReading(
                     data,
                     checkpoint.data,
-                    widget.active &&
-                        _routeIsCurrent &&
+                    _routeIsCurrent &&
                         !s.hasError &&
                         checkpoint.connectionState != ConnectionState.waiting,
                   );

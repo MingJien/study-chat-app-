@@ -6,19 +6,9 @@ import '../domain/chat.dart';
 import 'chat_widgets.dart';
 
 class ConversationsScreen extends StatefulWidget {
-  const ConversationsScreen(
-    this.repo, {
-    super.key,
-    required this.onNew,
-    this.onOpen,
-    this.selectedId,
-  });
-
+  const ConversationsScreen(this.repo, {super.key, required this.onNew});
   final ChatRepository repo;
   final VoidCallback onNew;
-  final ValueChanged<ChatSummary>? onOpen;
-  final String? selectedId;
-
   @override
   State<ConversationsScreen> createState() => _ConversationsScreenState();
 }
@@ -175,12 +165,8 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                 separatorBuilder: (_, _) => const SizedBox(height: 7),
                 itemBuilder: (_, i) {
                   final r = items[i];
-                  final selected = widget.selectedId == r.id;
                   return ConversationCardSurface(
-                    flat: widget.onOpen != null,
-                    selected: selected,
                     child: ListTile(
-                      selected: selected,
                       contentPadding: const EdgeInsets.only(left: 12, right: 2),
                       leading: ChatAvatar(
                         r.title,
@@ -310,18 +296,11 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                           ),
                         ],
                       ),
-                      onTap: () {
-                        final onOpen = widget.onOpen;
-                        if (onOpen != null) {
-                          onOpen(r);
-                        } else {
-                          Navigator.pushNamed(
-                            context,
-                            '/chat',
-                            arguments: ChatArgs.existing(r),
-                          );
-                        }
-                      },
+                      onTap: () => Navigator.pushNamed(
+                        context,
+                        '/chat',
+                        arguments: ChatArgs.existing(r),
+                      ),
                     ),
                   );
                 },
@@ -336,16 +315,9 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
 
 /// Keeps the conversation tile clipped while painting its shadow outside it.
 class ConversationCardSurface extends StatelessWidget {
-  const ConversationCardSurface({
-    super.key,
-    required this.child,
-    this.flat = false,
-    this.selected = false,
-  });
+  const ConversationCardSurface({super.key, required this.child});
 
   final Widget child;
-  final bool flat;
-  final bool selected;
 
   @override
   Widget build(BuildContext context) {
@@ -356,27 +328,18 @@ class ConversationCardSurface extends StatelessWidget {
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(16),
         boxShadow: [
-          if (!flat || selected)
-            BoxShadow(
-              color: Colors.black.withValues(alpha: isDark ? 0.16 : 0.06),
-              blurRadius: isDark ? 10 : 12,
-              offset: const Offset(0, 3),
-            ),
+          BoxShadow(
+            color: Colors.black.withValues(alpha: isDark ? 0.16 : 0.06),
+            blurRadius: isDark ? 10 : 12,
+            offset: const Offset(0, 3),
+          ),
         ],
       ),
       child: Material(
-        color: flat && !selected
-            ? Colors.transparent
-            : colors.surfaceContainerLow,
+        color: colors.surfaceContainerLow,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
-          side: BorderSide(
-            color: selected
-                ? colors.primary.withValues(alpha: 0.35)
-                : flat
-                ? Colors.transparent
-                : colors.outlineVariant.withValues(alpha: 0.5),
-          ),
+          side: BorderSide(color: colors.outlineVariant.withValues(alpha: 0.5)),
         ),
         clipBehavior: Clip.antiAlias,
         child: child,

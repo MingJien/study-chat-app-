@@ -6,8 +6,6 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../core/navigation/app_route_args.dart';
 import '../features/auth_contacts/auth_contacts.dart';
 import '../features/realtime_chat/presentation/conversations_placeholder.dart';
-import '../features/realtime_chat/presentation/chat_widgets.dart'
-    show StatePanel;
 import '../features/realtime_chat/presentation/followed_questions.dart';
 import '../features/realtime_chat/realtime_chat.dart';
 import '../features/study_community/study_community.dart';
@@ -69,17 +67,13 @@ class AppShell extends StatefulWidget {
 }
 
 class _AppShellState extends State<AppShell> {
-  static const _desktopBreakpoint = 960.0;
-
   late int _selectedIndex;
   int _contactsTabIndex = 0;
-  ChatSummary? _desktopConversation;
   StreamSubscription<List<ChatSummary>>? _conversationsSub;
   Stream<Object?>? _contactRequestsStream;
   final Map<String, int> _seenTimes = {};
   bool _hasInitialSnapshot = false;
   bool _routeIsCurrent = true;
-  bool _desktop = false;
   ChatSummary? _incomingBanner;
   Timer? _dismissBannerTimer;
 
@@ -126,9 +120,6 @@ class _AppShellState extends State<AppShell> {
         }
         for (final row in rows) {
           if (row.time > (previous[row.id] ?? 0) &&
-              !(_desktop &&
-                  _selectedIndex == 2 &&
-                  row.id == _desktopConversation?.id) &&
               row.lastSender != null &&
               row.lastSender != chatRepo.uid &&
               !row.archived) {
@@ -148,7 +139,6 @@ class _AppShellState extends State<AppShell> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     _routeIsCurrent = ModalRoute.isCurrentOf(context) ?? true;
-    _desktop = MediaQuery.sizeOf(context).width >= _desktopBreakpoint;
   }
 
   @override
@@ -291,12 +281,11 @@ class _AppShellState extends State<AppShell> {
   }
 
   Widget _buildLiveChatsTab(ChatRepository chatRepo) {
-    final active = _selectedIndex == 2;
-    final selected = _desktopConversation;
-    final inbox = Scaffold(
-      backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
+    final colors = Theme.of(context).colorScheme;
+    return Scaffold(
+      backgroundColor: colors.surfaceContainer,
       appBar: AppBar(
-        backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
+        backgroundColor: colors.surfaceContainer,
         toolbarHeight: 64,
         title: const Text('Tin nhắn'),
         actions: [
@@ -330,41 +319,7 @@ class _AppShellState extends State<AppShell> {
         child: ConversationsScreen(
           chatRepo,
           onNew: () => setState(() => _selectedIndex = 3),
-          selectedId: _desktop ? selected?.id : null,
-          onOpen: _desktop
-              ? (chat) => setState(() {
-                  _desktopConversation = chat;
-                  if (_incomingBanner?.id == chat.id) _incomingBanner = null;
-                })
-              : null,
         ),
-      ),
-    );
-    return LayoutBuilder(
-      builder: (context, constraints) => Row(
-        children: [
-          SizedBox(width: _desktop ? 324 : constraints.maxWidth, child: inbox),
-          if (_desktop) ...[
-            const VerticalDivider(width: 1),
-            Expanded(
-              child: selected == null
-                  ? const StatePanel(
-                      'Chọn một hội thoại để xem tin nhắn',
-                      icon: PhosphorIconsRegular.chatsCircle,
-                    )
-                  : ExcludeFocus(
-                      excluding: !active,
-                      child: ChatScreen(
-                        chatRepo,
-                        selected,
-                        key: ValueKey(selected.id),
-                        embedded: true,
-                        active: active,
-                      ),
-                    ),
-            ),
-          ],
-        ],
       ),
     );
   }
@@ -627,26 +582,14 @@ class _AppShellState extends State<AppShell> {
       );
     }
 
-    void select(int index) => setState(() => _selectedIndex = index);
     return Scaffold(
-      body: Row(
-        children: [
-          if (_desktop) ...[
-            _DesktopNavigation(
-              selectedIndex: _selectedIndex,
-              onSelected: select,
-            ),
-            const VerticalDivider(width: 1),
-          ],
-          Expanded(key: const ValueKey('app-pages'), child: body),
-        ],
+      body: body,
+      bottomNavigationBar: _FloatingCapsuleNavBar(
+        selectedIndex: _selectedIndex,
+        onSelected: (index) {
+          setState(() => _selectedIndex = index);
+        },
       ),
-      bottomNavigationBar: _desktop
-          ? null
-          : _FloatingCapsuleNavBar(
-              selectedIndex: _selectedIndex,
-              onSelected: select,
-            ),
     );
   }
 }
@@ -663,85 +606,6 @@ class _CapsuleNavSpec {
   final String label;
 }
 
-const _destinations = [
-  _CapsuleNavSpec(
-    icon: PhosphorIconsRegular.house,
-    selectedIcon: PhosphorIconsFill.house,
-    label: 'Trang chủ',
-  ),
-  _CapsuleNavSpec(
-    icon: PhosphorIconsRegular.graduationCap,
-    selectedIcon: PhosphorIconsFill.graduationCap,
-    label: 'Phòng học',
-  ),
-  _CapsuleNavSpec(
-    icon: PhosphorIconsRegular.chatCircle,
-    selectedIcon: PhosphorIconsFill.chatCircle,
-    label: 'Tin nhắn',
-  ),
-  _CapsuleNavSpec(
-    icon: PhosphorIconsRegular.users,
-    selectedIcon: PhosphorIconsFill.users,
-    label: 'Bạn học',
-  ),
-  _CapsuleNavSpec(
-    icon: PhosphorIconsRegular.user,
-    selectedIcon: PhosphorIconsFill.user,
-    label: 'Hồ sơ',
-  ),
-];
-
-class _DesktopNavigation extends StatelessWidget {
-  const _DesktopNavigation({
-    required this.selectedIndex,
-    required this.onSelected,
-  });
-
-  final int selectedIndex;
-  final ValueChanged<int> onSelected;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return NavigationRail(
-      minWidth: 88,
-      backgroundColor: colors.surfaceContainerLow,
-      labelType: NavigationRailLabelType.all,
-      indicatorColor: colors.primaryContainer,
-      selectedIconTheme: IconThemeData(color: colors.onPrimaryContainer),
-      unselectedIconTheme: IconThemeData(color: colors.onSurfaceVariant),
-      selectedLabelTextStyle: TextStyle(
-        color: colors.onSurface,
-        fontWeight: FontWeight.w600,
-      ),
-      unselectedLabelTextStyle: TextStyle(color: colors.onSurfaceVariant),
-      leading: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 16),
-        child: Tooltip(
-          message: 'Study Chat',
-          child: CircleAvatar(
-            radius: 23,
-            backgroundColor: colors.primary,
-            foregroundColor: colors.onPrimary,
-            child: const Icon(PhosphorIconsRegular.graduationCap),
-          ),
-        ),
-      ),
-      selectedIndex: selectedIndex,
-      onDestinationSelected: onSelected,
-      scrollable: true,
-      destinations: [
-        for (final destination in _destinations)
-          NavigationRailDestination(
-            icon: Icon(destination.icon),
-            selectedIcon: Icon(destination.selectedIcon),
-            label: Text(destination.label),
-          ),
-      ],
-    );
-  }
-}
-
 class _FloatingCapsuleNavBar extends StatelessWidget {
   const _FloatingCapsuleNavBar({
     required this.selectedIndex,
@@ -750,6 +614,34 @@ class _FloatingCapsuleNavBar extends StatelessWidget {
 
   final int selectedIndex;
   final ValueChanged<int> onSelected;
+
+  static const List<_CapsuleNavSpec> _destinations = [
+    _CapsuleNavSpec(
+      icon: PhosphorIconsRegular.house,
+      selectedIcon: PhosphorIconsFill.house,
+      label: 'Trang chủ',
+    ),
+    _CapsuleNavSpec(
+      icon: PhosphorIconsRegular.graduationCap,
+      selectedIcon: PhosphorIconsFill.graduationCap,
+      label: 'Phòng học',
+    ),
+    _CapsuleNavSpec(
+      icon: PhosphorIconsRegular.chatCircle,
+      selectedIcon: PhosphorIconsFill.chatCircle,
+      label: 'Tin nhắn',
+    ),
+    _CapsuleNavSpec(
+      icon: PhosphorIconsRegular.users,
+      selectedIcon: PhosphorIconsFill.users,
+      label: 'Bạn học',
+    ),
+    _CapsuleNavSpec(
+      icon: PhosphorIconsRegular.user,
+      selectedIcon: PhosphorIconsFill.user,
+      label: 'Hồ sơ',
+    ),
+  ];
 
   @override
   Widget build(BuildContext context) {
