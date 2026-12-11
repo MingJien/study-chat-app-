@@ -5,6 +5,7 @@ extension _CatchUpTools on _ChatScreenState {
       '$unreadCount${unreadLimited ? '+' : ''} tin chưa đọc';
 
   bool get canMarkRead =>
+      widget.active &&
       repo.online &&
       WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
       _routeIsCurrent;

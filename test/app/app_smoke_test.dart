@@ -42,6 +42,40 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('AppShell keeps the selected tab when navigation moves', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1366, 768);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(const StudyChatApp());
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AppShellDestinationItem), findsNothing);
+    final rail = find.byType(NavigationRail);
+    await tester.tap(
+      find.descendant(of: rail, matching: find.text('Tin nhắn')),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.widget<NavigationRail>(rail).selectedIndex, 2);
+    expect(find.text('Hội thoại'), findsOneWidget);
+
+    tester.view.physicalSize = const Size(390, 720);
+    await tester.pumpAndSettle();
+    expect(rail, findsNothing);
+    expect(
+      tester
+          .widget<AppShellDestinationItem>(
+            find.byType(AppShellDestinationItem).at(2),
+          )
+          .selected,
+      isTrue,
+    );
+    expect(find.text('Hội thoại'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'AppTheme light/dark tokens and AppShell capsule bar work cleanly on narrow screens',
     (tester) async {

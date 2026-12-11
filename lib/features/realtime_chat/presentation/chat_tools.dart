@@ -929,17 +929,23 @@ extension _ChatTools on _ChatScreenState {
     },
   );
 
-  Future<void> openGroupBoard([String tab = 'all']) => Navigator.push<void>(
-    context,
-    MaterialPageRoute<void>(
-      builder: (_) => GroupBoard(
-        repo,
-        chat,
-        initial: tab,
-        openMessage: (message) => perform(() => focusMessage(message)),
+  Future<void> openGroupBoard([String tab = 'all']) async {
+    if ((context.size?.width ?? 0) >= _boardBreakpoint) {
+      refresh(() => _inlineBoard = (tab: tab, key: UniqueKey()));
+      return;
+    }
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => GroupBoard(
+          repo,
+          chat,
+          initial: tab,
+          openMessage: (message) => perform(() => focusMessage(message)),
+        ),
       ),
-    ),
-  );
+    );
+  }
 
   Future<String?> stickerShelf() => showModalBottomSheet<String>(
     context: context,

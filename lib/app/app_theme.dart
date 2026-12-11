@@ -130,7 +130,7 @@ abstract final class AppTheme {
       ).copyWith(
         primary: const Color(0xFF185E4F),
         onPrimary: const Color(0xFFFFFFFF),
-        primaryContainer: const Color(0xFFDCEBD5),
+        primaryContainer: const Color(0xFFD8EAE0),
         onPrimaryContainer: const Color(0xFF0F382E),
         secondary: const Color(0xFF334155),
         onSecondary: const Color(0xFFFFFFFF),
@@ -145,8 +145,8 @@ abstract final class AppTheme {
         onSurfaceVariant: const Color(0xFF5C6663),
         surfaceContainerLowest: const Color(0xFFFFFFFF),
         surfaceContainerLow: const Color(0xFFFFFFFF),
-        surfaceContainer: const Color(0xFFF1F4F2),
-        surfaceContainerHigh: const Color(0xFFE9EFEC),
+        surfaceContainer: const Color(0xFFEDF2EC),
+        surfaceContainerHigh: const Color(0xFFE5EEE7),
         outline: const Color(0xFFB8C9C1),
         outlineVariant: const Color(0xFFE5E8E6),
       );

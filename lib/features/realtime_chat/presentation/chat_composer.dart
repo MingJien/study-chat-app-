@@ -75,7 +75,13 @@ extension _ChatComposer on _ChatScreenState {
   }
 
   Widget composerField(bool mayType, bool maySend, bool cached) {
-    final platform = Theme.of(context).platform;
+    final theme = Theme.of(context);
+    final platform = theme.platform;
+    final colors = theme.colorScheme;
+    final outline = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(24),
+      borderSide: BorderSide(color: colors.outlineVariant),
+    );
     final desktop =
         platform == TargetPlatform.windows ||
         platform == TargetPlatform.macOS ||
@@ -111,6 +117,12 @@ extension _ChatComposer on _ChatScreenState {
         decoration: InputDecoration(
           hintText: cached ? 'Soạn nháp khi ngoại tuyến…' : 'Nhập tin nhắn…',
           counterText: '',
+          filled: true,
+          fillColor: colors.surfaceContainer,
+          enabledBorder: outline,
+          focusedBorder: outline.copyWith(
+            borderSide: BorderSide(color: colors.primary, width: 1.5),
+          ),
           contentPadding: const EdgeInsets.symmetric(
             horizontal: 16,
             vertical: 12,

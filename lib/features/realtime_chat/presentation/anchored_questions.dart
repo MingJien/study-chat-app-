@@ -119,8 +119,9 @@ class _QuestionTextState extends State<_QuestionText> {
                       ),
                 style: hits.any((h) => h.$1 <= edges[i - 1] && h.$2 >= edges[i])
                     ? TextStyle(
-                        backgroundColor: Theme.of(context).colorScheme.primary,
-                        color: Theme.of(context).colorScheme.onPrimary,
+                        backgroundColor: background,
+                        color: markedText,
+                        fontWeight: FontWeight.w700,
                       )
                     : marks.any(
                         (mark) =>
@@ -134,7 +135,9 @@ class _QuestionTextState extends State<_QuestionText> {
                       )
                     : link != null
                     ? TextStyle(
-                        color: Theme.of(context).colorScheme.primary,
+                        color:
+                            widget.style?.color ??
+                            Theme.of(context).colorScheme.primary,
                         decoration: TextDecoration.underline,
                       )
                     : null,

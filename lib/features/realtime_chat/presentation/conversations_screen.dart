@@ -6,9 +6,19 @@ import '../domain/chat.dart';
 import 'chat_widgets.dart';
 
 class ConversationsScreen extends StatefulWidget {
-  const ConversationsScreen(this.repo, {super.key, required this.onNew});
+  const ConversationsScreen(
+    this.repo, {
+    super.key,
+    required this.onNew,
+    this.onOpen,
+    this.selectedId,
+  });
+
   final ChatRepository repo;
   final VoidCallback onNew;
+  final ValueChanged<ChatSummary>? onOpen;
+  final String? selectedId;
+
   @override
   State<ConversationsScreen> createState() => _ConversationsScreenState();
 }
@@ -34,6 +44,25 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final searchOutline = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(28),
+      borderSide: BorderSide(color: colors.outlineVariant),
+    );
+    ChoiceChip filterChip(String label, bool selected, VoidCallback select) =>
+        ChoiceChip(
+          label: Text(label),
+          labelStyle: TextStyle(
+            color: selected ? colors.onPrimary : colors.onSurfaceVariant,
+            fontWeight: FontWeight.w600,
+          ),
+          selected: selected,
+          showCheckmark: false,
+          selectedColor: colors.primary,
+          backgroundColor: colors.surfaceContainerLow,
+          side: BorderSide.none,
+          shape: const StadiumBorder(),
+          onSelected: (_) => setState(select),
+        );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -43,9 +72,17 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
             children: [
               Expanded(
                 child: TextField(
-                  decoration: const InputDecoration(
-                    prefixIcon: Icon(PhosphorIconsRegular.magnifyingGlass),
+                  decoration: InputDecoration(
+                    prefixIcon: const Icon(
+                      PhosphorIconsRegular.magnifyingGlass,
+                      size: 19,
+                    ),
                     hintText: 'Tìm hội thoại',
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+                    enabledBorder: searchOutline,
+                    focusedBorder: searchOutline.copyWith(
+                      borderSide: BorderSide(color: colors.primary, width: 1.5),
+                    ),
                   ),
                   onChanged: (v) =>
                       setState(() => keyword = v.trim().toLowerCase()),
@@ -63,42 +100,28 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
           child: Wrap(
-            spacing: 8,
+            spacing: 6,
             children: [
               for (final (value, name) in [
                 (null, 'Tất cả'),
                 (ChatType.direct, 'Chat riêng'),
                 (ChatType.group, 'Nhóm'),
               ])
-                ChoiceChip(
-                  label: Text(name),
-                  selected: !archived && !pinned && filter == value,
-                  onSelected: (_) => setState(() {
-                    filter = value;
-                    archived = false;
-                    pinned = false;
-                  }),
-                ),
-              ChoiceChip(
-                label: const Text('Đã ghim'),
-                avatar: const Icon(PhosphorIconsRegular.pushPin, size: 16),
-                selected: pinned,
-                onSelected: (_) => setState(() {
-                  pinned = true;
+                filterChip(name, !archived && !pinned && filter == value, () {
+                  filter = value;
                   archived = false;
-                  filter = null;
-                }),
-              ),
-              ChoiceChip(
-                label: const Text('Lưu trữ'),
-                avatar: const Icon(PhosphorIconsRegular.archive, size: 16),
-                selected: archived,
-                onSelected: (_) => setState(() {
-                  archived = true;
                   pinned = false;
-                  filter = null;
                 }),
-              ),
+              filterChip('Đã ghim', pinned, () {
+                pinned = true;
+                archived = false;
+                filter = null;
+              }),
+              filterChip('Lưu trữ', archived, () {
+                archived = true;
+                pinned = false;
+                filter = null;
+              }),
             ],
           ),
         ),
@@ -152,8 +175,13 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                 separatorBuilder: (_, _) => const SizedBox(height: 7),
                 itemBuilder: (_, i) {
                   final r = items[i];
+                  final selected = widget.selectedId == r.id;
                   return ConversationCardSurface(
+                    flat: widget.onOpen != null,
+                    selected: selected,
                     child: ListTile(
+                      selected: selected,
+                      contentPadding: const EdgeInsets.only(left: 12, right: 2),
                       leading: ChatAvatar(
                         r.title,
                         group: r.type == ChatType.group,
@@ -162,6 +190,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                         repo: widget.repo,
                         uid: r.peerUid,
                         roomId: r.id,
+                        radius: 19,
                       ),
                       title: Row(
                         children: [
@@ -189,6 +218,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                         _previewLastMessage(r.last),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: colors.onSurfaceVariant),
                       ),
                       trailing: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -204,6 +234,10 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                             ),
                           PopupMenuButton<String>(
                             tooltip: 'Quản lý hội thoại',
+                            icon: const Icon(
+                              PhosphorIconsRegular.dotsThreeVertical,
+                              size: 18,
+                            ),
                             onSelected: (action) async {
                               try {
                                 if (action == 'clear') {
@@ -276,11 +310,18 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                           ),
                         ],
                       ),
-                      onTap: () => Navigator.pushNamed(
-                        context,
-                        '/chat',
-                        arguments: ChatArgs.existing(r),
-                      ),
+                      onTap: () {
+                        final onOpen = widget.onOpen;
+                        if (onOpen != null) {
+                          onOpen(r);
+                        } else {
+                          Navigator.pushNamed(
+                            context,
+                            '/chat',
+                            arguments: ChatArgs.existing(r),
+                          );
+                        }
+                      },
                     ),
                   );
                 },
@@ -295,9 +336,16 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
 
 /// Keeps the conversation tile clipped while painting its shadow outside it.
 class ConversationCardSurface extends StatelessWidget {
-  const ConversationCardSurface({super.key, required this.child});
+  const ConversationCardSurface({
+    super.key,
+    required this.child,
+    this.flat = false,
+    this.selected = false,
+  });
 
   final Widget child;
+  final bool flat;
+  final bool selected;
 
   @override
   Widget build(BuildContext context) {
@@ -308,18 +356,27 @@ class ConversationCardSurface extends StatelessWidget {
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(16),
         boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.16 : 0.06),
-            blurRadius: isDark ? 10 : 12,
-            offset: const Offset(0, 3),
-          ),
+          if (!flat || selected)
+            BoxShadow(
+              color: Colors.black.withValues(alpha: isDark ? 0.16 : 0.06),
+              blurRadius: isDark ? 10 : 12,
+              offset: const Offset(0, 3),
+            ),
         ],
       ),
       child: Material(
-        color: colors.surfaceContainerLow,
+        color: flat && !selected
+            ? Colors.transparent
+            : colors.surfaceContainerLow,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
-          side: BorderSide(color: colors.outlineVariant.withValues(alpha: 0.5)),
+          side: BorderSide(
+            color: selected
+                ? colors.primary.withValues(alpha: 0.35)
+                : flat
+                ? Colors.transparent
+                : colors.outlineVariant.withValues(alpha: 0.5),
+          ),
         ),
         clipBehavior: Clip.antiAlias,
         child: child,
