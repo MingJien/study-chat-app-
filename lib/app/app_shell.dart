@@ -490,12 +490,7 @@ class _AppShellState extends State<AppShell> {
         children: [
           if (banner != null)
             Padding(
-              padding: EdgeInsets.fromLTRB(
-                12,
-                MediaQuery.paddingOf(context).top + 8,
-                12,
-                0,
-              ),
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
               child: Material(
                 color: isDark
                     ? theme.colorScheme.primaryContainer
@@ -562,7 +557,7 @@ class _AppShellState extends State<AppShell> {
     }
 
     return Scaffold(
-      body: body,
+      body: SafeArea(bottom: false, child: body),
       bottomNavigationBar: _FloatingCapsuleNavBar(
         selectedIndex: destinations.indexOf(_selectedIndex),
         onSelected: (index) {
