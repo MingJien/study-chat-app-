@@ -521,9 +521,12 @@ class _FirebaseAuthenticatedSessionState
       watchRoomPhoto: (roomId) => _chatRepository
           .value('roomPhotos/$roomId')
           .map((value) => value is String ? value : null),
-      child: Navigator(
-        key: _navigator,
-        onGenerateRoute: router.onGenerateRoute,
+      child: NavigatorPopHandler<Object?>(
+        onPopWithResult: (result) => _navigator.currentState?.maybePop(result),
+        child: Navigator(
+          key: _navigator,
+          onGenerateRoute: router.onGenerateRoute,
+        ),
       ),
     );
   }
