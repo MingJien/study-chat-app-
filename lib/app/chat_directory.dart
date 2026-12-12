@@ -181,9 +181,9 @@ class _ChatDirectoryState extends State<ChatDirectory> {
         ),
         Expanded(
           child: !widget.rooms && search.isEmpty
-              ? const StatePanel(
-                  'Nhập tên hoặc lớp để tìm bạn học, hoặc dùng Mời kết bạn / Mở mã mời ở trên.',
-                  icon: PhosphorIconsRegular.magnifyingGlass,
+              ? const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                  child: Text('Nhập tên hoặc lớp để tìm bạn học.'),
                 )
               : StreamBuilder(
                   stream: source,
@@ -251,7 +251,9 @@ class _ChatDirectoryState extends State<ChatDirectory> {
                                           arguments: ChatArgs.direct(id),
                                         ),
                                       )
-                                    : const Icon(PhosphorIconsRegular.caretRight),
+                                    : const Icon(
+                                        PhosphorIconsRegular.caretRight,
+                                      ),
                                 onTap: () => Navigator.pushNamed(
                                   context,
                                   '/profile',

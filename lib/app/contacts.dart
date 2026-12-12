@@ -318,12 +318,6 @@ class _ContactsPageState extends State<ContactsPage> {
         Wrap(
           alignment: WrapAlignment.center,
           children: [
-            if (widget.onSearchStudents != null)
-              TextButton.icon(
-                icon: const Icon(PhosphorIconsRegular.magnifyingGlass),
-                label: const Text('Tìm theo tên hoặc lớp'),
-                onPressed: widget.onSearchStudents,
-              ),
             TextButton.icon(
               icon: const Icon(PhosphorIconsRegular.userPlus),
               label: const Text('Mời kết bạn'),
