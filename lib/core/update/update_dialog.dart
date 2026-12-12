@@ -121,10 +121,20 @@ class _AppUpdateDialogState extends State<_AppUpdateDialog> {
     final sizeBytes = widget.update.assetSizeBytes;
 
     return AlertDialog(
-      icon: Icon(
-        PhosphorIconsRegular.arrowCircleUp,
-        color: theme.colorScheme.primary,
-        size: 32,
+      icon: Center(
+        child: Container(
+          width: 48,
+          height: 48,
+          decoration: BoxDecoration(
+            color: theme.colorScheme.primaryContainer,
+            borderRadius: BorderRadius.circular(13),
+          ),
+          child: Icon(
+            PhosphorIconsRegular.arrowCircleUp,
+            color: theme.colorScheme.primary,
+            size: 24,
+          ),
+        ),
       ),
       title: Text('Có bản cập nhật mới (${widget.update.tagName})'),
       content: SingleChildScrollView(
@@ -168,7 +178,10 @@ class _AppUpdateDialogState extends State<_AppUpdateDialog> {
             ],
             if (_downloading) ...[
               const SizedBox(height: 16),
-              LinearProgressIndicator(value: _progress),
+              LinearProgressIndicator(
+                value: _progress,
+                semanticsLabel: 'Tiến độ tải bản cập nhật',
+              ),
               const SizedBox(height: 6),
               Text(
                 _progress != null
@@ -179,19 +192,27 @@ class _AppUpdateDialogState extends State<_AppUpdateDialog> {
             ],
             if (_needsPermission) ...[
               const SizedBox(height: 12),
-              Text(
-                'Android cần cấp quyền cài đặt ứng dụng từ nguồn này. Sau khi bật quyền xong, bấm "Cài đặt ngay" bên dưới.',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.primary,
+              Semantics(
+                container: true,
+                liveRegion: true,
+                child: Text(
+                  'Android cần cấp quyền cài đặt ứng dụng từ nguồn này. Sau khi bật quyền xong, bấm "Cài đặt ngay" bên dưới.',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.primary,
+                  ),
                 ),
               ),
             ],
             if (_error != null) ...[
               const SizedBox(height: 12),
-              Text(
-                _error!,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.error,
+              Semantics(
+                container: true,
+                liveRegion: true,
+                child: Text(
+                  _error!,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.error,
+                  ),
                 ),
               ),
             ],

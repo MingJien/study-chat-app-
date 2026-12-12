@@ -647,18 +647,29 @@ class _MarkedQuestionState extends State<_MarkedQuestion> {
           }
           final followers = fields(meta['followers']);
           final following = followers[widget.repo.uid] == true;
-          return Card(
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    item.content,
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  if (answer != null)
-                    StreamBuilder(
+          final theme = Theme.of(context);
+          final colors = theme.colorScheme;
+          return Container(
+            margin: const EdgeInsets.only(top: 10),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: theme.brightness == Brightness.dark
+                  ? colors.surfaceContainerLow
+                  : colors.surfaceContainerLowest,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: colors.outlineVariant),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  item.content,
+                  style: theme.textTheme.titleMedium?.copyWith(fontSize: 15),
+                ),
+                if (answer != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: StreamBuilder(
                       stream: answer,
                       builder: (_, snap) {
                         final reply = ChatMessage.decode(accepted!, snap.data);
@@ -667,43 +678,167 @@ class _MarkedQuestionState extends State<_MarkedQuestion> {
                                 widget.repo.visible([
                                   reply,
                                 ], widget.preferences).isNotEmpty
-                            ? Text('Lời giải đã chốt · ${reply.content}')
+                            ? Text(
+                                'Lời giải đã chốt · ${reply.content}',
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: colors.primary,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              )
                             : const SizedBox.shrink();
                       },
                     ),
-                  Wrap(
-                    children: [
-                      TextButton(
-                        onPressed: () => widget.onReply(item),
-                        child: const Text('Trả lời câu hỏi'),
-                      ),
-                      if (item.senderId != widget.repo.uid)
-                        TextButton(
-                          onPressed: () async {
-                            try {
-                              await widget.repo.followQuestion(
-                                widget.cid,
-                                item.id,
-                                !following,
-                              );
-                            } catch (e) {
-                              if (context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(content: Text(readableError(e))),
-                                );
-                              }
-                            }
-                          },
-                          child: Text(following ? 'Đang theo dõi' : 'Thắc mắc'),
-                        ),
-                    ],
                   ),
-                ],
-              ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    TextButton(
+                      onPressed: () => widget.onReply(item),
+                      child: const Text('Trả lời câu hỏi'),
+                    ),
+                    if (item.senderId != widget.repo.uid)
+                      _FollowQuestionButton(
+                        repo: widget.repo,
+                        cid: widget.cid,
+                        mid: item.id,
+                        following: following,
+                        enabled: widget.repo.online,
+                      ),
+                  ],
+                ),
+              ],
             ),
           );
         },
       );
     },
   );
+}
+
+class _FollowQuestionButton extends StatefulWidget {
+  const _FollowQuestionButton({
+    super.key,
+    required this.repo,
+    required this.cid,
+    required this.mid,
+    required this.following,
+    required this.enabled,
+  });
+
+  final ChatRepository repo;
+  final String cid, mid;
+  final bool following, enabled;
+
+  @override
+  State<_FollowQuestionButton> createState() => _FollowQuestionButtonState();
+}
+
+class _FollowQuestionButtonState extends State<_FollowQuestionButton> {
+  bool _saving = false;
+  bool? _saved;
+  bool get _following => _saved ?? widget.following;
+
+  @override
+  void didUpdateWidget(covariant _FollowQuestionButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.following != widget.following) _saved = null;
+  }
+
+  Future<void> _toggle() async {
+    final next = !_following;
+    setState(() => _saving = true);
+    try {
+      await widget.repo.followQuestion(widget.cid, widget.mid, next);
+      if (!mounted) return;
+      setState(() => _saved = widget.following == next ? null : next);
+      final messenger = ScaffoldMessenger.of(context);
+      messenger.hideCurrentSnackBar();
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            next ? 'Đã theo dõi câu hỏi' : 'Đã bỏ theo dõi câu hỏi',
+          ),
+          action: next
+              ? SnackBarAction(
+                  label: 'Xem câu theo dõi',
+                  onPressed: () {
+                    if (mounted) {
+                      FollowedQuestionsPage.open(
+                        context,
+                        widget.repo,
+                        cid: widget.cid,
+                      );
+                    }
+                  },
+                )
+              : null,
+        ),
+      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(readableError(error))));
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final activeBg = colors.primaryContainer;
+    final idleBg = theme.brightness == Brightness.dark
+        ? colors.surfaceContainerLow
+        : colors.surfaceContainerLowest;
+    return Material(
+      color: _following ? activeBg : idleBg,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(999),
+        side: BorderSide(
+          color: _following
+              ? colors.primary.withValues(alpha: 0.35)
+              : colors.outlineVariant,
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: widget.enabled && !_saving ? _toggle : null,
+        borderRadius: BorderRadius.circular(999),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (_saving)
+                const SizedBox.square(
+                  dimension: 14,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              else
+                Icon(
+                  _following
+                      ? PhosphorIconsFill.bookmarkSimple
+                      : PhosphorIconsRegular.handWaving,
+                  size: 14,
+                  color: _following ? colors.primary : colors.onSurfaceVariant,
+                ),
+              const SizedBox(width: 5),
+              Text(
+                _following ? 'Đang theo dõi' : 'Mình cũng thắc mắc',
+                style: theme.textTheme.labelSmall?.copyWith(
+                  fontSize: 12,
+                  color: _following ? colors.primary : colors.onSurface,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }

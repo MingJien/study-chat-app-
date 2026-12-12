@@ -86,126 +86,184 @@ class _PollFormState extends State<_PollForm> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Tạo bình chọn'),
-    content: SizedBox(
-      width: 480,
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            TextField(
-              controller: text,
-              readOnly: busy,
-              minLines: 1,
-              maxLines: 3,
-              maxLength: 200,
-              decoration: const InputDecoration(labelText: 'Câu hỏi bình chọn'),
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return AlertDialog(
+      backgroundColor: colors.surfaceContainerLowest,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      title: Row(
+        children: [
+          const AppIconBadge(
+            icon: PhosphorIconsRegular.chartBar,
+            size: 36,
+            iconSize: 18,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              'Tạo bình chọn',
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
             ),
-            for (final (i, option) in options.indexed)
-              Padding(
-                key: ObjectKey(option),
-                padding: const EdgeInsets.only(top: 8),
-                child: TextField(
-                  controller: option,
-                  readOnly: busy,
-                  maxLength: 100,
-                  decoration: InputDecoration(
-                    labelText: 'Lựa chọn ${i + 1}',
-                    counterText: '',
-                    suffixIcon: i < 2
-                        ? null
-                        : IconButton(
-                            tooltip: 'Xóa lựa chọn ${i + 1}',
-                            icon: const Icon(PhosphorIconsRegular.x),
-                            onPressed: busy
-                                ? null
-                                : () {
-                                    setState(() => options.removeAt(i));
-                                    WidgetsBinding.instance
-                                        .addPostFrameCallback(
-                                          (_) => option.dispose(),
-                                        );
-                                  },
-                          ),
-                  ),
+          ),
+        ],
+      ),
+      content: SizedBox(
+        width: 480,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextField(
+                controller: text,
+                readOnly: busy,
+                minLines: 1,
+                maxLines: 3,
+                maxLength: 200,
+                decoration: const InputDecoration(
+                  labelText: 'Câu hỏi bình chọn',
                 ),
               ),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                onPressed: busy || options.length == 8
-                    ? null
-                    : () =>
-                          setState(() => options.add(TextEditingController())),
-                icon: const Icon(PhosphorIconsRegular.plus),
-                label: const Text('Thêm lựa chọn'),
-              ),
-            ),
-            const Divider(),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(PhosphorIconsRegular.calendar),
-              title: const Text('Thời hạn'),
-              subtitle: Text(
-                deadline == null
-                    ? 'Không thời hạn'
-                    : _boardDate(deadline!.millisecondsSinceEpoch),
-              ),
-              trailing: deadline == null
-                  ? null
-                  : IconButton(
-                      tooltip: 'Bỏ thời hạn',
-                      onPressed: busy
+              for (final (i, option) in options.indexed)
+                Padding(
+                  key: ObjectKey(option),
+                  padding: const EdgeInsets.only(top: 10),
+                  child: TextField(
+                    controller: option,
+                    readOnly: busy,
+                    maxLength: 100,
+                    decoration: InputDecoration(
+                      labelText: 'Lựa chọn ${i + 1}',
+                      counterText: '',
+                      suffixIcon: i < 2
                           ? null
-                          : () => setState(() => deadline = null),
-                      icon: const Icon(PhosphorIconsRegular.x),
+                          : IconButton(
+                              tooltip: 'Xóa lựa chọn ${i + 1}',
+                              icon: const Icon(PhosphorIconsRegular.x),
+                              onPressed: busy
+                                  ? null
+                                  : () {
+                                      setState(() => options.removeAt(i));
+                                      WidgetsBinding.instance
+                                          .addPostFrameCallback(
+                                            (_) => option.dispose(),
+                                          );
+                                    },
+                            ),
                     ),
-              onTap: busy
-                  ? null
-                  : () async {
-                      final chosen = await _pickBoardTime(
-                        context,
-                        deadline ?? DateTime.now().add(const Duration(days: 1)),
-                      );
-                      if (mounted && chosen != null) {
-                        setState(() => deadline = chosen);
-                      }
-                    },
-            ),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Cho chọn nhiều phương án'),
-              value: multiple,
-              onChanged: busy
-                  ? null
-                  : (value) => setState(() => multiple = value),
-            ),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Ghim lên đầu trò chuyện'),
-              value: pinned,
-              onChanged: busy
-                  ? null
-                  : (value) => setState(() => pinned = value),
-            ),
-            if (error != null) _BoardError(error!),
-          ],
+                  ),
+                ),
+              const SizedBox(height: 6),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: busy || options.length == 8
+                      ? null
+                      : () => setState(
+                          () => options.add(TextEditingController()),
+                        ),
+                  icon: const Icon(PhosphorIconsRegular.plus, size: 17),
+                  label: const Text('Thêm lựa chọn'),
+                ),
+              ),
+              const SizedBox(height: 8),
+              AppGroupedCard(
+                dividerIndent: 14,
+                radius: 12,
+                backgroundColor: colors.surfaceContainer.withValues(alpha: 0.6),
+                children: [
+                  ListTile(
+                    dense: true,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 2,
+                    ),
+                    leading: Icon(
+                      PhosphorIconsRegular.calendar,
+                      size: 19,
+                      color: colors.onSurfaceVariant,
+                    ),
+                    title: const Text('Thời hạn'),
+                    subtitle: Text(
+                      deadline == null
+                          ? 'Không thời hạn'
+                          : _boardDate(deadline!.millisecondsSinceEpoch),
+                      style: TextStyle(
+                        color: deadline == null
+                            ? colors.onSurfaceVariant
+                            : colors.primary,
+                        fontWeight: deadline == null
+                            ? FontWeight.w400
+                            : FontWeight.w600,
+                      ),
+                    ),
+                    trailing: deadline == null
+                        ? Icon(
+                            PhosphorIconsRegular.caretRight,
+                            size: 16,
+                            color: colors.onSurfaceVariant,
+                          )
+                        : IconButton(
+                            tooltip: 'Bỏ thời hạn',
+                            onPressed: busy
+                                ? null
+                                : () => setState(() => deadline = null),
+                            icon: const Icon(PhosphorIconsRegular.x, size: 17),
+                          ),
+                    onTap: busy
+                        ? null
+                        : () async {
+                            final chosen = await _pickBoardTime(
+                              context,
+                              deadline ??
+                                  DateTime.now().add(const Duration(days: 1)),
+                            );
+                            if (mounted && chosen != null) {
+                              setState(() => deadline = chosen);
+                            }
+                          },
+                  ),
+                  SwitchListTile(
+                    dense: true,
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+                    title: const Text('Cho chọn nhiều phương án'),
+                    value: multiple,
+                    onChanged: busy
+                        ? null
+                        : (value) => setState(() => multiple = value),
+                  ),
+                  SwitchListTile(
+                    dense: true,
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+                    title: const Text('Ghim lên đầu trò chuyện'),
+                    value: pinned,
+                    onChanged: busy
+                        ? null
+                        : (value) => setState(() => pinned = value),
+                  ),
+                ],
+              ),
+              if (error != null) _BoardError(error!),
+            ],
+          ),
         ),
       ),
-    ),
-    actions: [
-      TextButton(
-        onPressed: busy ? null : () => Navigator.pop(context),
-        child: const Text('Hủy'),
-      ),
-      FilledButton(
-        onPressed: busy ? null : save,
-        child: Text(busy ? 'Đang tạo…' : 'Tạo bình chọn'),
-      ),
-    ],
-  );
+      actions: [
+        TextButton(
+          onPressed: busy ? null : () => Navigator.pop(context),
+          child: const Text('Hủy'),
+        ),
+        FilledButton(
+          onPressed: busy ? null : save,
+          child: Text(busy ? 'Đang tạo…' : 'Tạo bình chọn'),
+        ),
+      ],
+    );
+  }
 }
 
 class _ReminderForm extends StatefulWidget {
@@ -277,121 +335,243 @@ class _ReminderFormState extends State<_ReminderForm> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Tạo nhắc hẹn'),
-    content: SizedBox(
-      width: 480,
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            TextField(
-              controller: text,
-              readOnly: busy,
-              minLines: 2,
-              maxLines: 4,
-              maxLength: 300,
-              decoration: const InputDecoration(labelText: 'Nội dung nhắc hẹn'),
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return AlertDialog(
+      backgroundColor: colors.surfaceContainerLowest,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      title: Row(
+        children: [
+          const AppIconBadge(
+            icon: PhosphorIconsRegular.alarm,
+            size: 36,
+            iconSize: 18,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              'Tạo nhắc hẹn',
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
             ),
-            SegmentedButton<bool>(
-              segments: [
-                ButtonSegment(
-                  value: false,
-                  label: Text(
-                    widget.chat.type == ChatType.group
+          ),
+        ],
+      ),
+      content: SizedBox(
+        width: 480,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextField(
+                controller: text,
+                readOnly: busy,
+                minLines: 2,
+                maxLines: 4,
+                maxLength: 300,
+                decoration: const InputDecoration(
+                  labelText: 'Nội dung nhắc hẹn',
+                ),
+              ),
+              const SizedBox(height: 8),
+              IgnorePointer(
+                ignoring: busy,
+                child: AppSegmentedTabs<bool>(
+                  options: {
+                    false: widget.chat.type == ChatType.group
                         ? 'Cả nhóm'
                         : 'Cả hai người',
-                  ),
+                    true: 'Chỉ mình tôi',
+                  },
+                  selected: personal,
+                  onChanged: (value) => setState(() => personal = value),
                 ),
-                const ButtonSegment(value: true, label: Text('Chỉ mình tôi')),
-              ],
-              selected: {personal},
-              onSelectionChanged: busy
-                  ? null
-                  : (selection) => setState(() => personal = selection.first),
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 6,
-              children: [
-                for (final (i, label) in [
-                  '15 phút nữa',
-                  '30 phút nữa',
-                  '9:00 ngày mai',
-                ].indexed)
-                  ChoiceChip(
-                    label: Text(label),
-                    selected: preset == i,
-                    onSelected: busy ? null : (_) => shortcut(i),
-                  ),
-              ],
-            ),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(PhosphorIconsRegular.clock),
-              title: const Text('Chọn ngày giờ'),
-              subtitle: Text(_boardDate(at.millisecondsSinceEpoch)),
-              onTap: busy
-                  ? null
-                  : () async {
-                      final chosen = await _pickBoardTime(context, at);
-                      if (mounted && chosen != null) {
-                        setState(() {
-                          at = chosen;
-                          preset = -1;
-                        });
-                      }
-                    },
-            ),
-            DropdownButtonFormField<ReminderRepeat>(
-              initialValue: repeat,
-              decoration: const InputDecoration(labelText: 'Lặp lại'),
-              items: [
-                for (final item in ReminderRepeat.values)
-                  DropdownMenuItem(value: item, child: Text(item.label)),
-              ],
-              onChanged: busy
-                  ? null
-                  : (value) =>
-                        setState(() => repeat = value ?? ReminderRepeat.none),
-            ),
-            if (repeat == ReminderRepeat.days)
+              ),
+              const SizedBox(height: 12),
               Wrap(
                 spacing: 6,
+                runSpacing: 6,
                 children: [
                   for (final (i, label) in [
-                    'Thứ Hai',
-                    'Thứ Ba',
-                    'Thứ Tư',
-                    'Thứ Năm',
-                    'Thứ Sáu',
-                    'Thứ Bảy',
-                    'Chủ Nhật',
+                    '15 phút nữa',
+                    '30 phút nữa',
+                    '9:00 ngày mai',
                   ].indexed)
-                    FilterChip(
-                      label: Text(label),
-                      selected: days & (1 << i) != 0,
-                      onSelected: busy
-                          ? null
-                          : (_) => setState(() => days ^= 1 << i),
+                    Material(
+                      color: preset == i
+                          ? colors.primaryContainer
+                          : colors.surfaceContainer.withValues(alpha: 0.7),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        side: BorderSide(
+                          color: preset == i
+                              ? colors.primary
+                              : colors.outlineVariant.withValues(alpha: 0.7),
+                        ),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        onTap: busy ? null : () => shortcut(i),
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: 34),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 6,
+                            ),
+                            child: Text(
+                              label,
+                              style: theme.textTheme.labelMedium?.copyWith(
+                                fontSize: 12,
+                                color: preset == i
+                                    ? colors.onPrimaryContainer
+                                    : colors.onSurfaceVariant,
+                                fontWeight: preset == i
+                                    ? FontWeight.w600
+                                    : FontWeight.w500,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
                     ),
                 ],
               ),
-            if (error != null) _BoardError(error!),
-          ],
+              const SizedBox(height: 12),
+              AppGroupedCard(
+                dividerIndent: 48,
+                radius: 12,
+                backgroundColor: colors.surfaceContainer.withValues(alpha: 0.6),
+                children: [
+                  ListTile(
+                    dense: true,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 2,
+                    ),
+                    leading: Icon(
+                      PhosphorIconsRegular.clock,
+                      size: 19,
+                      color: colors.onSurfaceVariant,
+                    ),
+                    title: const Text('Chọn ngày giờ'),
+                    subtitle: Text(
+                      _boardDate(at.millisecondsSinceEpoch),
+                      style: TextStyle(
+                        color: colors.primary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    trailing: Icon(
+                      PhosphorIconsRegular.caretRight,
+                      size: 16,
+                      color: colors.onSurfaceVariant,
+                    ),
+                    onTap: busy
+                        ? null
+                        : () async {
+                            final chosen = await _pickBoardTime(context, at);
+                            if (mounted && chosen != null) {
+                              setState(() {
+                                at = chosen;
+                                preset = -1;
+                              });
+                            }
+                          },
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 8,
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          PhosphorIconsRegular.arrowsClockwise,
+                          size: 19,
+                          color: colors.onSurfaceVariant,
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Text(
+                            'Lặp lại',
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                        DropdownButtonHideUnderline(
+                          child: DropdownButton<ReminderRepeat>(
+                            value: repeat,
+                            isDense: true,
+                            borderRadius: BorderRadius.circular(12),
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: colors.primary,
+                              fontWeight: FontWeight.w600,
+                            ),
+                            items: [
+                              for (final item in ReminderRepeat.values)
+                                DropdownMenuItem(
+                                  value: item,
+                                  child: Text(item.label),
+                                ),
+                            ],
+                            onChanged: busy
+                                ? null
+                                : (value) => setState(
+                                    () => repeat = value ?? ReminderRepeat.none,
+                                  ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              if (repeat == ReminderRepeat.days) ...[
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final (i, label) in [
+                      'Thứ Hai',
+                      'Thứ Ba',
+                      'Thứ Tư',
+                      'Thứ Năm',
+                      'Thứ Sáu',
+                      'Thứ Bảy',
+                      'Chủ Nhật',
+                    ].indexed)
+                      FilterChip(
+                        label: Text(label),
+                        selected: days & (1 << i) != 0,
+                        onSelected: busy
+                            ? null
+                            : (_) => setState(() => days ^= 1 << i),
+                      ),
+                  ],
+                ),
+              ],
+              if (error != null) _BoardError(error!),
+            ],
+          ),
         ),
       ),
-    ),
-    actions: [
-      TextButton(
-        onPressed: busy ? null : () => Navigator.pop(context),
-        child: const Text('Hủy'),
-      ),
-      FilledButton(
-        onPressed: busy ? null : save,
-        child: Text(busy ? 'Đang tạo…' : 'Tạo nhắc hẹn'),
-      ),
-    ],
-  );
+      actions: [
+        TextButton(
+          onPressed: busy ? null : () => Navigator.pop(context),
+          child: const Text('Hủy'),
+        ),
+        FilledButton(
+          onPressed: busy ? null : save,
+          child: Text(busy ? 'Đang tạo…' : 'Tạo nhắc hẹn'),
+        ),
+      ],
+    );
+  }
 }

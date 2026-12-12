@@ -173,7 +173,7 @@ class AppRouter {
         roomInviteId(args) == args) {
       return MaterialPageRoute<void>(
         settings: settings,
-        builder: (_) => JoinRoomPage(repo, args),
+        builder: (_) => JoinRoomPage(repo, args, openChatIfJoined: true),
       );
     }
 

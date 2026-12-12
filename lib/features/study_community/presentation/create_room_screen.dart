@@ -5,7 +5,6 @@ import '../data/room_repository.dart';
 import '../domain/study_community_contract.dart';
 import '../domain/study_room_models.dart';
 import 'room_detail_screen.dart';
-import 'study_community_decorations.dart';
 
 class CreateRoomScreen extends StatefulWidget {
   const CreateRoomScreen({
@@ -106,56 +105,53 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
           key: _formKey,
           autovalidateMode: AutovalidateMode.onUserInteraction,
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
             children: [
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: studyCommunityCardDecoration(theme),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    TextFormField(
-                      controller: _roomName,
-                      decoration: const InputDecoration(
-                        labelText: 'Tên phòng',
-                        prefixIcon: Icon(PhosphorIconsRegular.doorOpen),
-                      ),
-                      textCapitalization: TextCapitalization.sentences,
-                      textInputAction: TextInputAction.next,
-                      validator: _validateRoomName,
-                    ),
-                    const SizedBox(height: 16),
-                    TextFormField(
-                      controller: _subject,
-                      decoration: const InputDecoration(
-                        labelText: 'Môn học',
-                        prefixIcon: Icon(PhosphorIconsRegular.bookOpen),
-                      ),
-                      textCapitalization: TextCapitalization.sentences,
-                      textInputAction: TextInputAction.next,
-                      validator: (value) => (value ?? '').characters.length > 60
-                          ? 'Môn học tối đa 60 ký tự.'
-                          : null,
-                    ),
-                    const SizedBox(height: 16),
-                    TextFormField(
-                      controller: _description,
-                      decoration: const InputDecoration(
-                        labelText: 'Mô tả',
-                        hintText: 'Không bắt buộc',
-                        prefixIcon: Icon(PhosphorIconsRegular.textAlignLeft),
-                        alignLabelWithHint: true,
-                      ),
-                      textCapitalization: TextCapitalization.sentences,
-                      minLines: 3,
-                      maxLines: 5,
-                      validator: (value) =>
-                          (value ?? '').characters.length > 200
-                          ? 'Mô tả tối đa 200 ký tự.'
-                          : null,
-                    ),
-                  ],
+              Text(
+                'Tạo không gian thảo luận theo môn học và chia sẻ mã phòng cho bạn bè.',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
                 ),
+              ),
+              const SizedBox(height: 16),
+              TextFormField(
+                controller: _roomName,
+                decoration: const InputDecoration(
+                  labelText: 'Tên phòng',
+                  prefixIcon: Icon(PhosphorIconsRegular.doorOpen, size: 19),
+                ),
+                textCapitalization: TextCapitalization.sentences,
+                textInputAction: TextInputAction.next,
+                validator: _validateRoomName,
+              ),
+              const SizedBox(height: 14),
+              TextFormField(
+                controller: _subject,
+                decoration: const InputDecoration(
+                  labelText: 'Môn học',
+                  prefixIcon: Icon(PhosphorIconsRegular.bookOpen, size: 19),
+                ),
+                textCapitalization: TextCapitalization.sentences,
+                textInputAction: TextInputAction.next,
+                validator: (value) => (value ?? '').characters.length > 60
+                    ? 'Môn học tối đa 60 ký tự.'
+                    : null,
+              ),
+              const SizedBox(height: 14),
+              TextFormField(
+                controller: _description,
+                decoration: const InputDecoration(
+                  labelText: 'Mô tả',
+                  hintText: 'Không bắt buộc',
+                  prefixIcon: Icon(PhosphorIconsRegular.textAlignLeft, size: 19),
+                  alignLabelWithHint: true,
+                ),
+                textCapitalization: TextCapitalization.sentences,
+                minLines: 3,
+                maxLines: 5,
+                validator: (value) => (value ?? '').characters.length > 200
+                    ? 'Mô tả tối đa 200 ký tự.'
+                    : null,
               ),
               const SizedBox(height: 20),
               FilledButton(

@@ -19,58 +19,108 @@ extension _ChatNavigation on _ChatScreenState {
     returnToLatest();
   }
 
-  Widget searchField() => TextField(
-    controller: searchInput,
-    focusNode: searchFocus,
-    autofocus: true,
-    maxLength: 100,
-    textInputAction: TextInputAction.search,
-    decoration: InputDecoration(
-      hintText: 'Tìm trong cuộc trò chuyện',
-      counterText: '',
-      suffixIcon: IconButton(
-        tooltip: 'Thoát tìm kiếm',
-        onPressed: closeSearch,
-        icon: const Icon(PhosphorIconsRegular.x),
-      ),
-    ),
-    onChanged: queueSearch,
-  );
-
-  Widget searchControls() => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 12),
-    child: Row(
-      children: [
-        Expanded(
-          child: Text(
-            searchError ??
-                (searchLoading
-                    ? 'Đang tìm…'
-                    : searchInput.text.trim().isEmpty
-                    ? 'Nhập chữ cần tìm'
-                    : matches.isEmpty
-                    ? 'Không tìm thấy tin nhắn'
-                    : '${matchIndex + 1}/${matches.length}${matches.length == 100 ? '+' : ''} kết quả'),
-            maxLines: 2,
+  Widget searchField() {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Container(
+      margin: const EdgeInsets.only(right: 12),
+      child: TextField(
+        controller: searchInput,
+        focusNode: searchFocus,
+        autofocus: true,
+        maxLength: 100,
+        textInputAction: TextInputAction.search,
+        style: theme.textTheme.bodyMedium?.copyWith(fontSize: 15),
+        decoration: InputDecoration(
+          hintText: 'Tìm trong cuộc trò chuyện',
+          counterText: '',
+          isDense: true,
+          filled: true,
+          fillColor: colors.surfaceContainer,
+          prefixIcon: Icon(
+            PhosphorIconsRegular.magnifyingGlass,
+            size: 18,
+            color: colors.onSurfaceVariant,
+          ),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(22),
+            borderSide: BorderSide.none,
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(22),
+            borderSide: BorderSide.none,
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(22),
+            borderSide: BorderSide(
+              color: colors.primary.withValues(alpha: 0.55),
+            ),
+          ),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 14,
+            vertical: 9,
+          ),
+          suffixIcon: IconButton(
+            tooltip: 'Thoát tìm kiếm',
+            onPressed: closeSearch,
+            icon: const Icon(PhosphorIconsRegular.x, size: 18),
           ),
         ),
-        IconButton(
-          tooltip: 'Tin khớp cũ hơn',
-          onPressed: !searchLoading && matchIndex + 1 < matches.length
-              ? () => perform(() => selectMatch(matchIndex + 1))
-              : null,
-          icon: const Icon(PhosphorIconsRegular.caretUp),
+        onChanged: queueSearch,
+      ),
+    );
+  }
+
+  Widget searchControls() {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Material(
+      color: theme.brightness == Brightness.dark
+          ? colors.surfaceContainerLow
+          : colors.surfaceContainerLowest,
+      shape: Border(bottom: BorderSide(color: colors.outlineVariant)),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 2, 8, 2),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                searchError ??
+                    (searchLoading
+                        ? 'Đang tìm…'
+                        : searchInput.text.trim().isEmpty
+                        ? 'Nhập chữ cần tìm'
+                        : matches.isEmpty
+                        ? 'Không tìm thấy tin nhắn'
+                        : '${matchIndex + 1}/${matches.length}${matches.length == 100 ? '+' : ''} kết quả'),
+                maxLines: 2,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: searchError != null
+                      ? colors.error
+                      : colors.onSurfaceVariant,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+            IconButton(
+              tooltip: 'Tin khớp cũ hơn',
+              onPressed: !searchLoading && matchIndex + 1 < matches.length
+                  ? () => perform(() => selectMatch(matchIndex + 1))
+                  : null,
+              icon: const Icon(PhosphorIconsRegular.caretUp, size: 19),
+            ),
+            IconButton(
+              tooltip: 'Tin khớp mới hơn',
+              onPressed: !searchLoading && matchIndex > 0
+                  ? () => perform(() => selectMatch(matchIndex - 1))
+                  : null,
+              icon: const Icon(PhosphorIconsRegular.caretDown, size: 19),
+            ),
+          ],
         ),
-        IconButton(
-          tooltip: 'Tin khớp mới hơn',
-          onPressed: !searchLoading && matchIndex > 0
-              ? () => perform(() => selectMatch(matchIndex - 1))
-              : null,
-          icon: const Icon(PhosphorIconsRegular.caretDown),
-        ),
-      ],
-    ),
-  );
+      ),
+    );
+  }
 
   void queueSearch(String value) {
     searchDelay?.cancel();

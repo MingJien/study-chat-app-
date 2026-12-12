@@ -3,6 +3,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:flutter/services.dart';
 import 'package:rxdart/rxdart.dart';
 
+import '../../../core/widgets/app_surfaces.dart';
 import '../data/chat_repository.dart';
 import '../domain/chat.dart';
 import 'chat_widgets.dart';
@@ -155,165 +156,348 @@ class _GroupMembersPageState extends State<GroupMembersPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Thành viên nhóm')),
-    body: StreamBuilder(
-      stream: data,
-      builder: (context, snapshot) {
-        if (snapshot.hasError) return StatePanel(readableError(snapshot.error));
-        final value = snapshot.data;
-        if (value == null) {
-          return const Center(child: CircularProgressIndicator());
-        }
-        final (members, profiles, contacts) = value;
-        String role(String id) =>
-            fields(members[id])['role'] as String? ?? 'member';
-        int rank(String id) => switch (role(id)) {
-          'owner' => 0,
-          'deputy' => 1,
-          _ => 2,
-        };
-        final sorted = members.keys.toList()
-          ..sort((a, b) {
-            final rankDifference = rank(a).compareTo(rank(b));
-            return rankDifference == 0
-                ? name(profiles, a).compareTo(name(profiles, b))
-                : rankDifference;
-          });
-        return Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 680),
-            child: ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                Text(
-                  '${members.length} thành viên',
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 4,
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Scaffold(
+      backgroundColor: colors.surface,
+      appBar: AppBar(title: const Text('Thành viên nhóm')),
+      body: SafeArea(
+        top: false,
+        child: StreamBuilder(
+          stream: data,
+          builder: (context, snapshot) {
+            if (snapshot.hasError) {
+              return StatePanel(readableError(snapshot.error));
+            }
+            final value = snapshot.data;
+            if (value == null) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            final (members, profiles, contacts) = value;
+            String role(String id) =>
+                fields(members[id])['role'] as String? ?? 'member';
+            int rank(String id) => switch (role(id)) {
+              'owner' => 0,
+              'deputy' => 1,
+              _ => 2,
+            };
+            final sorted = members.keys.toList()
+              ..sort((a, b) {
+                final rankDifference = rank(a).compareTo(rank(b));
+                return rankDifference == 0
+                    ? name(profiles, a).compareTo(name(profiles, b))
+                    : rankDifference;
+              });
+            return Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 680),
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
                   children: [
-                    FilledButton.tonalIcon(
-                      onPressed: busy
-                          ? null
-                          : () => run(() => add(members, profiles, contacts)),
-                      icon: const Icon(PhosphorIconsRegular.userPlus),
-                      label: const Text('Mời bạn vào nhóm'),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: busy ? null : () => run(copyLink),
-                      icon: const Icon(PhosphorIconsRegular.link),
-                      label: const Text('Sao chép liên kết nhóm'),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                if (role(repo.uid) == 'owner')
-                  StreamBuilder<Object?>(
-                    stream: repo.value('roomJoinRequests/$cid'),
-                    builder: (context, requests) {
-                      if (requests.hasError) {
-                        return Text(readableError(requests.error));
-                      }
-                      if (requests.connectionState == ConnectionState.waiting) {
-                        return const LinearProgressIndicator();
-                      }
-                      final pending = fields(requests.data);
-                      if (pending.isEmpty) return const SizedBox.shrink();
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Yêu cầu chờ duyệt',
-                            style: Theme.of(context).textTheme.titleMedium,
-                          ),
-                          for (final applicant in pending.keys)
-                            ListTile(
-                              title: Text(name(profiles, applicant)),
-                              subtitle: const Text('Chờ duyệt'),
-                              trailing: Wrap(
-                                spacing: 4,
+                    AppGroupedCard(
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Row(
                                 children: [
-                                  TextButton(
-                                    onPressed: busy
-                                        ? null
-                                        : () => run(
-                                            () => repo.rejectJoinRequest(
-                                              cid,
-                                              applicant,
-                                            ),
-                                          ),
-                                    child: const Text('Từ chối'),
+                                  const AppIconBadge(
+                                    icon: PhosphorIconsRegular.users,
+                                    size: 40,
+                                    iconSize: 20,
                                   ),
-                                  FilledButton(
-                                    onPressed: busy
-                                        ? null
-                                        : () => run(
-                                            () => repo.approveJoinRequest(
-                                              cid,
-                                              applicant,
-                                            ),
-                                          ),
-                                    child: const Text('Duyệt'),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          '${members.length} thành viên',
+                                          style: theme.textTheme.titleMedium
+                                              ?.copyWith(
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                        ),
+                                        Text(
+                                          switch (role(repo.uid)) {
+                                            'owner' => 'Bạn là trưởng nhóm',
+                                            'deputy' => 'Bạn là phó nhóm',
+                                            _ => 'Thành viên phòng học',
+                                          },
+                                          style: theme.textTheme.bodySmall
+                                              ?.copyWith(
+                                                color: colors.onSurfaceVariant,
+                                              ),
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                 ],
                               ),
-                            ),
-                        ],
-                      );
-                    },
-                  ),
-                for (final id in sorted)
-                  ListTile(
-                    leading: ChatAvatar(
-                      name(profiles, id),
-                      repo: repo,
-                      uid: id,
-                    ),
-                    title: Text(name(profiles, id)),
-                    subtitle: Text(switch (role(id)) {
-                      'owner' => 'Trưởng nhóm',
-                      'deputy' => 'Phó nhóm',
-                      _ => 'Thành viên',
-                    }),
-                    onTap: () =>
-                        Navigator.pushNamed(context, '/profile', arguments: id),
-                    trailing: role(repo.uid) == 'owner' && id != repo.uid
-                        ? PopupMenuButton<String>(
-                            enabled: !busy,
-                            tooltip:
-                                'Quản lý vai trò của ${name(profiles, id)}',
-                            onSelected: (action) => run(
-                              () => changeRole(action, id, name(profiles, id)),
-                            ),
-                            itemBuilder: (_) => [
-                              if (role(id) == 'deputy')
-                                const PopupMenuItem(
-                                  value: 'demote',
-                                  child: Text('Gỡ vai trò phó nhóm'),
-                                )
-                              else
-                                const PopupMenuItem(
-                                  value: 'promote',
-                                  child: Text('Bổ nhiệm phó nhóm'),
-                                ),
-                              const PopupMenuItem(
-                                value: 'transfer',
-                                child: Text('Chuyển quyền trưởng nhóm'),
+                              const SizedBox(height: 14),
+                              LayoutBuilder(
+                                builder: (_, constraints) {
+                                  final inviteBtn = FilledButton.tonalIcon(
+                                    onPressed: busy
+                                        ? null
+                                        : () => run(
+                                            () => add(
+                                              members,
+                                              profiles,
+                                              contacts,
+                                            ),
+                                          ),
+                                    icon: const Icon(
+                                      PhosphorIconsRegular.userPlus,
+                                      size: 18,
+                                    ),
+                                    label: const Text('Mời bạn vào nhóm'),
+                                  );
+                                  final copyBtn = OutlinedButton.icon(
+                                    onPressed: busy ? null : () => run(copyLink),
+                                    icon: const Icon(
+                                      PhosphorIconsRegular.link,
+                                      size: 18,
+                                    ),
+                                    label: const Text(
+                                      'Sao chép liên kết nhóm',
+                                    ),
+                                  );
+                                  if (constraints.maxWidth >= 420) {
+                                    return Row(
+                                      children: [
+                                        Expanded(child: inviteBtn),
+                                        const SizedBox(width: 8),
+                                        Expanded(child: copyBtn),
+                                      ],
+                                    );
+                                  }
+                                  return Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      inviteBtn,
+                                      const SizedBox(height: 8),
+                                      copyBtn,
+                                    ],
+                                  );
+                                },
                               ),
                             ],
-                          )
-                        : null,
-                  ),
-              ],
-            ),
-          ),
-        );
-      },
-    ),
-  );
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (role(repo.uid) == 'owner')
+                      StreamBuilder<Object?>(
+                        stream: repo.value('roomJoinRequests/$cid'),
+                        builder: (context, requests) {
+                          if (requests.hasError) {
+                            return Padding(
+                              padding: const EdgeInsets.only(top: 12),
+                              child: Text(
+                                readableError(requests.error),
+                                style: TextStyle(color: colors.error),
+                              ),
+                            );
+                          }
+                          if (requests.connectionState ==
+                              ConnectionState.waiting) {
+                            return const Padding(
+                              padding: EdgeInsets.only(top: 12),
+                              child: LinearProgressIndicator(),
+                            );
+                          }
+                          final pending = fields(requests.data);
+                          if (pending.isEmpty) return const SizedBox.shrink();
+                          return Padding(
+                            padding: const EdgeInsets.only(top: 18),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                AppSectionHeader(
+                                  title: 'Yêu cầu chờ duyệt',
+                                  trailing: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: colors.primaryContainer,
+                                      borderRadius: BorderRadius.circular(999),
+                                    ),
+                                    child: Text(
+                                      '${pending.length}',
+                                      style: theme.textTheme.labelSmall
+                                          ?.copyWith(
+                                            color: colors.primary,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                    ),
+                                  ),
+                                ),
+                                AppGroupedCard(
+                                  dividerIndent: 16,
+                                  children: [
+                                    for (final applicant in pending.keys)
+                                      ListTile(
+                                        title: Text(
+                                          name(profiles, applicant),
+                                          style: theme.textTheme.bodyLarge
+                                              ?.copyWith(
+                                                fontWeight: FontWeight.w500,
+                                              ),
+                                        ),
+                                        subtitle: const Text('Chờ duyệt'),
+                                        trailing: Wrap(
+                                          spacing: 6,
+                                          children: [
+                                            TextButton(
+                                              onPressed: busy
+                                                  ? null
+                                                  : () => run(
+                                                      () => repo
+                                                          .rejectJoinRequest(
+                                                            cid,
+                                                            applicant,
+                                                          ),
+                                                    ),
+                                              child: const Text('Từ chối'),
+                                            ),
+                                            FilledButton(
+                                              onPressed: busy
+                                                  ? null
+                                                  : () => run(
+                                                      () => repo
+                                                          .approveJoinRequest(
+                                                            cid,
+                                                            applicant,
+                                                          ),
+                                                    ),
+                                              child: const Text('Duyệt'),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+                    const SizedBox(height: 18),
+                    const AppSectionHeader(title: 'Danh sách thành viên'),
+                    AppGroupedCard(
+                      dividerIndent: 72,
+                      children: [
+                        for (final id in sorted)
+                          ListTile(
+                            leading: ChatAvatar(
+                              name(profiles, id),
+                              repo: repo,
+                              uid: id,
+                            ),
+                            title: Row(
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    name(profiles, id),
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.bodyLarge?.copyWith(
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                ),
+                                if (id == repo.uid) ...[
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    '· Bạn',
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: colors.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                            subtitle: Align(
+                              alignment: Alignment.centerLeft,
+                              child: Padding(
+                                padding: const EdgeInsets.only(top: 3),
+                                child: Text(
+                                  switch (role(id)) {
+                                    'owner' => 'Trưởng nhóm',
+                                    'deputy' => 'Phó nhóm',
+                                    _ => 'Thành viên',
+                                  },
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: role(id) == 'owner'
+                                        ? colors.primary
+                                        : colors.onSurfaceVariant,
+                                    fontWeight: role(id) == 'owner'
+                                        ? FontWeight.w600
+                                        : FontWeight.w400,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            onTap: () => Navigator.pushNamed(
+                              context,
+                              '/profile',
+                              arguments: id,
+                            ),
+                            trailing: role(repo.uid) == 'owner' && id != repo.uid
+                                ? PopupMenuButton<String>(
+                                    enabled: !busy,
+                                    tooltip:
+                                        'Quản lý vai trò của ${name(profiles, id)}',
+                                    onSelected: (action) => run(
+                                      () => changeRole(
+                                        action,
+                                        id,
+                                        name(profiles, id),
+                                      ),
+                                    ),
+                                    itemBuilder: (_) => [
+                                      if (role(id) == 'deputy')
+                                        const PopupMenuItem(
+                                          value: 'demote',
+                                          child: Text('Gỡ vai trò phó nhóm'),
+                                        )
+                                      else
+                                        const PopupMenuItem(
+                                          value: 'promote',
+                                          child: Text('Bổ nhiệm phó nhóm'),
+                                        ),
+                                      const PopupMenuItem(
+                                        value: 'transfer',
+                                        child: Text(
+                                          'Chuyển quyền trưởng nhóm',
+                                        ),
+                                      ),
+                                    ],
+                                  )
+                                : Icon(
+                                    PhosphorIconsRegular.caretRight,
+                                    size: 16,
+                                    color: colors.onSurfaceVariant,
+                                  ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
 }
 
 Widget unavailableRoomInvitation({required VoidCallback onDecline}) =>
@@ -338,9 +522,15 @@ Widget pendingAdmissionActions({
 );
 
 class JoinRoomPage extends StatefulWidget {
-  const JoinRoomPage(this.repo, this.cid, {super.key});
+  const JoinRoomPage(
+    this.repo,
+    this.cid, {
+    super.key,
+    this.openChatIfJoined = false,
+  });
   final ChatRepository repo;
   final String cid;
+  final bool openChatIfJoined;
 
   @override
   State<JoinRoomPage> createState() => _JoinRoomPageState();
@@ -357,6 +547,16 @@ class _JoinRoomPageState extends State<JoinRoomPage> {
         (member, request, invitation) => [member, request, invitation],
       );
   bool joining = false;
+  bool _openingChat = false;
+
+  void _openChat() {
+    if (!mounted || ModalRoute.isCurrentOf(context) != true) return;
+    Navigator.pushReplacementNamed<void, void>(
+      context,
+      '/chat',
+      arguments: ChatArgs.room(widget.cid),
+    );
+  }
 
   @override
   void didUpdateWidget(covariant JoinRoomPage oldWidget) {
@@ -398,6 +598,18 @@ class _JoinRoomPageState extends State<JoinRoomPage> {
           return const Center(child: CircularProgressIndicator());
         }
         final joined = state.data![0] != null;
+        if (joined &&
+            widget.openChatIfJoined &&
+            ModalRoute.isCurrentOf(context) == true) {
+          if (!_openingChat) {
+            _openingChat = true;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              _openingChat = false;
+              _openChat();
+            });
+          }
+          return const Center(child: CircularProgressIndicator());
+        }
         final pending = state.data![1] != null;
         final invitation = fields(state.data![2]);
         final invited = invitation.isNotEmpty;
@@ -439,82 +651,128 @@ class _JoinRoomPageState extends State<JoinRoomPage> {
             final room = fields(roomState.data);
             final ownerInvite =
                 invited && invitation['inviterId'] == room['ownerId'];
+            final theme = Theme.of(context);
+            final colors = theme.colorScheme;
+            final cardBg = theme.brightness == Brightness.dark
+                ? colors.surfaceContainerLow
+                : colors.surfaceContainerLowest;
             return Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    room['roomName'] as String? ?? 'Yêu cầu tham gia phòng',
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    joined
-                        ? 'Đã tham gia'
-                        : ownerInvite
-                        ? 'Lời mời của trưởng nhóm · chấp nhận để vào phòng'
-                        : pending
-                        ? 'Chờ duyệt'
-                        : invited
-                        ? 'Lời mời của thành viên · chấp nhận để chờ duyệt'
-                        : 'Nhập mã nhóm đầy đủ để gửi yêu cầu chờ duyệt.',
-                  ),
-                  const SizedBox(height: 12),
-                  if (joined)
-                    FilledButton(
-                      onPressed: joining
-                          ? null
-                          : () => Navigator.pushReplacementNamed(
-                              context,
-                              '/chat',
-                              arguments: ChatArgs.room(widget.cid),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(20),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 380),
+                  child: Container(
+                    padding: const EdgeInsets.all(22),
+                    decoration: BoxDecoration(
+                      color: cardBg,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: colors.outlineVariant),
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Center(
+                          child: Container(
+                            width: 48,
+                            height: 48,
+                            decoration: BoxDecoration(
+                              color: colors.primaryContainer,
+                              borderRadius: BorderRadius.circular(13),
                             ),
-                      child: const Text('Mở hội thoại'),
-                    )
-                  else if (pending && !ownerInvite)
-                    pendingAdmissionActions(
-                      onCancel: joining
-                          ? () {}
-                          : () => run(
-                              () => widget.repo.cancelJoinRequest(widget.cid),
+                            child: Icon(
+                              joined
+                                  ? PhosphorIconsRegular.chatsCircle
+                                  : PhosphorIconsRegular.usersThree,
+                              size: 24,
+                              color: colors.primary,
                             ),
-                      onDecline: invited
-                          ? joining
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        Text(
+                          room['roomName'] as String? ??
+                              'Yêu cầu tham gia phòng',
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.titleLarge,
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          joined
+                              ? 'Đã tham gia'
+                              : ownerInvite
+                              ? 'Lời mời của trưởng nhóm · chấp nhận để vào phòng'
+                              : pending
+                              ? 'Chờ duyệt'
+                              : invited
+                              ? 'Lời mời của thành viên · chấp nhận để chờ duyệt'
+                              : 'Nhập mã nhóm đầy đủ để gửi yêu cầu chờ duyệt.',
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: 18),
+                        if (joined)
+                          FilledButton(
+                            onPressed: joining ? null : _openChat,
+                            child: const Text('Mở hội thoại'),
+                          )
+                        else if (pending && !ownerInvite)
+                          pendingAdmissionActions(
+                            onCancel: joining
                                 ? () {}
+                                : () => run(
+                                    () => widget.repo.cancelJoinRequest(
+                                      widget.cid,
+                                    ),
+                                  ),
+                            onDecline: invited
+                                ? joining
+                                      ? () {}
+                                      : () => run(
+                                          () =>
+                                              widget.repo.declineRoomInvitation(
+                                                widget.cid,
+                                              ),
+                                        )
+                                : null,
+                          )
+                        else if (invited) ...[
+                          FilledButton(
+                            onPressed: joining
+                                ? null
+                                : () => run(
+                                    () => widget.repo.acceptRoomInvitation(
+                                      widget.cid,
+                                    ),
+                                  ),
+                            child: const Text('Chấp nhận lời mời'),
+                          ),
+                          const SizedBox(height: 8),
+                          TextButton(
+                            onPressed: joining
+                                ? null
                                 : () => run(
                                     () => widget.repo.declineRoomInvitation(
                                       widget.cid,
                                     ),
-                                  )
-                          : null,
-                    )
-                  else if (invited) ...[
-                    FilledButton(
-                      onPressed: joining
-                          ? null
-                          : () => run(
-                              () =>
-                                  widget.repo.acceptRoomInvitation(widget.cid),
-                            ),
-                      child: const Text('Chấp nhận lời mời'),
+                                  ),
+                            child: const Text('Từ chối lời mời'),
+                          ),
+                        ] else
+                          FilledButton(
+                            onPressed: joining
+                                ? null
+                                : () => run(
+                                    () => widget.repo.joinRoom(widget.cid),
+                                  ),
+                            child: Text(joining ? 'Đang gửi…' : 'Gửi yêu cầu'),
+                          ),
+                      ],
                     ),
-                    TextButton(
-                      onPressed: joining
-                          ? null
-                          : () => run(
-                              () =>
-                                  widget.repo.declineRoomInvitation(widget.cid),
-                            ),
-                      child: const Text('Từ chối lời mời'),
-                    ),
-                  ] else
-                    FilledButton(
-                      onPressed: joining
-                          ? null
-                          : () => run(() => widget.repo.joinRoom(widget.cid)),
-                      child: Text(joining ? 'Đang gửi…' : 'Gửi yêu cầu'),
-                    ),
-                ],
+                  ),
+                ),
               ),
             );
           },

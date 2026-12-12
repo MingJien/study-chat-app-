@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
+import '../../../core/widgets/app_surfaces.dart';
 import '../domain/contracts.dart';
 import '../domain/models.dart';
 import '../domain/enhancements.dart';
@@ -26,6 +27,7 @@ class ContactsScreen extends StatefulWidget {
 }
 
 class _ContactsScreenState extends State<ContactsScreen> {
+  final _searchController = TextEditingController();
   StreamSubscription<ContactsSnapshot>? _subscription;
   StreamSubscription<Map<String, ContactPreference>>? _preferencesSubscription;
   Map<String, ContactPreference> _preferences = {};
@@ -42,6 +44,7 @@ class _ContactsScreenState extends State<ContactsScreen> {
   bool _cached = true;
   Object? _error;
   String _filter = '';
+
   @override
   void initState() {
     super.initState();
@@ -97,6 +100,7 @@ class _ContactsScreenState extends State<ContactsScreen> {
 
   @override
   void dispose() {
+    _searchController.dispose();
     _subscription?.cancel();
     _preferencesSubscription?.cancel();
     super.dispose();
@@ -140,6 +144,11 @@ class _ContactsScreenState extends State<ContactsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final cardBg = theme.brightness == Brightness.dark
+        ? colors.surfaceContainerLow
+        : colors.surfaceContainerLowest;
     final filter = foldStudentText(_filter);
     final visible = _contacts
         .where(
@@ -169,73 +178,138 @@ class _ContactsScreenState extends State<ContactsScreen> {
             .toSet()
             .toList()
           ..sort();
+
     final body = ModuleBody(
       child: RefreshIndicator(
         onRefresh: _refresh,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.only(bottom: 32),
+          padding: const EdgeInsets.only(top: 4, bottom: 32),
           children: [
             ConnectionBanner(api: widget.api),
-            const SizedBox(height: 8),
             TextField(
+              controller: _searchController,
               onChanged: (value) => setState(() => _filter = value),
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 hintText: 'Tìm trong danh bạ',
-                prefixIcon: Icon(PhosphorIconsRegular.magnifyingGlass),
+                prefixIcon: const Icon(
+                  PhosphorIconsRegular.magnifyingGlass,
+                  size: 19,
+                ),
+                suffixIcon: _filter.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: 'Xóa tìm kiếm',
+                        icon: const Icon(PhosphorIconsRegular.x, size: 17),
+                        onPressed: () {
+                          _searchController.clear();
+                          setState(() => _filter = '');
+                        },
+                      ),
               ),
             ),
-            const SizedBox(height: 8),
-            if (classes.isNotEmpty) ...[
-              InputDecorator(
-                decoration: const InputDecoration(
-                  labelText: 'Lọc theo lớp',
-                  prefixIcon: Icon(PhosphorIconsRegular.graduationCap),
-                ),
-                child: DropdownButtonHideUnderline(
-                  child: DropdownButton<String>(
-                    isExpanded: true,
-                    value: classes.contains(_classFilter) ? _classFilter! : '',
-                    items: [
-                      const DropdownMenuItem(
-                        value: '',
-                        child: Text('Tất cả lớp'),
-                      ),
-                      for (final name in classes)
-                        DropdownMenuItem(
-                          value: name,
-                          child: Text(
-                            name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                    ],
-                    onChanged: (value) => setState(
-                      () => _classFilter = (value?.isEmpty ?? true)
-                          ? null
-                          : value,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-            ],
+            const SizedBox(height: 10),
             Wrap(
-              spacing: 12,
+              spacing: 8,
               runSpacing: 8,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
+                if (classes.isNotEmpty)
+                  Semantics(
+                    label: 'Lọc theo lớp',
+                    child: Container(
+                      constraints: const BoxConstraints(minHeight: 48),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: _classFilter != null
+                            ? colors.primaryContainer
+                            : cardBg,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: _classFilter != null
+                              ? colors.primary.withValues(alpha: 0.45)
+                              : colors.outline,
+                        ),
+                      ),
+                      child: DropdownButtonHideUnderline(
+                        child: DropdownButton<String>(
+                          isDense: true,
+                          icon: Icon(
+                            PhosphorIconsRegular.caretDown,
+                            size: 14,
+                            color: _classFilter != null
+                                ? colors.onPrimaryContainer
+                                : colors.onSurfaceVariant,
+                          ),
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: _classFilter != null
+                                ? colors.onPrimaryContainer
+                                : colors.onSurface,
+                            fontWeight: FontWeight.w600,
+                          ),
+                          value: classes.contains(_classFilter)
+                              ? _classFilter!
+                              : '',
+                          items: [
+                            const DropdownMenuItem(
+                              value: '',
+                              child: Text('Tất cả lớp'),
+                            ),
+                            for (final name in classes)
+                              DropdownMenuItem(
+                                value: name,
+                                child: ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    maxWidth: 160,
+                                  ),
+                                  child: Text(
+                                    name,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ),
+                          ],
+                          onChanged: (value) => setState(
+                            () => _classFilter = (value?.isEmpty ?? true)
+                                ? null
+                                : value,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                 if (_extras?.supportsContactPreferences == true)
                   FilterChip(
+                    materialTapTargetSize: MaterialTapTargetSize.padded,
                     label: const Text('Yêu thích'),
+                    showCheckmark: false,
                     selected: _favoritesOnly,
-                    avatar: const Icon(PhosphorIconsRegular.star, size: 18),
+                    avatar: Icon(
+                      _favoritesOnly
+                          ? PhosphorIconsFill.star
+                          : PhosphorIconsRegular.star,
+                      size: 16,
+                      color: _favoritesOnly
+                          ? colors.onPrimaryContainer
+                          : colors.onSurfaceVariant,
+                    ),
+                    selectedColor: colors.primaryContainer,
+                    backgroundColor: cardBg,
+                    side: BorderSide(
+                      color: _favoritesOnly
+                          ? colors.primary.withValues(alpha: 0.45)
+                          : colors.outline,
+                    ),
                     onSelected: (value) =>
                         setState(() => _favoritesOnly = value),
                   ),
                 PopupMenuButton<String>(
                   initialValue: _sort,
+                  tooltip: 'Sắp xếp danh bạ',
                   onSelected: (value) => setState(() => _sort = value),
                   itemBuilder: (_) => const [
                     PopupMenuItem(
@@ -245,40 +319,81 @@ class _ContactsScreenState extends State<ContactsScreen> {
                     PopupMenuItem(value: 'az', child: Text('Tên A–Z')),
                     PopupMenuItem(value: 'za', child: Text('Tên Z–A')),
                   ],
-                  child: const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(PhosphorIconsRegular.funnelSimple, size: 20),
-                        SizedBox(width: 8),
-                        Text('Sắp xếp'),
-                      ],
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      minWidth: 48,
+                      minHeight: 48,
+                    ),
+                    child: Center(
+                      widthFactor: 1,
+                      heightFactor: 1,
+                      child: Container(
+                        constraints: const BoxConstraints(minHeight: 38),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: cardBg,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: colors.outline),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              PhosphorIconsRegular.funnelSimple,
+                              size: 16,
+                              color: colors.onSurfaceVariant,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              _sort == 'az'
+                                  ? 'Tên A–Z'
+                                  : _sort == 'za'
+                                  ? 'Tên Z–A'
+                                  : 'Sắp xếp',
+                              style: theme.textTheme.labelMedium?.copyWith(
+                                color: colors.onSurface,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 12),
-            Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              spacing: 16,
-              runSpacing: 8,
+            const SizedBox(height: 14),
+            Row(
               children: [
-                Text(
-                  '${_contacts.length} bạn học',
-                  style: Theme.of(context).textTheme.titleSmall,
+                Expanded(
+                  child: Text(
+                    '${_contacts.length} bạn học',
+                    style: theme.textTheme.titleSmall,
+                  ),
                 ),
                 if (_cached)
-                  Text(
-                    'Dữ liệu đã lưu',
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: colors.surfaceContainer,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      'Dữ liệu đã lưu',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
                     ),
                   ),
               ],
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
             if (_loading)
               const Padding(
                 padding: EdgeInsets.all(48),
@@ -315,24 +430,36 @@ class _ContactsScreenState extends State<ContactsScreen> {
                     _filter.isEmpty && !_favoritesOnly && _classFilter == null
                     ? FilledButton.icon(
                         onPressed: widget.onSearch,
-                        icon: const Icon(PhosphorIconsRegular.magnifyingGlass),
+                        icon: const Icon(
+                          PhosphorIconsRegular.magnifyingGlass,
+                          size: 18,
+                        ),
                         label: const Text('Tìm sinh viên'),
                       )
                     : null,
+              )
+            else if (visible.isNotEmpty)
+              AppGroupedCard(
+                dividerIndent: 68,
+                backgroundColor: cardBg,
+                children: [
+                  for (final contact in visible)
+                    StudentTile(
+                      profile: contact.profile,
+                      api: widget.api,
+                      onTap: () => widget.onOpenProfile(contact.profile.uid),
+                      favorite:
+                          _preferences[contact.profile.uid]?.favorite ?? false,
+                      favoriteBusy: _savingFavorites.contains(
+                        contact.profile.uid,
+                      ),
+                      onToggleFavorite:
+                          _extras?.supportsContactPreferences == true
+                          ? () => _toggleFavorite(contact.profile.uid)
+                          : null,
+                    ),
+                ],
               ),
-            for (final (index, contact) in visible.indexed) ...[
-              if (index > 0) const Divider(indent: 60),
-              StudentTile(
-                profile: contact.profile,
-                api: widget.api,
-                onTap: () => widget.onOpenProfile(contact.profile.uid),
-                favorite: _preferences[contact.profile.uid]?.favorite ?? false,
-                favoriteBusy: _savingFavorites.contains(contact.profile.uid),
-                onToggleFavorite: _extras?.supportsContactPreferences == true
-                    ? () => _toggleFavorite(contact.profile.uid)
-                    : null,
-              ),
-            ],
           ],
         ),
       ),
@@ -372,39 +499,47 @@ class StudentTile extends StatelessWidget {
   final VoidCallback? onToggleFavorite;
   final AuthContactsApi? api;
   @override
-  Widget build(BuildContext context) => Material(
-    color: Theme.of(context).colorScheme.surfaceContainerLowest,
-    child: ListTile(
-      contentPadding: const EdgeInsets.only(left: 8, right: 4),
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return ListTile(
+      contentPadding: const EdgeInsets.fromLTRB(14, 4, 8, 4),
       leading: StudentAvatar(
         avatarId: profile.avatarId,
         api: api,
         uid: profile.uid,
+        radius: 21,
       ),
       title: Text(
         profile.displayName,
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
-        style: const TextStyle(fontWeight: FontWeight.w600),
+        style: theme.textTheme.titleSmall?.copyWith(fontSize: 15),
       ),
       subtitle: Text(
         profile.className.isEmpty ? 'Sinh viên' : profile.className,
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
+        style: theme.textTheme.bodySmall,
       ),
       trailing: onToggleFavorite == null
-          ? const Icon(PhosphorIconsRegular.caretRight)
+          ? Icon(
+              PhosphorIconsRegular.caretRight,
+              size: 16,
+              color: colors.onSurfaceVariant,
+            )
           : IconButton(
               tooltip: favorite ? 'Bỏ yêu thích' : 'Thêm yêu thích',
               onPressed: favoriteBusy ? null : onToggleFavorite,
               icon: Icon(
                 favorite ? PhosphorIconsFill.star : PhosphorIconsRegular.star,
-                color: favorite ? Theme.of(context).colorScheme.primary : null,
+                size: 20,
+                color: favorite ? colors.primary : colors.onSurfaceVariant,
               ),
             ),
       onTap: onTap,
-    ),
-  );
+    );
+  }
 }
 
 class SearchStudentsScreen extends StatefulWidget {
@@ -480,75 +615,91 @@ class _SearchStudentsScreenState extends State<SearchStudentsScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Tìm sinh viên')),
-    body: ModuleBody(
-      child: ListView(
-        padding: const EdgeInsets.only(bottom: 32),
-        children: [
-          ConnectionBanner(api: widget.api),
-          const SectionLabel(
-            'Tìm người bạn cùng học',
-            'Nhập ít nhất 2 ký tự đầu của họ tên.',
-          ),
-          TextField(
-            controller: _input,
-            onChanged: _changed,
-            onSubmitted: (_) => _search(),
-            textInputAction: TextInputAction.search,
-            decoration: InputDecoration(
-              hintText: 'Họ tên',
-              prefixIcon: const Icon(PhosphorIconsRegular.magnifyingGlass),
-              suffixIcon: IconButton(
-                tooltip: 'Xóa tìm kiếm',
-                onPressed: () {
-                  _input.clear();
-                  _changed('');
-                },
-                icon: const Icon(PhosphorIconsRegular.x),
-              ),
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final cardBg = theme.brightness == Brightness.dark
+        ? colors.surfaceContainerLow
+        : colors.surfaceContainerLowest;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Tìm sinh viên')),
+      body: ModuleBody(
+        child: ListView(
+          padding: const EdgeInsets.only(bottom: 32),
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          children: [
+            ConnectionBanner(api: widget.api),
+            const SectionLabel(
+              'Tìm người bạn cùng học',
+              'Nhập ít nhất 2 ký tự đầu của họ tên.',
             ),
-          ),
-          const SizedBox(height: 24),
-          if (_loading)
-            const Padding(
-              padding: EdgeInsets.all(40),
-              child: Center(child: CircularProgressIndicator()),
-            )
-          else if (_error != null)
-            StateMessage(
-              icon: PhosphorIconsRegular.magnifyingGlass,
-              title: 'Chưa thể tìm sinh viên',
-              message: errorText(_error),
-              action: OutlinedButton(
-                onPressed: _search,
-                child: const Text('Thử lại'),
-              ),
-            )
-          else if (_results.isEmpty)
-            StateMessage(
-              icon: _searched
-                  ? PhosphorIconsRegular.magnifyingGlass
-                  : PhosphorIconsRegular.usersThree,
-              title: _searched
-                  ? 'Chưa có kết quả phù hợp'
-                  : 'Mỗi kết nối, một người bạn',
-              message: _searched
-                  ? 'Kiểm tra chính tả hoặc dấu tiếng Việt trong họ tên.'
-                  : 'Tìm sinh viên, xem hồ sơ và thêm vào danh bạ của bạn.',
-            ),
-          if (!_loading && _error == null)
-            for (final profile in _results)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: StudentTile(
-                  profile: profile,
-                  api: widget.api,
-                  onTap: () => widget.onOpenProfile(profile.uid),
+            TextField(
+              controller: _input,
+              onChanged: _changed,
+              onSubmitted: (_) => _search(),
+              textInputAction: TextInputAction.search,
+              decoration: InputDecoration(
+                hintText: 'Họ tên',
+                prefixIcon: const Icon(
+                  PhosphorIconsRegular.magnifyingGlass,
+                  size: 19,
                 ),
+                suffixIcon: _input.text.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: 'Xóa tìm kiếm',
+                        onPressed: () {
+                          _input.clear();
+                          _changed('');
+                        },
+                        icon: const Icon(PhosphorIconsRegular.x, size: 17),
+                      ),
               ),
-        ],
+            ),
+            const SizedBox(height: 20),
+            if (_loading)
+              const Padding(
+                padding: EdgeInsets.all(40),
+                child: Center(child: CircularProgressIndicator()),
+              )
+            else if (_error != null)
+              StateMessage(
+                icon: PhosphorIconsRegular.magnifyingGlass,
+                title: 'Chưa thể tìm sinh viên',
+                message: errorText(_error),
+                action: OutlinedButton(
+                  onPressed: _search,
+                  child: const Text('Thử lại'),
+                ),
+              )
+            else if (_results.isEmpty)
+              StateMessage(
+                icon: _searched
+                    ? PhosphorIconsRegular.magnifyingGlass
+                    : PhosphorIconsRegular.usersThree,
+                title: _searched
+                    ? 'Chưa có kết quả phù hợp'
+                    : 'Mỗi kết nối, một người bạn',
+                message: _searched
+                    ? 'Kiểm tra chính tả hoặc dấu tiếng Việt trong họ tên.'
+                    : 'Tìm sinh viên, xem hồ sơ và thêm vào danh bạ của bạn.',
+              )
+            else
+              AppGroupedCard(
+                dividerIndent: 68,
+                backgroundColor: cardBg,
+                children: [
+                  for (final profile in _results)
+                    StudentTile(
+                      profile: profile,
+                      api: widget.api,
+                      onTap: () => widget.onOpenProfile(profile.uid),
+                    ),
+                ],
+              ),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }

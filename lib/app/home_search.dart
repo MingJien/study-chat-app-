@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../core/navigation/app_route_args.dart';
+import '../core/widgets/app_surfaces.dart';
 import '../core/widgets/section_filters.dart';
 import '../features/auth_contacts/auth_contacts.dart';
 import '../features/auth_contacts/presentation/widgets.dart' show errorText;
@@ -67,7 +68,7 @@ class _HomeSearchScreenState extends State<HomeSearchScreen> {
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
               child: TextField(
                 controller: _input,
                 autofocus: true,
@@ -79,12 +80,15 @@ class _HomeSearchScreenState extends State<HomeSearchScreen> {
                     _Scope.conversations => 'Tên hội thoại',
                     _Scope.rooms => 'Tên, môn học hoặc mã phòng',
                   },
-                  prefixIcon: const Icon(PhosphorIconsRegular.magnifyingGlass),
+                  prefixIcon: const Icon(
+                    PhosphorIconsRegular.magnifyingGlass,
+                    size: 19,
+                  ),
                   suffixIcon: query.isEmpty
                       ? null
                       : IconButton(
                           tooltip: 'Xóa từ khóa',
-                          icon: const Icon(PhosphorIconsRegular.x),
+                          icon: const Icon(PhosphorIconsRegular.x, size: 17),
                           onPressed: () {
                             _input.clear();
                             _changed();
@@ -94,6 +98,7 @@ class _HomeSearchScreenState extends State<HomeSearchScreen> {
               ),
             ),
             SectionFilters(
+              padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
               options: {
                 _Scope.conversations: 'Hội thoại',
                 if (widget.contacts != null) _Scope.students: 'Bạn học',
@@ -107,7 +112,10 @@ class _HomeSearchScreenState extends State<HomeSearchScreen> {
             ),
             Expanded(
               child: query.isEmpty
-                  ? const StatePanel('Nhập từ khóa để bắt đầu.')
+                  ? const StatePanel(
+                      'Nhập từ khóa để bắt đầu.',
+                      icon: PhosphorIconsRegular.magnifyingGlass,
+                    )
                   : switch (_scope) {
                       _Scope.conversations => _chatResults(query),
                       _Scope.students => _studentResults(query),
@@ -123,7 +131,12 @@ class _HomeSearchScreenState extends State<HomeSearchScreen> {
   Widget _chatResults(String query) => StreamBuilder(
     stream: _conversations,
     builder: (context, snapshot) {
-      if (snapshot.hasError) return StatePanel(readableError(snapshot.error));
+      if (snapshot.hasError) {
+        return StatePanel(
+          readableError(snapshot.error),
+          icon: PhosphorIconsRegular.warningCircle,
+        );
+      }
       if (!snapshot.hasData) {
         return const Center(child: CircularProgressIndicator());
       }
@@ -134,45 +147,75 @@ class _HomeSearchScreenState extends State<HomeSearchScreen> {
                 row.title.toLowerCase().contains(query.toLowerCase()),
           )
           .toList();
-      if (rows.isEmpty) return const StatePanel('Không tìm thấy hội thoại.');
-      return ListView.separated(
+      if (rows.isEmpty) {
+        return const StatePanel(
+          'Không tìm thấy hội thoại.',
+          icon: PhosphorIconsRegular.chatsCircle,
+        );
+      }
+      return ListView(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        itemCount: rows.length,
-        separatorBuilder: (_, _) => const Divider(indent: 72),
-        itemBuilder: (context, index) {
-          final row = rows[index];
-          return ListTile(
-            leading: ChatAvatar(
-              row.title,
-              repo: widget.chat,
-              uid: row.peerUid,
-              group: row.type == ChatType.group,
-              roomId: row.id,
-              avatar: row.avatar,
-            ),
-            title: Text(row.title),
-            subtitle: Text(
-              row.last,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            onTap: () => Navigator.of(context)
-                .pushNamed(AppRoutes.chat, arguments: ChatArgs.existing(row)),
-          );
-        },
+        children: [
+          AppGroupedCard(
+            dividerIndent: 70,
+            children: [
+              for (final row in rows)
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 4,
+                  ),
+                  leading: ChatAvatar(
+                    row.title,
+                    repo: widget.chat,
+                    uid: row.peerUid,
+                    group: row.type == ChatType.group,
+                    roomId: row.id,
+                    avatar: row.avatar,
+                    radius: 21,
+                  ),
+                  title: Text(
+                    row.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  subtitle: Text(
+                    row.last.trim().isEmpty ? 'Chưa có tin nhắn' : row.last,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  trailing: const Icon(
+                    PhosphorIconsRegular.caretRight,
+                    size: 16,
+                  ),
+                  onTap: () => Navigator.of(context).pushNamed(
+                    AppRoutes.chat,
+                    arguments: ChatArgs.existing(row),
+                  ),
+                ),
+            ],
+          ),
+        ],
       );
     },
   );
 
   Widget _studentResults(String query) {
-    if (query.length < 2) return const StatePanel('Nhập ít nhất 2 ký tự.');
+    if (query.length < 2) {
+      return const StatePanel(
+        'Nhập ít nhất 2 ký tự.',
+        icon: PhosphorIconsRegular.users,
+      );
+    }
     return FutureBuilder(
       future: _students,
       builder: (context, snapshot) {
         if (snapshot.hasError) {
           return StatePanel(
             errorText(snapshot.error!),
-            action: TextButton(
+            icon: PhosphorIconsRegular.warningCircle,
+            action: OutlinedButton(
               onPressed: _changed,
               child: const Text('Thử lại'),
             ),
@@ -182,26 +225,53 @@ class _HomeSearchScreenState extends State<HomeSearchScreen> {
           return const Center(child: CircularProgressIndicator());
         }
         final rows = snapshot.data ?? const <StudentProfile>[];
-        if (rows.isEmpty) return const StatePanel('Không tìm thấy sinh viên.');
-        return ListView.separated(
+        if (rows.isEmpty) {
+          return const StatePanel(
+            'Không tìm thấy sinh viên.',
+            icon: PhosphorIconsRegular.users,
+          );
+        }
+        return ListView(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          itemCount: rows.length,
-          separatorBuilder: (_, _) => const Divider(indent: 72),
-          itemBuilder: (context, index) {
-            final student = rows[index];
-            return ListTile(
-              leading: ChatAvatar(
-                student.displayName,
-                repo: widget.chat,
-                uid: student.uid,
-                avatar: student.avatarId,
-              ),
-              title: Text(student.displayName),
-              subtitle: Text(student.className),
-              trailing: const Icon(PhosphorIconsRegular.caretRight),
-              onTap: () => widget.onOpenProfile(uid: student.uid),
-            );
-          },
+          children: [
+            AppGroupedCard(
+              dividerIndent: 70,
+              children: [
+                for (final student in rows)
+                  ListTile(
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 4,
+                    ),
+                    leading: ChatAvatar(
+                      student.displayName,
+                      repo: widget.chat,
+                      uid: student.uid,
+                      avatar: student.avatarId,
+                      radius: 21,
+                    ),
+                    title: Text(
+                      student.displayName,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    subtitle: Text(
+                      student.className.isEmpty
+                          ? 'Sinh viên'
+                          : student.className,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    trailing: const Icon(
+                      PhosphorIconsRegular.caretRight,
+                      size: 16,
+                    ),
+                    onTap: () => widget.onOpenProfile(uid: student.uid),
+                  ),
+              ],
+            ),
+          ],
         );
       },
     );
@@ -214,7 +284,8 @@ class _HomeSearchScreenState extends State<HomeSearchScreen> {
       if (status == RoomsLoadStatus.error) {
         return StatePanel(
           'Không thể tải cộng đồng.',
-          action: TextButton(
+          icon: PhosphorIconsRegular.cloudSlash,
+          action: OutlinedButton(
             onPressed: widget.rooms.loadRooms,
             child: const Text('Thử lại'),
           ),
@@ -228,27 +299,68 @@ class _HomeSearchScreenState extends State<HomeSearchScreen> {
       final showJoin =
           code != null && rows.every((room) => room.roomId != code);
       if (rows.isEmpty && !showJoin) {
-        return const StatePanel('Không tìm thấy cộng đồng.');
+        return const StatePanel(
+          'Không tìm thấy cộng đồng.',
+          icon: PhosphorIconsRegular.usersThree,
+        );
       }
       return ListView(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         children: [
-          for (final room in rows)
-            ListTile(
-              leading: const Icon(PhosphorIconsRegular.usersThree),
-              title: Text(room.roomName),
-              subtitle: Text(room.subject),
-              trailing: const Icon(PhosphorIconsRegular.caretRight),
-              onTap: () => widget.onOpenRoom(room.roomId),
-            ),
-          if (showJoin)
-            ListTile(
-              leading: const Icon(PhosphorIconsRegular.key),
-              title: const Text('Mở lời mời theo mã phòng'),
-              onTap: () =>
-                  Navigator.of(context)
-                      .pushNamed('/join-room', arguments: code),
-            ),
+          AppGroupedCard(
+            dividerIndent: 68,
+            children: [
+              for (final room in rows)
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 4,
+                  ),
+                  leading: const AppIconBadge(
+                    icon: PhosphorIconsRegular.usersThree,
+                    size: 40,
+                    iconSize: 20,
+                  ),
+                  title: Text(
+                    room.roomName,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  subtitle: Text(
+                    room.subject.isEmpty ? 'Phòng học' : room.subject,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  trailing: const Icon(
+                    PhosphorIconsRegular.caretRight,
+                    size: 16,
+                  ),
+                  onTap: () => widget.onOpenRoom(room.roomId),
+                ),
+              if (showJoin)
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 4,
+                  ),
+                  leading: const AppIconBadge(
+                    icon: PhosphorIconsRegular.key,
+                    size: 40,
+                    iconSize: 20,
+                  ),
+                  title: const Text('Mở lời mời theo mã phòng'),
+                  subtitle: Text(code),
+                  trailing: const Icon(
+                    PhosphorIconsRegular.caretRight,
+                    size: 16,
+                  ),
+                  onTap: () => Navigator.of(
+                    context,
+                  ).pushNamed('/join-room', arguments: code),
+                ),
+            ],
+          ),
         ],
       );
     },

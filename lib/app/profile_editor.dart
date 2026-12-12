@@ -147,78 +147,120 @@ class _EditStudentProfileState extends State<EditStudentProfile> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Chỉnh sửa hồ sơ')),
-    body: SafeArea(
-      child: Form(
-        key: form,
-        child: ListView(
-          padding: const EdgeInsets.all(20),
-          children: [
-            StreamBuilder(
-              stream: savedPhoto,
-              builder: (context, snapshot) {
-                final encoded =
-                    picture ?? (removePhoto ? null : snapshot.data as String?);
-                return Column(
-                  children: [
-                    ChatAvatar(
-                      controllers['displayName']!.text,
-                      encodedPhoto: encoded,
-                      radius: 44,
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Chỉnh sửa hồ sơ')),
+      body: SafeArea(
+        child: Form(
+          key: form,
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
+            children: [
+              StreamBuilder(
+                stream: savedPhoto,
+                builder: (context, snapshot) {
+                  final encoded =
+                      picture ?? (removePhoto ? null : snapshot.data as String?);
+                  final theme = Theme.of(context);
+                  final colors = theme.colorScheme;
+                  final cardBg = theme.brightness == Brightness.dark
+                      ? colors.surfaceContainerLow
+                      : colors.surfaceContainerLowest;
+                  return Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: cardBg,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: colors.outlineVariant),
                     ),
-                    TextButton.icon(
-                      onPressed: busy ? null : selectPhoto,
-                      icon: const Icon(PhosphorIconsRegular.camera),
-                      label: const Text('Chọn ảnh từ máy'),
+                    child: Column(
+                      children: [
+                        ChatAvatar(
+                          controllers['displayName']!.text,
+                          encodedPhoto: encoded,
+                          radius: 44,
+                        ),
+                        const SizedBox(height: 10),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
+                          alignment: WrapAlignment.center,
+                          children: [
+                            OutlinedButton.icon(
+                              style: OutlinedButton.styleFrom(
+                                minimumSize: const Size(48, 40),
+                              ),
+                              onPressed: busy ? null : selectPhoto,
+                              icon: const Icon(
+                                PhosphorIconsRegular.camera,
+                                size: 17,
+                              ),
+                              label: const Text('Chọn ảnh từ máy'),
+                            ),
+                            if (encoded != null)
+                              TextButton(
+                                style: TextButton.styleFrom(
+                                  foregroundColor: colors.error,
+                                ),
+                                onPressed: busy
+                                    ? null
+                                    : () => setState(() {
+                                        removePhoto = true;
+                                        picture = null;
+                                      }),
+                                child: const Text('Xóa ảnh đại diện'),
+                              ),
+                          ],
+                        ),
+                      ],
                     ),
-                    if (encoded != null)
-                      TextButton(
-                        onPressed: busy
-                            ? null
-                            : () => setState(() {
-                                removePhoto = true;
-                                picture = null;
-                              }),
-                        child: const Text('Xóa ảnh đại diện'),
+                  );
+                },
+              ),
+              const SizedBox(height: 6),
+              for (final (key, label, limit) in [
+                ('displayName', 'Tên hiển thị', 50),
+                ('className', 'Lớp học', 50),
+                ('description', 'Mô tả ngắn', 100),
+                ('bio', 'Giới thiệu', 150),
+              ]) ...[
+                const SizedBox(height: 12),
+                TextFormField(
+                  enabled: !busy,
+                  controller: controllers[key],
+                  maxLength: limit,
+                  maxLines: key == 'bio' ? 3 : 1,
+                  decoration: InputDecoration(labelText: label),
+                  validator: key == 'displayName'
+                      ? (text) => text == null || text.trim().isEmpty
+                            ? 'Nhập tên hiển thị.'
+                            : null
+                      : null,
+                ),
+              ],
+              if (error != null)
+                Semantics(
+                  container: true,
+                  liveRegion: true,
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(
+                      error!,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
                       ),
-                  ],
-                );
-              },
-            ),
-            for (final (key, label, limit) in [
-              ('displayName', 'Tên hiển thị', 50),
-              ('className', 'Lớp học', 50),
-              ('description', 'Mô tả ngắn', 100),
-              ('bio', 'Giới thiệu', 150),
-            ]) ...[
-              const SizedBox(height: 12),
-              TextFormField(
-                enabled: !busy,
-                controller: controllers[key],
-                maxLength: limit,
-                maxLines: key == 'bio' ? 3 : 1,
-                decoration: InputDecoration(labelText: label),
-                validator: key == 'displayName'
-                    ? (text) => text == null || text.trim().isEmpty
-                          ? 'Nhập tên hiển thị.'
-                          : null
-                    : null,
+                    ),
+                  ),
+                ),
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed: busy ? null : save,
+                child: Text(busy ? 'Đang xử lý…' : 'Lưu hồ sơ'),
               ),
             ],
-            if (error != null)
-              Text(
-                error!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
-            const SizedBox(height: 12),
-            FilledButton(
-              onPressed: busy ? null : save,
-              child: Text(busy ? 'Đang xử lý…' : 'Lưu hồ sơ'),
-            ),
-          ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }

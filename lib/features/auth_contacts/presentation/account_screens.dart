@@ -140,7 +140,7 @@ class _EmailOtpScreenState extends State<EmailOtpScreen> {
                 decoration: const InputDecoration(
                   labelText: 'Mã xác nhận 6 số',
                   hintText: '000000',
-                  prefixIcon: Icon(PhosphorIconsRegular.password),
+                  prefixIcon: Icon(PhosphorIconsRegular.hash),
                 ),
               ),
               const SizedBox(height: 8),
@@ -151,11 +151,17 @@ class _EmailOtpScreenState extends State<EmailOtpScreen> {
               ),
             ],
             if (_error != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 18),
-                child: Text(
-                  _error!,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+              Semantics(
+                container: true,
+                liveRegion: true,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 18),
+                  child: Text(
+                    _error!,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
                 ),
               ),
             const SizedBox(height: 24),
@@ -290,11 +296,15 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
               message: 'Nếu email đã đăng ký, liên kết đặt lại mật khẩu sẽ được gửi. Mở liên kết, nhập mật khẩu mới và xác nhận. Hãy kiểm tra cả thư rác.',
             ),
           if (_error != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 18),
-              child: Text(
-                _error!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
+            Semantics(
+              container: true,
+              liveRegion: true,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 18),
+                child: Text(
+                  _error!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
               ),
             ),
           const SizedBox(height: 24),
@@ -385,79 +395,132 @@ class _AccountSecurityScreenState extends State<AccountSecurityScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('An toàn tài khoản')),
-    body: ModuleBody(
-      maxWidth: 560,
-      child: ListView(
-        padding: const EdgeInsets.only(bottom: 32),
-        children: [
-          const SectionLabel(
-            'Bảo vệ kết nối của bạn',
-            'Quản lý mật khẩu và xác nhận địa chỉ email.',
-          ),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: Icon(
-              _verified
-                  ? PhosphorIconsRegular.sealCheck
-                  : PhosphorIconsRegular.envelope,
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final cardBg = theme.brightness == Brightness.dark
+        ? colors.surfaceContainerLow
+        : colors.surfaceContainerLowest;
+    return Scaffold(
+      appBar: AppBar(title: const Text('An toàn tài khoản')),
+      body: ModuleBody(
+        maxWidth: 560,
+        child: ListView(
+          padding: const EdgeInsets.only(top: 4, bottom: 32),
+          children: [
+            const SectionLabel(
+              'Bảo vệ kết nối của bạn',
+              'Quản lý mật khẩu và xác nhận địa chỉ email.',
             ),
-            title: Text(
-              _verified ? 'Email đã xác minh' : 'Email chưa xác minh',
-            ),
-            subtitle: Text(widget.api.currentUser?.email ?? ''),
-          ),
-          if (!_verified) ...[
-            const SizedBox(height: 16),
-            BusyButton(
-              busy: _busy,
-              label: _cooldown > 0
-                  ? 'Gửi lại sau ${_cooldown}s'
-                  : 'Gửi liên kết xác minh email',
-              onPressed: _cooldown > 0 ? null : () => _act(true),
-              icon: PhosphorIconsRegular.envelopeSimple,
-            ),
-            const SizedBox(height: 12),
-            OutlinedButton(
-              onPressed: _busy ? null : () => _act(false),
-              child: const Text('Tôi đã xác minh · Kiểm tra lại'),
-            ),
-          ],
-          if (_message != null)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              child: Text(
-                _message!,
-                style: TextStyle(
-                  color: _error
-                      ? Theme.of(context).colorScheme.error
-                      : Theme.of(context).colorScheme.primary,
-                ),
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: cardBg,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: colors.outlineVariant),
               ),
-            ),
-          const SizedBox(height: 28),
-          Text('Mật khẩu', style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(height: 8),
-          const Text(
-            'Dùng mật khẩu riêng cho tài khoản Classmate và thay đổi khi cần.',
-          ),
-          const SizedBox(height: 16),
-          OutlinedButton.icon(
-            onPressed: _busy
-                ? null
-                : () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => ChangePasswordScreen(api: widget.api),
+              child: Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: _verified
+                          ? colors.primaryContainer
+                          : colors.secondaryContainer,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(
+                      _verified
+                          ? PhosphorIconsRegular.sealCheck
+                          : PhosphorIconsRegular.envelope,
+                      size: 20,
+                      color: _verified
+                          ? colors.primary
+                          : colors.onSecondaryContainer,
                     ),
                   ),
-            icon: const Icon(PhosphorIconsRegular.arrowCounterClockwise),
-            label: const Text('Đổi mật khẩu'),
-          ),
-        ],
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _verified
+                              ? 'Email đã xác minh'
+                              : 'Email chưa xác minh',
+                          style: theme.textTheme.titleSmall,
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          widget.api.currentUser?.email ?? '',
+                          style: theme.textTheme.bodySmall,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (!_verified) ...[
+              const SizedBox(height: 16),
+              BusyButton(
+                busy: _busy,
+                label: _cooldown > 0
+                    ? 'Gửi lại sau ${_cooldown}s'
+                    : 'Gửi liên kết xác minh email',
+                onPressed: _cooldown > 0 ? null : () => _act(true),
+                icon: PhosphorIconsRegular.envelopeSimple,
+              ),
+              const SizedBox(height: 10),
+              OutlinedButton(
+                onPressed: _busy ? null : () => _act(false),
+                child: const Text('Tôi đã xác minh · Kiểm tra lại'),
+              ),
+            ],
+            if (_message != null)
+              Semantics(
+                container: true,
+                liveRegion: true,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  child: Text(
+                    _message!,
+                    style: TextStyle(
+                      color: _error ? colors.error : colors.primary,
+                    ),
+                  ),
+                ),
+              ),
+            const SizedBox(height: 24),
+            Text('Mật khẩu', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 6),
+            Text(
+              'Dùng mật khẩu riêng cho tài khoản Classmate và thay đổi khi cần.',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 14),
+            OutlinedButton.icon(
+              onPressed: _busy
+                  ? null
+                  : () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => ChangePasswordScreen(api: widget.api),
+                      ),
+                    ),
+              icon: const Icon(
+                PhosphorIconsRegular.arrowCounterClockwise,
+                size: 18,
+              ),
+              label: const Text('Đổi mật khẩu'),
+            ),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class ChangePasswordScreen extends StatefulWidget {
@@ -583,12 +646,16 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                 ),
               ),
               if (_error != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 18),
-                  child: Text(
-                    _error!,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
+                Semantics(
+                  container: true,
+                  liveRegion: true,
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 18),
+                    child: Text(
+                      _error!,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
                     ),
                   ),
                 ),

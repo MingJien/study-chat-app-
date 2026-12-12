@@ -229,14 +229,19 @@ class _AppShellState extends State<AppShell> {
         final count = fields(snapshot.data).values
             .where((value) => value == 'received')
             .length;
+        final colors = Theme.of(context).colorScheme;
         return IconButton(
           tooltip: count > 0
               ? 'Lời mời kết bạn · $count đã nhận'
               : 'Lời mời kết bạn',
-          icon: Badge.count(
-            count: count,
-            isLabelVisible: count > 0,
-            child: const Icon(PhosphorIconsRegular.userPlus),
+          icon: ExcludeSemantics(
+            child: Badge.count(
+              count: count,
+              isLabelVisible: count > 0,
+              backgroundColor: colors.error,
+              textColor: colors.onError,
+              child: const Icon(PhosphorIconsRegular.userPlus),
+            ),
           ),
           onPressed: () {
             if (!_standalone && _selectedIndex == 3) {
@@ -305,12 +310,19 @@ class _AppShellState extends State<AppShell> {
               final unreadCount = (snapshot.data ?? const <FollowedQuestion>[])
                   .where((q) => q.unread)
                   .length;
+              final colors = Theme.of(context).colorScheme;
               return IconButton(
-                tooltip: 'Câu mình đang theo dõi',
-                icon: Badge(
-                  isLabelVisible: unreadCount > 0,
-                  label: Text('$unreadCount'),
-                  child: const Icon(PhosphorIconsRegular.bookmarks),
+                tooltip: unreadCount > 0
+                    ? 'Câu mình đang theo dõi · $unreadCount chưa đọc'
+                    : 'Câu mình đang theo dõi',
+                icon: ExcludeSemantics(
+                  child: Badge(
+                    isLabelVisible: unreadCount > 0,
+                    backgroundColor: colors.primary,
+                    textColor: colors.onPrimary,
+                    label: Text('$unreadCount'),
+                    child: const Icon(PhosphorIconsRegular.bookmarks),
+                  ),
                 ),
                 onPressed: () => FollowedQuestionsPage.open(context, chatRepo),
               );
@@ -359,6 +371,7 @@ class _AppShellState extends State<AppShell> {
         child: Column(
           children: [
             SectionFilters(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
               options: const {
                 0: 'Danh bạ',
                 1: 'Tìm bạn',
@@ -485,41 +498,76 @@ class _AppShellState extends State<AppShell> {
     if (chatRepo != null) {
       final banner = _incomingBanner;
       final theme = Theme.of(context);
+      final colors = theme.colorScheme;
       final isDark = theme.brightness == Brightness.dark;
       body = Column(
         children: [
           if (banner != null)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-              child: Material(
-                color: isDark
-                    ? theme.colorScheme.primaryContainer
-                    : theme.colorScheme.secondaryContainer,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  side: BorderSide(color: theme.colorScheme.outlineVariant),
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: ListTile(
-                  dense: true,
-                  leading: Icon(
-                    PhosphorIconsRegular.bellRinging,
-                    color: isDark
-                        ? theme.colorScheme.primary
-                        : theme.colorScheme.onSecondaryContainer,
+            Semantics(
+              container: true,
+              liveRegion: true,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 2),
+                child: Material(
+                  color: isDark
+                      ? colors.primaryContainer
+                      : colors.surfaceContainerLowest,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    side: BorderSide(
+                      color: colors.primary.withValues(alpha: 0.35),
+                    ),
                   ),
-                  title: Text('Tin mới từ ${banner.title}', maxLines: 1),
-                  onTap: () {
-                    setState(() => _incomingBanner = null);
-                    Navigator.of(context).pushNamed(
-                      AppRoutes.chat,
-                      arguments: ChatArgs.existing(banner),
-                    );
-                  },
-                  trailing: IconButton(
-                    tooltip: 'Đóng thông báo',
-                    icon: const Icon(PhosphorIconsRegular.x),
-                    onPressed: () => setState(() => _incomingBanner = null),
+                  clipBehavior: Clip.antiAlias,
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: InkWell(
+                          onTap: () {
+                            setState(() => _incomingBanner = null);
+                            Navigator.of(context).pushNamed(
+                              AppRoutes.chat,
+                              arguments: ChatArgs.existing(banner),
+                            );
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 32,
+                                  height: 32,
+                                  decoration: BoxDecoration(
+                                    color: colors.primaryContainer,
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: Icon(
+                                    PhosphorIconsRegular.bellRinging,
+                                    size: 17,
+                                    color: colors.primary,
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    'Tin mới từ ${banner.title}',
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.titleSmall,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Đóng thông báo',
+                        icon: const Icon(PhosphorIconsRegular.x, size: 18),
+                        onPressed: () =>
+                            setState(() => _incomingBanner = null),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -527,24 +575,43 @@ class _AppShellState extends State<AppShell> {
           StreamBuilder<bool>(
             stream: chatRepo.connection,
             builder: (context, snapshot) => snapshot.data == false
-                ? Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-                    child: Material(
-                      color: theme.colorScheme.surfaceContainerLow,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        side: BorderSide(
-                          color: theme.colorScheme.error.withValues(alpha: 0.5),
+                ? Semantics(
+                    container: true,
+                    liveRegion: true,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 2),
+                      child: Material(
+                        color: colors.errorContainer.withValues(alpha: 0.45),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          side: BorderSide(
+                            color: colors.error.withValues(alpha: 0.35),
+                          ),
                         ),
-                      ),
-                      child: ListTile(
-                        dense: true,
-                        leading: Icon(
-                          PhosphorIconsRegular.cloudSlash,
-                          color: theme.colorScheme.error,
-                        ),
-                        title: const Text(
-                          'Ngoại tuyến · Chỉ xem hội thoại đã lưu',
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 10,
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                PhosphorIconsRegular.cloudSlash,
+                                size: 18,
+                                color: colors.error,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  'Ngoại tuyến · Chỉ xem hội thoại đã lưu',
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: colors.onSurface,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -610,27 +677,34 @@ class _FloatingCapsuleNavBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final barBg = theme.brightness == Brightness.dark
+        ? colors.surfaceContainerLow
+        : colors.surfaceContainerLowest;
     return Material(
-      color: theme.colorScheme.surfaceContainerLowest,
+      color: barBg,
       child: SafeArea(
         top: false,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Divider(),
-            Row(
-              children: [
-                for (var i = 0; i < _destinations.length; i++)
-                  Expanded(
-                    child: AppShellDestinationItem(
-                      icon: _destinations[i].icon,
-                      selectedIcon: _destinations[i].selectedIcon,
-                      label: _destinations[i].label,
-                      selected: selectedIndex == i,
-                      onTap: () => onSelected(i),
+            const Divider(height: 1),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              child: Row(
+                children: [
+                  for (var i = 0; i < _destinations.length; i++)
+                    Expanded(
+                      child: AppShellDestinationItem(
+                        icon: _destinations[i].icon,
+                        selectedIcon: _destinations[i].selectedIcon,
+                        label: _destinations[i].label,
+                        selected: selectedIndex == i,
+                        onTap: () => onSelected(i),
+                      ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
           ],
         ),
@@ -659,8 +733,9 @@ class AppShellDestinationItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final activeFg = theme.colorScheme.primary;
-    final inactiveFg = theme.colorScheme.onSurfaceVariant;
+    final colors = theme.colorScheme;
+    final activeFg = colors.primary;
+    final inactiveFg = colors.onSurfaceVariant;
 
     return Semantics(
       selected: selected,
@@ -670,24 +745,41 @@ class AppShellDestinationItem extends StatelessWidget {
         color: Colors.transparent,
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(14),
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
+            padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 4),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(
-                  selected ? selectedIcon : icon,
-                  size: 22,
-                  color: selected ? activeFg : inactiveFg,
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  curve: Curves.easeOutCubic,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: selected
+                        ? colors.primaryContainer
+                        : Colors.transparent,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Icon(
+                    selected ? selectedIcon : icon,
+                    size: 21,
+                    color: selected ? activeFg : inactiveFg,
+                  ),
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 3),
                 ExcludeSemantics(
                   child: Text(
                     label,
-                    style: theme.textTheme.labelMedium?.copyWith(
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      fontSize: 12,
                       color: selected ? activeFg : inactiveFg,
-                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
                     ),
                   ),
                 ),

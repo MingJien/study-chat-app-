@@ -22,7 +22,10 @@ class MainActivity : FlutterActivity() {
     private var pendingRoomLink: String? = null
 
     private fun roomLink(intent: Intent?): String? = intent?.data
-        ?.takeIf { it.scheme == "studychat" && it.host == "group" }
+        ?.takeIf {
+            (it.scheme == "studychat" && it.host == "group") ||
+                (it.scheme == "classroomchat" && it.host == "student")
+        }
         ?.toString()
 
     override fun onNewIntent(intent: Intent) {

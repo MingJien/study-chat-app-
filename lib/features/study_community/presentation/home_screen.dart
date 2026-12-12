@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
+import '../../../core/widgets/app_surfaces.dart';
 import '../data/room_repository.dart';
 import '../domain/study_room_models.dart';
 import 'member_avatar.dart';
@@ -91,30 +92,27 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    final cardBg = isDark
+        ? colors.surfaceContainerLow
+        : colors.surfaceContainerLowest;
     final conversations = widget.recentConversations.take(6).toList();
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Trang chủ'),
-        actions: [?widget.scanAction],
+        actions: [if (widget.scanAction != null) widget.scanAction!],
       ),
       body: SafeArea(
         top: false,
         child: ListView(
           key: const PageStorageKey('home-scroll'),
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
           children: [
             if (widget.onSearch != null) ...[
-              OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  alignment: AlignmentDirectional.centerStart,
-                  backgroundColor: colors.surfaceContainerLowest,
-                ),
-                onPressed: widget.onSearch,
-                icon: const Icon(
-                  PhosphorIconsRegular.magnifyingGlass,
-                  size: 20,
-                ),
-                label: const Text('Tìm bạn, hội thoại hoặc cộng đồng'),
+              _HomeSearchTrigger(
+                backgroundColor: cardBg,
+                onTap: widget.onSearch!,
               ),
               const SizedBox(height: 16),
             ],
@@ -127,8 +125,9 @@ class _HomeScreenState extends State<HomeScreen> {
                       icon: PhosphorIconsRegular.chatsCircle,
                       title: 'Tin nhắn',
                       description: 'Trò chuyện cá nhân và nhóm',
-                      color: colors.primaryContainer,
-                      foreground: colors.onPrimaryContainer,
+                      badgeBackground: colors.primaryContainer,
+                      badgeForeground: colors.primary,
+                      surfaceColor: cardBg,
                       onTap: widget.onNavigateToChats,
                     ),
                   ),
@@ -138,65 +137,151 @@ class _HomeScreenState extends State<HomeScreen> {
                       icon: PhosphorIconsRegular.usersThree,
                       title: 'Cộng đồng',
                       description: 'Hỏi đáp, học tập và thảo luận',
-                      color: colors.surfaceContainerLowest,
-                      foreground: colors.onSurface,
+                      badgeBackground: colors.secondaryContainer,
+                      badgeForeground: colors.onSecondaryContainer,
+                      surfaceColor: cardBg,
                       onTap: _openRooms,
                     ),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 14),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Hội thoại gần đây',
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w600,
+            const SizedBox(height: 20),
+            AppSectionHeader(
+              title: 'Hội thoại gần đây',
+              padding: const EdgeInsets.only(bottom: 6),
+              trailing: widget.onNavigateToChats == null
+                  ? null
+                  : TextButton(
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
+                        minimumSize: const Size(48, 40),
+                      ),
+                      onPressed: widget.onNavigateToChats,
+                      child: const Text('Xem tất cả'),
                     ),
-                  ),
-                ),
-                if (widget.onNavigateToChats != null)
-                  TextButton(
-                    onPressed: widget.onNavigateToChats,
-                    child: const Text('Xem tất cả'),
-                  ),
-              ],
             ),
             if (widget.conversationsLoading)
               const Padding(
-                padding: EdgeInsets.all(24),
+                padding: EdgeInsets.all(28),
                 child: Center(child: CircularProgressIndicator()),
               )
             else if (conversations.isEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                child: Text(
-                  widget.conversationsError
-                      ? 'Không thể tải hội thoại. Mở Tin nhắn để thử lại.'
-                      : 'Chưa có hội thoại gần đây.',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: colors.onSurfaceVariant,
-                  ),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 20,
+                ),
+                decoration: BoxDecoration(
+                  color: cardBg,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: colors.outlineVariant),
+                ),
+                child: Row(
+                  children: [
+                    AppIconBadge(
+                      icon: widget.conversationsError
+                          ? PhosphorIconsRegular.cloudSlash
+                          : PhosphorIconsRegular.chatsCircle,
+                      backgroundColor: widget.conversationsError
+                          ? colors.errorContainer.withValues(alpha: 0.5)
+                          : colors.surfaceContainer,
+                      foregroundColor: widget.conversationsError
+                          ? colors.error
+                          : colors.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        widget.conversationsError
+                            ? 'Không thể tải hội thoại. Mở Tin nhắn để thử lại.'
+                            : 'Chưa có hội thoại gần đây.',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               )
             else
-              ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: Column(
+              AppGroupedCard(
+                dividerIndent: 70,
+                backgroundColor: cardBg,
+                children: [
+                  for (final item in conversations)
+                    _ConversationTile(
+                      conversation: item,
+                      onTap: () => _openConversation(item),
+                    ),
+                ],
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _HomeSearchTrigger extends StatelessWidget {
+  const _HomeSearchTrigger({
+    required this.backgroundColor,
+    required this.onTap,
+  });
+
+  final Color backgroundColor;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Semantics(
+      button: true,
+      label: 'Tìm bạn, hội thoại hoặc cộng đồng',
+      child: Material(
+        color: backgroundColor,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: colors.outline),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: ExcludeSemantics(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 11,
+                ),
+                child: Row(
                   children: [
-                    for (final (index, item) in conversations.indexed) ...[
-                      if (index > 0) const Divider(indent: 66),
-                      _ConversationTile(
-                        conversation: item,
-                        onTap: () => _openConversation(item),
+                    Icon(
+                      PhosphorIconsRegular.magnifyingGlass,
+                      size: 19,
+                      color: colors.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Tìm bạn, hội thoại hoặc cộng đồng',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
                       ),
-                    ],
+                    ),
                   ],
                 ),
               ),
-          ],
+            ),
+          ),
         ),
       ),
     );
@@ -208,61 +293,76 @@ class _HomeShortcut extends StatelessWidget {
     required this.icon,
     required this.title,
     required this.description,
-    required this.color,
-    required this.foreground,
+    required this.badgeBackground,
+    required this.badgeForeground,
+    required this.surfaceColor,
     required this.onTap,
   });
 
   final IconData icon;
   final String title, description;
-  final Color color, foreground;
+  final Color badgeBackground, badgeForeground, surfaceColor;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Material(
-      color: color,
-      shape: RoundedRectangleBorder(
-        side: BorderSide(color: theme.colorScheme.outlineVariant),
-        borderRadius: BorderRadius.circular(14),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(icon, color: theme.colorScheme.primary, size: 24),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      title,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        color: foreground,
-                        fontWeight: FontWeight.w600,
-                      ),
+    final colors = theme.colorScheme;
+    return MergeSemantics(
+      child: Material(
+        color: surfaceColor,
+        shape: RoundedRectangleBorder(
+          side: BorderSide(color: colors.outlineVariant),
+          borderRadius: BorderRadius.circular(14),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    AppIconBadge(
+                      icon: icon,
+                      size: 36,
+                      iconSize: 19,
+                      radius: 10,
+                      backgroundColor: badgeBackground,
+                      foregroundColor: badgeForeground,
                     ),
-                  ),
-                  Icon(
-                    PhosphorIconsRegular.caretRight,
-                    size: 15,
-                    color: foreground,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 4),
-              Text(
-                description,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
+                    const Spacer(),
+                    Icon(
+                      PhosphorIconsRegular.caretRight,
+                      size: 15,
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ],
                 ),
-              ),
-            ],
+                const SizedBox(height: 12),
+                Text(
+                  title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  description,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                    height: 1.35,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -300,12 +400,14 @@ class _ConversationTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Material(
-      color: theme.colorScheme.surfaceContainerLowest,
+    final colors = theme.colorScheme;
+    final hasUnread = conversation.unreadCount > 0;
+
+    return MergeSemantics(
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
           child: Row(
             children: [
               if (conversation.isGroup)
@@ -315,8 +417,8 @@ class _ConversationTile extends StatelessWidget {
                   isCircle: true,
                   fallback: CircleAvatar(
                     radius: 22,
-                    backgroundColor: theme.colorScheme.primaryContainer,
-                    foregroundColor: theme.colorScheme.onPrimaryContainer,
+                    backgroundColor: colors.primaryContainer,
+                    foregroundColor: colors.primary,
                     child: const Icon(
                       PhosphorIconsRegular.chatsCircle,
                       size: 20,
@@ -329,6 +431,7 @@ class _ConversationTile extends StatelessWidget {
                   displayName: conversation.title,
                   uid: conversation.peerUid,
                   radius: 22,
+                  online: conversation.online,
                 ),
               const SizedBox(width: 12),
               Expanded(
@@ -337,65 +440,87 @@ class _ConversationTile extends StatelessWidget {
                   children: [
                     Text(
                       conversation.title,
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: conversation.unreadCount > 0
-                            ? FontWeight.w700
+                        fontSize: 15,
+                        fontWeight: hasUnread
+                            ? FontWeight.w600
                             : FontWeight.w500,
                       ),
                     ),
                     const SizedBox(height: 2),
                     Text(
                       _previewLastMessage(conversation.lastMessage),
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
+                        fontSize: 13.5,
+                        color: hasUnread
+                            ? colors.onSurface
+                            : colors.onSurfaceVariant,
+                        fontWeight: hasUnread
+                            ? FontWeight.w500
+                            : FontWeight.w400,
                       ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 10),
               Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    _formatUpdatedAt(conversation.updatedAt),
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                  if (conversation.unreadCount > 0) ...[
-                    const SizedBox(height: 4),
-                    Badge(
-                      backgroundColor: theme.colorScheme.primary,
-                      textColor: theme.colorScheme.onPrimary,
-                      label: Text(
-                        conversation.unreadCount >= 30
-                            ? '30+'
-                            : '${conversation.unreadCount}',
-                      ),
-                    ),
-                  ],
-                  if (conversation.isGroup || conversation.online) ...[
-                    const SizedBox(height: 4),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.secondaryContainer,
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Text(
-                        conversation.isGroup ? 'Nhóm' : 'Trực tuyến',
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (conversation.isGroup) ...[
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 1.5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: colors.secondaryContainer,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            'Nhóm',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              fontSize: 10.5,
+                              color: colors.onSecondaryContainer,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                      ],
+                      Text(
+                        _formatUpdatedAt(conversation.updatedAt),
                         style: theme.textTheme.labelSmall?.copyWith(
-                          color: theme.colorScheme.onSecondaryContainer,
-                          fontWeight: FontWeight.w600,
+                          color: hasUnread
+                              ? colors.primary
+                              : colors.onSurfaceVariant,
+                          fontWeight: hasUnread
+                              ? FontWeight.w600
+                              : FontWeight.w400,
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (hasUnread) ...[
+                    const SizedBox(height: 5),
+                    Semantics(
+                      label: '${conversation.unreadCount} tin nhắn chưa đọc',
+                      excludeSemantics: true,
+                      child: Badge(
+                        backgroundColor: colors.primary,
+                        textColor: colors.onPrimary,
+                        label: Text(
+                          conversation.unreadCount >= 30
+                              ? '30+'
+                              : '${conversation.unreadCount}',
                         ),
                       ),
                     ),

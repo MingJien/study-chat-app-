@@ -1,10 +1,10 @@
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
-import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart' show ShareParams, SharePlus;
 
@@ -80,6 +80,11 @@ class _ProfileQrScreenState extends State<ProfileQrScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final cardBg = theme.brightness == Brightness.dark
+        ? colors.surfaceContainerLow
+        : colors.surfaceContainerLowest;
     final profile = widget.profile;
     final link = ProfileQrCodec.encode(profile.uid);
     return Scaffold(
@@ -87,55 +92,91 @@ class _ProfileQrScreenState extends State<ProfileQrScreen> {
       body: ModuleBody(
         maxWidth: 480,
         child: ListView(
-          padding: const EdgeInsets.only(bottom: 32),
+          padding: const EdgeInsets.only(top: 4, bottom: 32),
           children: [
             const SectionLabel(
               'Kết nối bằng một lần quét',
               'Bạn học mở Trang chủ, chọn nút Quét QR cạnh nút Cài đặt để xem hồ sơ của bạn.',
             ),
-            Center(
-              child: StudentAvatar(
-                avatarId: profile.avatarId,
-                radius: 38,
-                api: widget.api,
-                uid: profile.uid,
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+              decoration: BoxDecoration(
+                color: cardBg,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: colors.outlineVariant),
               ),
-            ),
-            const SizedBox(height: 14),
-            Text(
-              profile.displayName,
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            const SizedBox(height: 24),
-            Center(
-              child: Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Semantics(
-                  label: 'Mã QR hồ sơ ${profile.displayName}',
-                  child: QrImageView(
-                    data: link,
-                    size: 220,
-                    errorCorrectionLevel: QrErrorCorrectLevel.M,
-                    backgroundColor: Colors.white,
+              child: Column(
+                children: [
+                  StudentAvatar(
+                    avatarId: profile.avatarId,
+                    radius: 32,
+                    api: widget.api,
+                    uid: profile.uid,
                   ),
-                ),
+                  const SizedBox(height: 10),
+                  Text(
+                    profile.displayName,
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.titleLarge,
+                  ),
+                  if (profile.className.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      profile.className,
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  ],
+                  const SizedBox(height: 20),
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: colors.outlineVariant.withValues(alpha: 0.7),
+                      ),
+                    ),
+                    child: Semantics(
+                      label: 'Mã QR hồ sơ ${profile.displayName}',
+                      child: QrImageView(
+                        data: link,
+                        size: 208,
+                        errorCorrectionLevel: QrErrorCorrectLevel.M,
+                        backgroundColor: Colors.white,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: colors.surfaceContainer,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: SelectableText(
+                      link,
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.onSurface,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: 16),
             BusyButton(
               busy: _sharing,
               onPressed: () => _share(link),
               icon: PhosphorIconsRegular.shareNetwork,
               label: 'Chia sẻ ảnh QR',
             ),
-            const SizedBox(height: 20),
-            SelectableText(link, textAlign: TextAlign.center),
-            const SizedBox(height: 20),
+            const SizedBox(height: 10),
             OutlinedButton.icon(
               onPressed: () async {
                 await Clipboard.setData(ClipboardData(text: link));
@@ -143,7 +184,7 @@ class _ProfileQrScreenState extends State<ProfileQrScreen> {
                   showModuleMessage(context, 'Đã sao chép liên kết hồ sơ.');
                 }
               },
-              icon: const Icon(PhosphorIconsRegular.copy),
+              icon: const Icon(PhosphorIconsRegular.copy, size: 18),
               label: const Text('Sao chép liên kết hồ sơ'),
             ),
           ],
@@ -174,7 +215,7 @@ class ProfileQrScanButton extends StatelessWidget {
   Widget build(BuildContext context) => IconButton(
     tooltip: 'Quét QR bạn học',
     onPressed: () => _scan(context),
-    icon: const Icon(PhosphorIconsRegular.scan),
+    icon: const Icon(PhosphorIconsRegular.scan, size: 22),
   );
 }
 
@@ -272,81 +313,103 @@ class _ScanProfileScreenState extends State<ScanProfileScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Quét QR bạn học')),
-    body: ModuleBody(
-      maxWidth: 560,
-      child: ListView(
-        padding: const EdgeInsets.only(bottom: 32),
-        children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Text(
-              'Đưa mã QR hồ sơ vào khung.',
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
-          ),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(20),
-            child: SizedBox(
-              height: 280,
-              child:
-                  widget.scannerBuilder?.call(_read) ??
-                  MobileScanner(
-                    onDetect: (capture) {
-                      if (_readingImage) return;
-                      _readCodes(
-                        capture.barcodes
-                            .where(
-                              (code) => code.format == BarcodeFormat.qrCode,
-                            )
-                            .map((code) => code.rawValue)
-                            .nonNulls,
-                      );
-                    },
-                    errorBuilder: (context, error) => const Center(
-                      child: Padding(
-                        padding: EdgeInsets.all(20),
-                        child: Text(
-                          'Chưa thể dùng camera. Bạn có thể chọn ảnh QR hoặc dán liên kết hồ sơ bên dưới.',
-                          textAlign: TextAlign.center,
-                        ),
-                      ),
-                    ),
-                  ),
-            ),
-          ),
-          const SizedBox(height: 16),
-          OutlinedButton.icon(
-            onPressed: _readingImage ? null : _readGallery,
-            icon: const Icon(PhosphorIconsRegular.images),
-            label: Text(_readingImage ? 'Đang đọc ảnh…' : 'Chọn ảnh QR'),
-          ),
-          const SizedBox(height: 20),
-          TextField(
-            controller: _input,
-            decoration: const InputDecoration(
-              labelText: 'Liên kết hồ sơ',
-              prefixIcon: Icon(PhosphorIconsRegular.link),
-            ),
-          ),
-          if (_error != null)
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Quét QR bạn học')),
+      body: ModuleBody(
+        maxWidth: 560,
+        child: ListView(
+          padding: const EdgeInsets.only(top: 4, bottom: 32),
+          children: [
             Padding(
-              padding: const EdgeInsets.only(top: 14),
+              padding: const EdgeInsets.only(bottom: 12),
               child: Text(
-                _error!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
+                'Đưa mã QR hồ sơ vào khung.',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
               ),
             ),
-          const SizedBox(height: 20),
-          BusyButton(
-            busy: _readingImage,
-            label: 'Mở hồ sơ',
-            onPressed: () => _read(_input.text),
-            icon: PhosphorIconsRegular.magnifyingGlass,
-          ),
-        ],
+            Container(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: colors.outlineVariant),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 270),
+                child: SizedBox(
+                  height: 270,
+                  child:
+                      widget.scannerBuilder?.call(_read) ??
+                      Semantics(
+                        label: 'Khung camera quét mã QR',
+                        container: true,
+                        child: MobileScanner(
+                          onDetect: (capture) {
+                            if (_readingImage) return;
+                            _readCodes(
+                              capture.barcodes
+                                  .where(
+                                    (code) =>
+                                        code.format == BarcodeFormat.qrCode,
+                                  )
+                                  .map((code) => code.rawValue)
+                                  .nonNulls,
+                            );
+                          },
+                          errorBuilder: (context, error) => const Center(
+                            child: SingleChildScrollView(
+                              padding: EdgeInsets.all(20),
+                              child: Text(
+                                'Chưa thể dùng camera. Bạn có thể chọn ảnh QR hoặc dán liên kết hồ sơ bên dưới.',
+                                textAlign: TextAlign.center,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            OutlinedButton.icon(
+              onPressed: _readingImage ? null : _readGallery,
+              icon: const Icon(PhosphorIconsRegular.images, size: 18),
+              label: Text(_readingImage ? 'Đang đọc ảnh…' : 'Chọn ảnh QR'),
+            ),
+            const SizedBox(height: 18),
+            TextField(
+              controller: _input,
+              decoration: const InputDecoration(
+                labelText: 'Liên kết hồ sơ',
+                prefixIcon: Icon(PhosphorIconsRegular.link, size: 19),
+              ),
+            ),
+            if (_error != null)
+              Semantics(
+                container: true,
+                liveRegion: true,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Text(
+                    _error!,
+                    style: TextStyle(color: colors.error),
+                  ),
+                ),
+              ),
+            const SizedBox(height: 16),
+            BusyButton(
+              busy: _readingImage,
+              label: 'Mở hồ sơ',
+              onPressed: () => _read(_input.text),
+              icon: PhosphorIconsRegular.magnifyingGlass,
+            ),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }

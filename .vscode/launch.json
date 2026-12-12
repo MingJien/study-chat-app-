@@ -2,6 +2,17 @@
   "version": "0.2.0",
   "configurations": [
     {
+      "name": "Study Chat · Phát triển trực tiếp (Edge)",
+      "type": "dart",
+      "request": "launch",
+      "program": "lib/main.dart",
+      "deviceId": "edge",
+      "preLaunchTask": "TV2 · Web và Firebase Emulator",
+      "toolArgs": [
+        "--dart-define=FIREBASE_EMULATOR=true"
+      ]
+    },
+    {
       "name": "TV2 · Mở Study Chat trong trình duyệt",
       "type": "node",
       "request": "launch",

@@ -1,3 +1,5 @@
+import '../../../core/widgets/app_surfaces.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -25,11 +27,13 @@ class GroupBoard extends StatefulWidget {
     super.key,
     required this.openMessage,
     this.initial = 'all',
+    this.initialPollId,
   });
   final ChatRepository repo;
   final ChatSummary chat;
   final ValueChanged<ChatMessage> openMessage;
   final String initial;
+  final String? initialPollId;
 
   static Future<bool?> createReminder(
     BuildContext context,
@@ -58,6 +62,7 @@ class _GroupBoardState extends State<GroupBoard> {
   ChatSummary get chat => widget.chat;
   bool get group => chat.type == ChatType.group;
   late String tab = widget.initial;
+  late String? focusedPoll = widget.initialPollId;
   late final stream = Rx.combineLatestList<Object?>([
     for (final path in [
       'roomNotes/${chat.id}',
@@ -114,13 +119,14 @@ class _GroupBoardState extends State<GroupBoard> {
       if (await GroupBoard.createReminder(context, repo, chat) != true) return;
     }
     if (mounted) {
-      setState(
-        () => tab = switch (action) {
+      setState(() {
+        focusedPoll = null;
+        tab = switch (action) {
           'note' => 'notes',
           'poll' => 'polls',
           _ => 'reminders',
-        },
-      );
+        };
+      });
     }
   });
 
@@ -144,28 +150,140 @@ class _GroupBoardState extends State<GroupBoard> {
     VoidCallback? remove, {
     VoidCallback? pin,
     bool pinned = false,
-  }) => Card(
-    child: ListTile(
-      leading: Icon(pinned ? PhosphorIconsRegular.pushPin : icon),
-      title: Text(text),
-      subtitle: Text(subtitle),
-      trailing: remove == null && pin == null
-          ? null
-          : PopupMenuButton<String>(
-              tooltip: 'Tùy chọn mục',
-              onSelected: (value) => (value == 'pin' ? pin : remove)?.call(),
-              itemBuilder: (_) => [
-                if (pin != null)
-                  PopupMenuItem(
-                    value: 'pin',
-                    child: Text(pinned ? 'Bỏ ghim' : 'Ghim'),
-                  ),
-                if (remove != null)
-                  const PopupMenuItem(value: 'remove', child: Text('Xóa mục')),
-              ],
+  }) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final cardBg = theme.brightness == Brightness.dark
+        ? colors.surfaceContainerLow
+        : colors.surfaceContainerLowest;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      decoration: BoxDecoration(
+        color: cardBg,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: pinned
+              ? colors.primary.withValues(alpha: 0.35)
+              : colors.outlineVariant,
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            AppIconBadge(
+              icon: pinned ? PhosphorIconsRegular.pushPin : icon,
+              size: 38,
+              iconSize: 18,
+              backgroundColor: pinned
+                  ? colors.primaryContainer
+                  : colors.surfaceContainerHigh,
+              foregroundColor: pinned
+                  ? colors.primary
+                  : colors.onSurfaceVariant,
             ),
-    ),
-  );
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          text,
+                          style: theme.textTheme.bodyLarge?.copyWith(
+                            fontWeight: FontWeight.w600,
+                            height: 1.35,
+                          ),
+                        ),
+                      ),
+                      if (pinned) ...[
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: colors.primaryContainer,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            'Đã ghim',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: colors.primary,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    subtitle,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                      height: 1.4,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (remove != null || pin != null)
+              PopupMenuButton<String>(
+                tooltip: 'Tùy chọn mục',
+                icon: Icon(
+                  PhosphorIconsRegular.dotsThreeVertical,
+                  size: 18,
+                  color: colors.onSurfaceVariant,
+                ),
+                onSelected: (value) => (value == 'pin' ? pin : remove)?.call(),
+                itemBuilder: (_) => [
+                  if (pin != null)
+                    PopupMenuItem(
+                      value: 'pin',
+                      child: Row(
+                        children: [
+                          Icon(
+                            pinned
+                                ? PhosphorIconsRegular.pushPinSlash
+                                : PhosphorIconsRegular.pushPin,
+                            size: 18,
+                          ),
+                          const SizedBox(width: 10),
+                          Text(pinned ? 'Bỏ ghim' : 'Ghim'),
+                        ],
+                      ),
+                    ),
+                  if (remove != null)
+                    PopupMenuItem(
+                      value: 'remove',
+                      child: Row(
+                        children: [
+                          Icon(
+                            PhosphorIconsRegular.trash,
+                            size: 18,
+                            color: colors.error,
+                          ),
+                          const SizedBox(width: 10),
+                          Text(
+                            'Xóa mục',
+                            style: TextStyle(color: colors.error),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 
   VoidCallback pin(String path, bool pinned) =>
       () => run(() => repo.setBoardPin(chat.id, path, !pinned));
@@ -187,68 +305,111 @@ class _GroupBoardState extends State<GroupBoard> {
       });
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
-    appBar: AppBar(
-      backgroundColor: Theme.of(context).colorScheme.surfaceContainerLow,
-      shape: Border(
-        bottom: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
-      ),
-      toolbarHeight: 64,
-      title: Text(
-        group ? 'Bảng tin nhóm' : 'Bảng tin hội thoại',
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-      ),
-      actions: [
-        PopupMenuButton<String>(
-          tooltip: 'Thêm vào bảng tin',
-          icon: const Icon(PhosphorIconsRegular.plus),
-          onSelected: add,
-          itemBuilder: (_) => const [
-            PopupMenuItem(value: 'note', child: Text('Viết ghi chú')),
-            PopupMenuItem(value: 'poll', child: Text('Tạo bình chọn')),
-            PopupMenuItem(value: 'reminder', child: Text('Tạo nhắc hẹn')),
-          ],
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Scaffold(
+      backgroundColor: colors.surface,
+      appBar: AppBar(
+        backgroundColor: theme.brightness == Brightness.dark
+            ? colors.surfaceContainerLow
+            : colors.surfaceContainerLowest,
+        shape: Border(
+          bottom: BorderSide(
+            color: colors.outlineVariant.withValues(alpha: 0.75),
+          ),
         ),
-      ],
-    ),
-    body: SafeArea(
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 760),
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
-                child: Wrap(
-                  spacing: 6,
+        toolbarHeight: 56,
+        title: Text(
+          group ? 'Bảng tin nhóm' : 'Bảng tin hội thoại',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        actions: [
+          PopupMenuButton<String>(
+            tooltip: 'Thêm vào bảng tin',
+            icon: const Icon(PhosphorIconsRegular.plus),
+            onSelected: add,
+            itemBuilder: (_) => const [
+              PopupMenuItem(
+                value: 'note',
+                child: Row(
                   children: [
-                    for (final (key, label) in const [
-                      ('all', 'Tất cả'),
-                      ('pins', 'Tin ghim'),
-                      ('notes', 'Ghi chú'),
-                      ('polls', 'Bình chọn'),
-                      ('reminders', 'Nhắc hẹn'),
-                    ])
-                      ChoiceChip(
-                        label: Text(label),
-                        showCheckmark: false,
-                        shape: const StadiumBorder(),
-                        side: BorderSide.none,
-                        backgroundColor: Theme.of(context)
-                            .colorScheme
-                            .surfaceContainerLow,
-                        selected: tab == key,
-                        onSelected: (_) => setState(() => tab = key),
-                      ),
+                    Icon(PhosphorIconsRegular.note, size: 18),
+                    SizedBox(width: 10),
+                    Text('Viết ghi chú'),
                   ],
                 ),
               ),
+              PopupMenuItem(
+                value: 'poll',
+                child: Row(
+                  children: [
+                    Icon(PhosphorIconsRegular.chartBar, size: 18),
+                    SizedBox(width: 10),
+                    Text('Tạo bình chọn'),
+                  ],
+                ),
+              ),
+              PopupMenuItem(
+                value: 'reminder',
+                child: Row(
+                  children: [
+                    Icon(PhosphorIconsRegular.alarm, size: 18),
+                    SizedBox(width: 10),
+                    Text('Tạo nhắc hẹn'),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 760),
+            child: Column(
+              children: [
+                _BoardFilterBar(
+                  options: const {
+                    'all': 'Tất cả',
+                    'pins': 'Tin ghim',
+                    'notes': 'Ghi chú',
+                    'polls': 'Bình chọn',
+                    'reminders': 'Nhắc hẹn',
+                  },
+                  selected: tab,
+                  onChanged: (key) => setState(() {
+                    tab = key;
+                    focusedPoll = null;
+                  }),
+                ),
+                if (focusedPoll != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: ActionChip(
+                        avatar: const Icon(
+                          PhosphorIconsRegular.funnelSimple,
+                          size: 16,
+                        ),
+                        label: const Text('Xem tất cả bình chọn'),
+                        onPressed: () => setState(() => focusedPoll = null),
+                      ),
+                    ),
+                  ),
               Expanded(
                 child: StreamBuilder(
                   stream: stream,
                   builder: (_, snapshot) {
+                    if (!repo.online) {
+                      return const StatePanel(
+                        'Bạn đang ngoại tuyến. Kết nối lại để xem bảng tin.',
+                        icon: PhosphorIconsRegular.cloudSlash,
+                      );
+                    }
                     if (snapshot.hasError) {
                       return StatePanel(readableError(snapshot.error));
                     }
@@ -315,7 +476,10 @@ class _GroupBoardState extends State<GroupBoard> {
                               widget.openMessage(message);
                             },
                           ),
-                      for (final e in ordered(rows[1]))
+                      for (final e in ordered(rows[1]).where(
+                        (item) =>
+                            focusedPoll == null || focusedPoll == item.key,
+                      ))
                         if (showing('polls') ||
                             (tab == 'pins' &&
                                 fields(e.value)['pinned'] == true))
@@ -389,7 +553,7 @@ class _GroupBoardState extends State<GroupBoard> {
                             icon: PhosphorIconsRegular.squaresFour,
                           )
                         : ListView(
-                            padding: const EdgeInsets.fromLTRB(12, 4, 12, 18),
+                            padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
                             children: cards,
                           );
                   },
@@ -400,7 +564,89 @@ class _GroupBoardState extends State<GroupBoard> {
         ),
       ),
     ),
-  );
+    );
+  }
+}
+
+class _BoardFilterBar extends StatelessWidget {
+  const _BoardFilterBar({
+    required this.options,
+    required this.selected,
+    required this.onChanged,
+  });
+
+  final Map<String, String> options;
+  final String selected;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final bg = theme.brightness == Brightness.dark
+        ? colors.surfaceContainerLow
+        : colors.surfaceContainerLowest;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: bg,
+        border: Border(
+          bottom: BorderSide(
+            color: colors.outlineVariant.withValues(alpha: 0.75),
+          ),
+        ),
+      ),
+      child: SizedBox(
+        width: double.infinity,
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Row(
+            children: [
+              for (final entry in options.entries)
+                Semantics(
+                  selected: selected == entry.key,
+                  button: true,
+                  child: InkWell(
+                    onTap: () => onChanged(entry.key),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 180),
+                      curve: Curves.easeOutCubic,
+                      constraints: const BoxConstraints(minHeight: 44),
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      decoration: BoxDecoration(
+                        border: Border(
+                          bottom: BorderSide(
+                            color: selected == entry.key
+                                ? colors.primary
+                                : Colors.transparent,
+                            width: 2.5,
+                          ),
+                        ),
+                      ),
+                      alignment: Alignment.center,
+                      child: Text(
+                        entry.value,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          fontSize: 13.5,
+                          color: selected == entry.key
+                              ? colors.primary
+                              : colors.onSurfaceVariant,
+                          fontWeight: selected == entry.key
+                              ? FontWeight.w600
+                              : FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _BoardError extends StatelessWidget {
@@ -449,17 +695,69 @@ class _BoardPinState extends State<_BoardPin> {
           widget.repo.visible([m], widget.prefs).isEmpty) {
         return const SizedBox.shrink();
       }
-      return Card(
-        child: ListTile(
-          leading: const Icon(PhosphorIconsRegular.pushPin),
-          title: Text(m.content),
-          subtitle: const Text('Xem tin nhắn gốc'),
-          trailing: IconButton(
-            tooltip: 'Bỏ ghim tin nhắn',
-            icon: const Icon(PhosphorIconsRegular.pushPinSlash),
-            onPressed: widget.onUnpin,
-          ),
+      final theme = Theme.of(context);
+      final colors = theme.colorScheme;
+      final cardBg = theme.brightness == Brightness.dark
+          ? colors.surfaceContainerLow
+          : colors.surfaceContainerLowest;
+      return Container(
+        margin: const EdgeInsets.only(bottom: 10),
+        decoration: BoxDecoration(
+          color: cardBg,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: colors.primary.withValues(alpha: 0.35)),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
           onTap: () => widget.onOpen(m),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
+            child: Row(
+              children: [
+                AppIconBadge(
+                  icon: PhosphorIconsRegular.pushPin,
+                  size: 38,
+                  iconSize: 18,
+                  backgroundColor: colors.primaryContainer,
+                  foregroundColor: colors.primary,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        m.content,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodyLarge?.copyWith(
+                          fontWeight: FontWeight.w600,
+                          height: 1.35,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        'Xem tin nhắn gốc',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: colors.primary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Bỏ ghim tin nhắn',
+                  icon: Icon(
+                    PhosphorIconsRegular.pushPinSlash,
+                    size: 18,
+                    color: colors.onSurfaceVariant,
+                  ),
+                  onPressed: widget.onUnpin,
+                ),
+              ],
+            ),
+          ),
         ),
       );
     },
@@ -517,71 +815,225 @@ class _PollCardState extends State<_PollCard> {
       );
     final votes = widget.votes.values.whereType<int>().toList();
     final mask = selected ?? mine;
-    return Card(
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final pinned = poll['pinned'] == true;
+    final cardBg = theme.brightness == Brightness.dark
+        ? colors.surfaceContainerLow
+        : colors.surfaceContainerLowest;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      decoration: BoxDecoration(
+        color: cardBg,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: pinned
+              ? colors.primary.withValues(alpha: 0.35)
+              : colors.outlineVariant,
+        ),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (poll['pinned'] == true)
-                  const Icon(PhosphorIconsRegular.pushPin, size: 18),
-                const SizedBox(width: 4),
+                AppIconBadge(
+                  icon: pinned
+                      ? PhosphorIconsRegular.pushPin
+                      : PhosphorIconsRegular.chartBar,
+                  size: 36,
+                  iconSize: 18,
+                  backgroundColor: pinned
+                      ? colors.primaryContainer
+                      : colors.surfaceContainerHigh,
+                  foregroundColor: pinned
+                      ? colors.primary
+                      : colors.onSurfaceVariant,
+                ),
+                const SizedBox(width: 12),
                 Expanded(
-                  child: Text(
-                    poll['text'] as String,
-                    style: Theme.of(context).textTheme.titleMedium,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        poll['text'] as String,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                          height: 1.3,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        '${votes.length} người đã bình chọn · ${closed
+                            ? 'Đã kết thúc'
+                            : multiple
+                            ? 'Chọn nhiều phương án'
+                            : 'Chọn một phương án'}',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                      if (!closed && deadline != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 2),
+                          child: Text(
+                            'Đóng lúc ${_boardDate(deadline)}',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
                 if (widget.canManage || poll['author'] == widget.repo.uid)
                   IconButton(
-                    tooltip: poll['pinned'] == true ? 'Bỏ ghim' : 'Ghim',
+                    tooltip: pinned ? 'Bỏ ghim' : 'Ghim',
                     icon: Icon(
-                      poll['pinned'] == true
+                      pinned
                           ? PhosphorIconsRegular.pushPinSlash
                           : PhosphorIconsRegular.pushPin,
+                      size: 18,
+                      color: colors.onSurfaceVariant,
                     ),
                     onPressed: () => widget.run(
                       () => widget.repo.setBoardPin(
                         widget.cid,
                         'roomPolls/${widget.cid}/${widget.pollId}',
-                        poll['pinned'] != true,
+                        !pinned,
                       ),
                     ),
                   ),
               ],
             ),
-            Text(
-              '${votes.length} người đã bình chọn · ${closed
-                  ? 'Đã kết thúc'
-                  : multiple
-                  ? 'Chọn nhiều phương án'
-                  : 'Chọn một phương án'}',
-            ),
-            if (!closed && deadline != null)
-              Text('Đóng lúc ${_boardDate(deadline)}'),
+            const SizedBox(height: 10),
             for (final option in options)
-              CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                controlAffinity: ListTileControlAffinity.leading,
-                title: Text(option.value as String),
-                subtitle: Text(
-                  '${votes.where((vote) => vote & int.parse(option.key.substring(1)) != 0).length} phiếu',
-                ),
-                value: mask & int.parse(option.key.substring(1)) != 0,
-                onChanged: closed || busy
-                    ? null
-                    : (checked) => setState(() {
-                        final bit = int.parse(option.key.substring(1));
-                        selected = multiple
-                            ? mask ^ bit
-                            : checked == true
-                            ? bit
-                            : 0;
-                      }),
+              Builder(
+                builder: (_) {
+                  final bit = int.parse(option.key.substring(1));
+                  final isSelected = mask & bit != 0;
+                  final count = votes.where((v) => v & bit != 0).length;
+                  final ratio = votes.isEmpty ? 0.0 : count / votes.length;
+                  return Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Semantics(
+                      checked: isSelected,
+                      enabled: !closed && !busy,
+                      child: Material(
+                        color: isSelected
+                            ? colors.primaryContainer.withValues(alpha: 0.28)
+                            : colors.surfaceContainer.withValues(alpha: 0.55),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                          side: BorderSide(
+                            color: isSelected
+                                ? colors.primary
+                                : colors.outlineVariant.withValues(alpha: 0.7),
+                          ),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          onTap: closed || busy
+                              ? null
+                              : () => setState(() {
+                                  selected = multiple
+                                      ? mask ^ bit
+                                      : isSelected
+                                      ? 0
+                                      : bit;
+                                }),
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(minHeight: 48),
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(
+                                12,
+                                10,
+                                12,
+                                10,
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Icon(
+                                        multiple
+                                            ? (isSelected
+                                                  ? PhosphorIconsFill
+                                                        .checkSquare
+                                                  : PhosphorIconsRegular.square)
+                                            : (isSelected
+                                                  ? PhosphorIconsFill
+                                                        .checkCircle
+                                                  : PhosphorIconsRegular
+                                                        .circle),
+                                        size: 19,
+                                        color: isSelected
+                                            ? colors.primary
+                                            : colors.onSurfaceVariant,
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: Text(
+                                          option.value as String,
+                                          style: theme.textTheme.bodyMedium
+                                              ?.copyWith(
+                                                fontWeight: isSelected
+                                                    ? FontWeight.w600
+                                                    : FontWeight.w500,
+                                              ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Text(
+                                        '$count phiếu',
+                                        style: theme.textTheme.labelSmall
+                                            ?.copyWith(
+                                              color: isSelected
+                                                  ? colors.primary
+                                                  : colors.onSurfaceVariant,
+                                              fontWeight: isSelected
+                                                  ? FontWeight.w600
+                                                  : FontWeight.w500,
+                                            ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 7),
+                                  ClipRRect(
+                                    borderRadius: BorderRadius.circular(999),
+                                    child: Container(
+                                      height: 4,
+                                      color: colors.surfaceContainerHighest,
+                                      alignment: Alignment.centerLeft,
+                                      child: FractionallySizedBox(
+                                        widthFactor: ratio,
+                                        child: Container(
+                                          height: 4,
+                                          color: isSelected
+                                              ? colors.primary
+                                              : colors.primary.withValues(
+                                                  alpha: 0.45,
+                                                ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                },
               ),
-            if (!closed)
+            if (!closed) ...[
+              const SizedBox(height: 12),
               Wrap(
                 spacing: 8,
                 runSpacing: 6,
@@ -589,12 +1041,8 @@ class _PollCardState extends State<_PollCard> {
                 children: [
                   FilledButton.tonal(
                     style: FilledButton.styleFrom(
-                      disabledBackgroundColor: Theme.of(context)
-                          .colorScheme
-                          .surfaceContainerHighest,
-                      disabledForegroundColor: Theme.of(context)
-                          .colorScheme
-                          .onSurfaceVariant,
+                      disabledBackgroundColor: colors.surfaceContainerHighest,
+                      disabledForegroundColor: colors.onSurfaceVariant,
                     ),
                     onPressed: busy || mask == 0 || mask == mine
                         ? null
@@ -608,6 +1056,9 @@ class _PollCardState extends State<_PollCard> {
                     ),
                   if (widget.canManage || poll['author'] == widget.repo.uid)
                     TextButton(
+                      style: TextButton.styleFrom(
+                        foregroundColor: colors.error,
+                      ),
                       onPressed: () => widget.run(() async {
                         if (await confirmChatAction(
                           context,
@@ -625,6 +1076,7 @@ class _PollCardState extends State<_PollCard> {
                     ),
                 ],
               ),
+            ],
           ],
         ),
       ),

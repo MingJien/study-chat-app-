@@ -14,25 +14,27 @@ class ChatActivity extends StatefulWidget {
     super.key,
     required this.repo,
     required this.cid,
-    required this.onBoard,
+    required this.builder,
     this.clearedAt = 0,
   });
 
   final ChatRepository repo;
   final String cid;
-  final ValueChanged<String> onBoard;
+  final Widget Function(List<ChatTimelineActivity> entries) builder;
   final int clearedAt;
 
   @override
   State<ChatActivity> createState() => _ChatActivityState();
 }
 
-typedef _Activity = ({
+typedef ChatTimelineActivity = ({
   int time,
   String title,
   String? detail,
   String? tab,
   bool due,
+  String? boardId,
+  bool pinned,
 });
 
 class _ChatActivityState extends State<ChatActivity> {
@@ -67,12 +69,17 @@ class _ChatActivityState extends State<ChatActivity> {
         'roomPolls/$cid',
         repo.reminderPath(cid, false),
         repo.reminderPath(cid, true),
+        if (cid.startsWith('room_')) 'roomNotices/$cid',
       ])
         repo.value(path).map(fields),
     ];
     _subscription =
         Rx.combineLatestList(
-          streams.map((stream) => stream.startWith(const <String, dynamic>{})),
+          streams.map(
+            (stream) => stream
+                .onErrorReturn(const <String, dynamic>{})
+                .startWith(const <String, dynamic>{}),
+          ),
         ).listen((rows) {
           _rows = rows;
           _refresh();
@@ -92,7 +99,7 @@ class _ChatActivityState extends State<ChatActivity> {
     super.dispose();
   }
 
-  List<_Activity> _activities() {
+  List<ChatTimelineActivity> _activities() {
     _timer?.cancel();
     if (_rows.isEmpty) return [];
     final now = DateTime.now().millisecondsSinceEpoch;
@@ -106,13 +113,15 @@ class _ChatActivityState extends State<ChatActivity> {
       }
     }
 
-    final entries = <_Activity>[];
+    final entries = <ChatTimelineActivity>[];
     void add(
       int time,
       String title, {
       String? detail,
       String? tab,
       bool due = false,
+      String? boardId,
+      bool pinned = false,
     }) {
       if (time > widget.clearedAt) {
         entries.add((
@@ -121,6 +130,8 @@ class _ChatActivityState extends State<ChatActivity> {
           detail: detail,
           tab: tab,
           due: due,
+          boardId: boardId,
+          pinned: pinned,
         ));
       }
     }
@@ -146,12 +157,28 @@ class _ChatActivityState extends State<ChatActivity> {
       (1, 'Có ghi chú mới', 'notes'),
       (2, 'Có bình chọn mới', 'polls'),
     ]) {
-      for (final raw in _rows[index].values) {
-        final row = fields(raw);
+      for (final entry in _rows[index].entries) {
+        final row = fields(entry.value);
         if (row['createdAt'] case final int at) {
-          add(at, title, detail: row['text'] as String?, tab: tab);
+          add(
+            at,
+            title,
+            detail: row['text'] as String?,
+            tab: tab,
+            boardId: tab == 'polls' ? entry.key : null,
+            pinned: row['pinned'] == true,
+          );
         }
       }
+    }
+    if ((_rows.length > 5 ? _rows[5]['updatedAt'] : null) case final int at) {
+      add(
+        at,
+        'Thông báo nhóm',
+        detail: _rows[5]['content'] as String?,
+        tab: 'pins',
+        pinned: true,
+      );
     }
     for (final (index, private) in [(3, false), (4, true)]) {
       for (final item in _rows[index].entries) {
@@ -185,67 +212,131 @@ class _ChatActivityState extends State<ChatActivity> {
         _refresh,
       );
     }
-    return entries..sort(
-      (a, b) => a.due == b.due
-          ? b.time.compareTo(a.time)
-          : a.due
-          ? -1
-          : 1,
-    );
-  }
-
-  Future<void> _showHistory(List<_Activity> entries) async {
-    final tab = await showModalBottomSheet<String>(
-      context: context,
-      showDragHandle: true,
-      builder: (sheet) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          children: [
-            const ListTile(title: Text('Hoạt động hội thoại')),
-            for (final item in entries.take(20))
-              ListTile(
-                title: Text(item.title),
-                subtitle: Text(
-                  [
-                    if (item.detail != null) item.detail!,
-                    timeLabel(item.time, full: true),
-                  ].join('\n'),
-                ),
-                onTap: item.tab == null
-                    ? null
-                    : () => Navigator.pop(sheet, item.tab),
-              ),
-          ],
-        ),
-      ),
-    );
-    if (tab != null && mounted) widget.onBoard(tab);
+    return entries..sort((a, b) => a.time.compareTo(b.time));
   }
 
   @override
+  Widget build(BuildContext context) => widget.builder(_activities());
+}
+
+class ChatTimelineActivityTile extends StatelessWidget {
+  const ChatTimelineActivityTile(this.activity, {super.key, this.onTap});
+  final ChatTimelineActivity activity;
+  final VoidCallback? onTap;
+
+  @override
   Widget build(BuildContext context) {
-    final entries = _activities();
-    if (entries.isEmpty) return const SizedBox.shrink();
-    final item = entries.first, colors = Theme.of(context).colorScheme;
-    return Material(
-      color: item.due ? colors.tertiaryContainer : colors.surfaceContainerLow,
-      child: ListTile(
-        dense: true,
-        leading: Icon(
-          item.due ? PhosphorIconsRegular.alarm : PhosphorIconsRegular.bell,
-        ),
-        title: Text(item.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-        subtitle: item.detail == null
-            ? null
-            : Text(item.detail!, maxLines: 1, overflow: TextOverflow.ellipsis),
-        onTap: item.tab == null
-            ? () => _showHistory(entries)
-            : () => widget.onBoard(item.tab!),
-        trailing: IconButton(
-          tooltip: 'Hoạt động hội thoại',
-          icon: const Icon(PhosphorIconsRegular.caretDown),
-          onPressed: () => _showHistory(entries),
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    final icon = switch (activity.tab) {
+      'polls' => PhosphorIconsRegular.chartBar,
+      'notes' => PhosphorIconsRegular.note,
+      'reminders' => PhosphorIconsRegular.alarm,
+      'pins' => PhosphorIconsRegular.pushPin,
+      _ => PhosphorIconsRegular.bell,
+    };
+    final detail = activity.detail?.trim();
+    final hasDetail = detail != null && detail.isNotEmpty;
+    final primaryText = hasDetail ? detail : activity.title;
+    final bg = isDark
+        ? colors.surfaceContainerLow.withValues(alpha: 0.9)
+        : colors.surfaceContainerLowest.withValues(alpha: 0.94);
+
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 340),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 16),
+          child: Material(
+            color: bg,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+              side: BorderSide(
+                color: activity.due
+                    ? colors.primary.withValues(alpha: 0.35)
+                    : colors.outlineVariant.withValues(alpha: 0.85),
+              ),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: onTap,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 26,
+                      height: 26,
+                      decoration: BoxDecoration(
+                        color: colors.primaryContainer.withValues(
+                          alpha: isDark ? 0.65 : 0.9,
+                        ),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      alignment: Alignment.center,
+                      child: Icon(icon, size: 14, color: colors.primary),
+                    ),
+                    const SizedBox(width: 9),
+                    Flexible(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            primaryText,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colors.onSurface,
+                              fontWeight: FontWeight.w500,
+                              height: 1.3,
+                            ),
+                          ),
+                          if (hasDetail)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 1),
+                              child: Text(
+                                '${activity.title} · ${timeLabel(activity.time)}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  fontSize: 11,
+                                  color: colors.onSurfaceVariant,
+                                ),
+                              ),
+                            )
+                          else
+                            Padding(
+                              padding: const EdgeInsets.only(top: 1),
+                              child: Text(
+                                timeLabel(activity.time),
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  fontSize: 11,
+                                  color: colors.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    if (onTap != null) ...[
+                      const SizedBox(width: 6),
+                      Icon(
+                        PhosphorIconsRegular.caretRight,
+                        size: 13,
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
         ),
       ),
     );

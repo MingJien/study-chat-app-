@@ -78,9 +78,12 @@ extension _ChatComposer on _ChatScreenState {
     final theme = Theme.of(context);
     final platform = theme.platform;
     final colors = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
     final outline = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(24),
-      borderSide: BorderSide(color: colors.outlineVariant),
+      borderRadius: BorderRadius.circular(22),
+      borderSide: BorderSide(
+        color: colors.outlineVariant.withValues(alpha: isDark ? 0.9 : 0.7),
+      ),
     );
     final desktop =
         platform == TargetPlatform.windows ||
@@ -112,20 +115,26 @@ extension _ChatComposer on _ChatScreenState {
         focusNode: inputFocus,
         readOnly: !mayType,
         minLines: 1,
-        maxLines: 3,
+        maxLines: 4,
         maxLength: 500,
+        style: theme.textTheme.bodyMedium?.copyWith(fontSize: 15),
         decoration: InputDecoration(
-          hintText: cached ? 'Soạn nháp khi ngoại tuyến…' : 'Nhập tin nhắn…',
+          hintText: cached ? 'Soạn nháp khi ngoại tuyến…' : 'Nhắn tin…',
           counterText: '',
+          isDense: true,
           filled: true,
           fillColor: colors.surfaceContainer,
+          border: outline,
           enabledBorder: outline,
           focusedBorder: outline.copyWith(
-            borderSide: BorderSide(color: colors.primary, width: 1.5),
+            borderSide: BorderSide(
+              color: colors.primary.withValues(alpha: 0.7),
+              width: 1.3,
+            ),
           ),
           contentPadding: const EdgeInsets.symmetric(
-            horizontal: 16,
-            vertical: 12,
+            horizontal: 15,
+            vertical: 10,
           ),
         ),
       ),
@@ -384,15 +393,18 @@ extension _ChatComposer on _ChatScreenState {
         : 'Đang nghe giọng nói…';
     return Material(
       key: const ValueKey('chat_speech_status_bar'),
-      color: colors.secondaryContainer,
+      color: colors.primaryContainer,
+      shape: Border(
+        top: BorderSide(color: colors.primary.withValues(alpha: 0.2)),
+      ),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        padding: const EdgeInsets.fromLTRB(14, 6, 10, 6),
         child: Row(
           children: [
             Icon(
               PhosphorIconsRegular.waveform,
               size: 18,
-              color: colors.onSecondaryContainer,
+              color: colors.primary,
             ),
             const SizedBox(width: 8),
             Expanded(
@@ -400,13 +412,18 @@ extension _ChatComposer on _ChatScreenState {
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.labelMedium
-                    ?.copyWith(color: colors.onSecondaryContainer),
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                  color: colors.onPrimaryContainer,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
             TextButton(
               key: const ValueKey('chat_speech_cancel_button'),
-              style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+              style: TextButton.styleFrom(
+                minimumSize: const Size(48, 36),
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+              ),
               onPressed: () => unawaited(cancelSpeechInput()),
               child: const Text('Hủy'),
             ),
@@ -414,7 +431,10 @@ extension _ChatComposer on _ChatScreenState {
             FilledButton.tonal(
               key: const ValueKey('chat_speech_stop_button'),
               style: FilledButton.styleFrom(
-                visualDensity: VisualDensity.compact,
+                minimumSize: const Size(52, 36),
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                backgroundColor: colors.primary,
+                foregroundColor: colors.onPrimary,
               ),
               onPressed: speechProcessing
                   ? null

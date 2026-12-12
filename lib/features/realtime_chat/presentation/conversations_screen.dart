@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
+import '../../../core/widgets/app_surfaces.dart';
 import '../../../core/widgets/section_filters.dart';
 import '../data/chat_repository.dart';
 import '../domain/chat.dart';
@@ -15,10 +16,17 @@ class ConversationsScreen extends StatefulWidget {
 }
 
 class _ConversationsScreenState extends State<ConversationsScreen> {
+  final _searchController = TextEditingController();
   late var rows = widget.repo.watchConversations(widget.repo.uid);
   String keyword = '';
   _InboxFilter filter = _InboxFilter.all;
   bool get archived => filter == _InboxFilter.archived;
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
 
   String _previewLastMessage(String raw) {
     final trimmed = raw.trim();
@@ -34,38 +42,64 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    final cardBg = isDark
+        ? colors.surfaceContainerLow
+        : colors.surfaceContainerLowest;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
           child: Row(
             children: [
               Expanded(
                 child: TextField(
+                  controller: _searchController,
+                  textInputAction: TextInputAction.search,
                   decoration: InputDecoration(
                     prefixIcon: const Icon(
                       PhosphorIconsRegular.magnifyingGlass,
                       size: 19,
                     ),
                     hintText: 'Tìm hội thoại',
+                    suffixIcon: keyword.isEmpty
+                        ? null
+                        : IconButton(
+                            tooltip: 'Xóa từ khóa',
+                            icon: const Icon(PhosphorIconsRegular.x, size: 17),
+                            onPressed: () {
+                              _searchController.clear();
+                              setState(() => keyword = '');
+                            },
+                          ),
                   ),
                   onChanged: (v) =>
                       setState(() => keyword = v.trim().toLowerCase()),
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 10),
               IconButton.filledTonal(
                 tooltip: 'Trò chuyện mới',
+                style: IconButton.styleFrom(
+                  minimumSize: const Size(48, 48),
+                  backgroundColor: colors.primaryContainer,
+                  foregroundColor: colors.primary,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
                 onPressed: widget.onNew,
-                icon: const Icon(PhosphorIconsRegular.notePencil),
+                icon: const Icon(PhosphorIconsRegular.notePencil, size: 20),
               ),
             ],
           ),
         ),
-        const SizedBox(height: 4),
         SectionFilters(
+          padding: const EdgeInsets.fromLTRB(16, 2, 16, 6),
           options: const {
             _InboxFilter.all: 'Tất cả',
             _InboxFilter.direct: 'Cá nhân',
@@ -74,24 +108,27 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
           },
           selected: filter,
           onChanged: (value) => setState(() => filter = value),
-        ),
-        Align(
-          alignment: AlignmentDirectional.centerEnd,
-          child: Padding(
-            padding: const EdgeInsetsDirectional.only(end: 16),
-            child: TextButton.icon(
-              onPressed: () => setState(
-                () => filter = archived
-                    ? _InboxFilter.all
-                    : _InboxFilter.archived,
-              ),
-              icon: Icon(
-                archived
-                    ? PhosphorIconsRegular.tray
-                    : PhosphorIconsRegular.archive,
-              ),
-              label: Text(archived ? 'Về hộp thư' : 'Lưu trữ'),
+          trailing: TextButton.icon(
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              minimumSize: const Size(48, 40),
+              foregroundColor: archived
+                  ? colors.primary
+                  : colors.onSurfaceVariant,
+              backgroundColor: archived ? colors.primaryContainer : null,
             ),
+            onPressed: () => setState(
+              () => filter = archived
+                  ? _InboxFilter.all
+                  : _InboxFilter.archived,
+            ),
+            icon: Icon(
+              archived
+                  ? PhosphorIconsRegular.tray
+                  : PhosphorIconsRegular.archive,
+              size: 16,
+            ),
+            label: Text(archived ? 'Về hộp thư' : 'Lưu trữ'),
           ),
         ),
         Expanded(
@@ -101,7 +138,8 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
               if (s.hasError) {
                 return StatePanel(
                   readableError(s.error),
-                  action: TextButton(
+                  icon: PhosphorIconsRegular.warningCircle,
+                  action: OutlinedButton(
                     onPressed: () => setState(
                       () => rows = widget.repo.watchConversations(
                         widget.repo.uid,
@@ -134,6 +172,9 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                       : s.data!.isEmpty
                       ? 'Chưa có hội thoại. Chọn một bạn học để gửi tin đầu tiên.'
                       : 'Không tìm thấy hội thoại phù hợp.',
+                  icon: archived
+                      ? PhosphorIconsRegular.archive
+                      : PhosphorIconsRegular.chatsCircle,
                   action: s.data!.isEmpty
                       ? FilledButton.tonal(
                           onPressed: widget.onNew,
@@ -142,160 +183,237 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                       : null,
                 );
               }
-              return ListView.separated(
-                padding: const EdgeInsets.fromLTRB(16, 6, 16, 16),
-                itemCount: items.length,
-                separatorBuilder: (_, _) => const Divider(indent: 64),
+              return ListView(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
                 keyboardDismissBehavior:
                     ScrollViewKeyboardDismissBehavior.onDrag,
-                itemBuilder: (_, i) {
-                  final r = items[i];
-                  return Material(
-                    color: colors.surfaceContainerLowest,
-                    child: ListTile(
-                      contentPadding: const EdgeInsets.only(left: 12, right: 2),
-                      leading: ChatAvatar(
-                        r.title,
-                        group: r.type == ChatType.group,
-                        online: r.online,
-                        avatar: r.avatar,
-                        repo: widget.repo,
-                        uid: r.peerUid,
-                        roomId: r.id,
-                        radius: 22,
-                      ),
-                      title: Row(
-                        children: [
-                          if (r.pinned) ...[
-                            const Icon(
-                              PhosphorIconsFill.pushPin,
-                              size: 16,
-                              semanticLabel: 'Đã ghim hội thoại',
-                            ),
-                            const SizedBox(width: 6),
-                          ],
-                          Flexible(
-                            child: Text(
-                              r.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontWeight: r.unreadCount > 0
-                                    ? FontWeight.w700
-                                    : FontWeight.w500,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      subtitle: Text(
-                        _previewLastMessage(r.last),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(color: colors.onSurfaceVariant),
-                      ),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            children: [
-                              if (r.time > 0)
-                                Text(
-                                  timeLabel(r.time),
-                                  style: Theme.of(context).textTheme.labelSmall,
-                                ),
-                              if (r.unreadCount > 0)
-                                Badge(label: Text(r.unreadLabel)),
-                            ],
-                          ),
-                          PopupMenuButton<String>(
-                            tooltip: 'Quản lý hội thoại',
-                            icon: const Icon(
-                              PhosphorIconsRegular.dotsThreeVertical,
-                              size: 18,
-                            ),
-                            onSelected: (action) async {
-                              try {
-                                if (action == 'clear') {
-                                  await clearChatHistory(
-                                    context,
-                                    widget.repo,
-                                    r.id,
-                                  );
-                                } else {
-                                  await widget.repo.preference(
-                                    r.id,
-                                    action,
-                                    action == 'pinned'
-                                        ? (r.pinned ? null : true)
-                                        : (r.archived ? null : true),
-                                  );
-                                  if (action == 'archived' &&
-                                      !r.archived &&
-                                      context.mounted) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        content: const Text(
-                                          'Đã lưu trữ hội thoại.',
-                                        ),
-                                        action: SnackBarAction(
-                                          label: 'Mở lưu trữ',
-                                          onPressed: () {
-                                            if (!mounted) return;
-                                            setState(() {
-                                              filter = _InboxFilter.archived;
-                                            });
-                                          },
-                                        ),
-                                      ),
-                                    );
-                                  }
-                                }
-                              } catch (e) {
-                                if (context.mounted) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(content: Text(readableError(e))),
-                                  );
-                                }
-                              }
-                            },
-                            itemBuilder: (_) => [
-                              PopupMenuItem(
-                                value: 'pinned',
-                                child: Text(
-                                  r.pinned
-                                      ? 'Bỏ ghim hội thoại'
-                                      : 'Ghim hội thoại',
-                                ),
-                              ),
-                              PopupMenuItem(
-                                value: 'archived',
-                                child: Text(
-                                  r.archived
-                                      ? 'Đưa về hộp thư'
-                                      : 'Lưu trữ hội thoại',
-                                ),
-                              ),
-                              const PopupMenuItem(
-                                value: 'clear',
-                                child: Text('Xóa hội thoại phía tôi'),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                      onTap: () => Navigator.pushNamed(
-                        context,
-                        '/chat',
-                        arguments: ChatArgs.existing(r),
-                      ),
-                    ),
-                  );
-                },
+                children: [
+                  AppGroupedCard(
+                    dividerIndent: 70,
+                    backgroundColor: cardBg,
+                    children: [
+                      for (final r in items) _buildConversationRow(context, r),
+                    ],
+                  ),
+                ],
               );
             },
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildConversationRow(BuildContext context, ChatSummary r) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final hasUnread = r.unreadCount > 0;
+
+    return Row(
+      children: [
+        Expanded(
+          child: MergeSemantics(
+            child: InkWell(
+              onTap: () => Navigator.pushNamed(
+                context,
+                '/chat',
+                arguments: ChatArgs.existing(r),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 11, 4, 11),
+                child: Row(
+                  children: [
+                    ChatAvatar(
+                      r.title,
+                      group: r.type == ChatType.group,
+                      online: r.online,
+                      avatar: r.avatar,
+                      repo: widget.repo,
+                      uid: r.peerUid,
+                      roomId: r.id,
+                      radius: 22,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              if (r.pinned) ...[
+                                Icon(
+                                  PhosphorIconsFill.pushPin,
+                                  size: 13,
+                                  color: colors.primary,
+                                  semanticLabel: 'Đã ghim hội thoại',
+                                ),
+                                const SizedBox(width: 5),
+                              ],
+                              Expanded(
+                                child: Text(
+                                  r.title,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.titleSmall?.copyWith(
+                                    fontSize: 15,
+                                    fontWeight: hasUnread
+                                        ? FontWeight.w600
+                                        : FontWeight.w500,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            _previewLastMessage(r.last),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              fontSize: 13.5,
+                              color: hasUnread
+                                  ? colors.onSurface
+                                  : colors.onSurfaceVariant,
+                              fontWeight: hasUnread
+                                  ? FontWeight.w500
+                                  : FontWeight.w400,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        if (r.time > 0)
+                          Text(
+                            timeLabel(r.time),
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: hasUnread
+                                  ? colors.primary
+                                  : colors.onSurfaceVariant,
+                              fontWeight: hasUnread
+                                  ? FontWeight.w600
+                                  : FontWeight.w400,
+                            ),
+                          ),
+                        if (hasUnread) ...[
+                          const SizedBox(height: 5),
+                          Semantics(
+                            label: '${r.unreadCount} tin nhắn chưa đọc',
+                            excludeSemantics: true,
+                            child: Badge(
+                              backgroundColor: colors.primary,
+                              textColor: colors.onPrimary,
+                              label: Text(r.unreadLabel),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.only(right: 4),
+          child: PopupMenuButton<String>(
+            tooltip: 'Quản lý hội thoại',
+            icon: Icon(
+              PhosphorIconsRegular.dotsThreeVertical,
+              size: 18,
+              color: colors.onSurfaceVariant,
+            ),
+            onSelected: (action) async {
+              try {
+                if (action == 'clear') {
+                  await clearChatHistory(context, widget.repo, r.id);
+                } else {
+                  await widget.repo.preference(
+                    r.id,
+                    action,
+                    action == 'pinned'
+                        ? (r.pinned ? null : true)
+                        : (r.archived ? null : true),
+                  );
+                  if (action == 'archived' && !r.archived && context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: const Text('Đã lưu trữ hội thoại.'),
+                        action: SnackBarAction(
+                          label: 'Mở lưu trữ',
+                          onPressed: () {
+                            if (!mounted) return;
+                            setState(() {
+                              filter = _InboxFilter.archived;
+                            });
+                          },
+                        ),
+                      ),
+                    );
+                  }
+                }
+              } catch (e) {
+                if (context.mounted) {
+                  ScaffoldMessenger.of(
+                    context,
+                  ).showSnackBar(SnackBar(content: Text(readableError(e))));
+                }
+              }
+            },
+            itemBuilder: (_) => [
+              PopupMenuItem(
+                value: 'pinned',
+                child: Row(
+                  children: [
+                    Icon(
+                      r.pinned
+                          ? PhosphorIconsRegular.pushPinSlash
+                          : PhosphorIconsRegular.pushPin,
+                      size: 18,
+                    ),
+                    const SizedBox(width: 10),
+                    Text(r.pinned ? 'Bỏ ghim hội thoại' : 'Ghim hội thoại'),
+                  ],
+                ),
+              ),
+              PopupMenuItem(
+                value: 'archived',
+                child: Row(
+                  children: [
+                    Icon(
+                      r.archived
+                          ? PhosphorIconsRegular.tray
+                          : PhosphorIconsRegular.archive,
+                      size: 18,
+                    ),
+                    const SizedBox(width: 10),
+                    Text(r.archived ? 'Đưa về hộp thư' : 'Lưu trữ hội thoại'),
+                  ],
+                ),
+              ),
+              PopupMenuItem(
+                value: 'clear',
+                child: Row(
+                  children: [
+                    Icon(
+                      PhosphorIconsRegular.trash,
+                      size: 18,
+                      color: colors.error,
+                    ),
+                    const SizedBox(width: 10),
+                    Text(
+                      'Xóa hội thoại phía tôi',
+                      style: TextStyle(color: colors.error),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
         ),
       ],

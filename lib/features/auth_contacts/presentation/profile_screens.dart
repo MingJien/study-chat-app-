@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
+import '../../../core/widgets/app_surfaces.dart';
 import '../domain/contracts.dart';
 import '../domain/models.dart';
 import '../domain/enhancements.dart';
@@ -90,6 +91,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final uid = widget.uid;
     final removing = _saved;
     if (removing) {
+      final colors = Theme.of(context).colorScheme;
       final confirm = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
@@ -101,6 +103,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
               child: const Text('Hủy'),
             ),
             FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: colors.error,
+                foregroundColor: colors.onError,
+              ),
               onPressed: () => Navigator.pop(context, true),
               child: const Text('Xóa liên hệ'),
             ),
@@ -158,67 +164,76 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('Hồ sơ sinh viên'),
-      actions: [
-        if (widget.onSettings != null)
-          IconButton(
-            tooltip: 'Cài đặt',
-            icon: const Icon(PhosphorIconsRegular.gear),
-            onPressed: widget.onSettings,
-          ),
-      ],
-    ),
-    body: ModuleBody(
-      child: ListView(
-        padding: const EdgeInsets.only(bottom: 24),
-        children: [
-          ConnectionBanner(api: widget.api),
-          StreamBuilder<StudentProfile?>(
-            key: ValueKey((widget.api, widget.uid)),
-            stream: _profile,
-            builder: (context, snapshot) {
-              if (snapshot.hasError) {
-                return StateMessage(
-                  icon: PhosphorIconsRegular.warningCircle,
-                  title: 'Chưa thể tải hồ sơ',
-                  message: errorText(snapshot.error),
-                  action: OutlinedButton(
-                    onPressed: () => setState(_load),
-                    child: const Text('Thử lại'),
-                  ),
-                );
-              }
-              if (snapshot.connectionState == ConnectionState.waiting) {
-                return const Padding(
-                  padding: EdgeInsets.all(48),
-                  child: Center(child: CircularProgressIndicator()),
-                );
-              }
-              final profile = snapshot.data;
-              if (profile == null) {
-                return const StateMessage(
-                  icon: PhosphorIconsRegular.userMinus,
-                  title: 'Chưa có hồ sơ',
-                  message: 'Sinh viên này chưa hoàn tất thông tin cá nhân.',
-                );
-              }
-              final own = profile.uid == widget.api.currentUser?.uid;
-              final colors = Theme.of(context).colorScheme;
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const SizedBox(height: 8),
-                  _ProfileHeader(profile: profile, api: widget.api),
-                  const SizedBox(height: 16),
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: colors.surfaceContainerLow,
-                      borderRadius: BorderRadius.circular(18),
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final cardBg = theme.brightness == Brightness.dark
+        ? colors.surfaceContainerLow
+        : colors.surfaceContainerLowest;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Hồ sơ sinh viên'),
+        actions: [
+          if (widget.onSettings != null)
+            IconButton(
+              tooltip: 'Cài đặt',
+              icon: const Icon(PhosphorIconsRegular.gear),
+              onPressed: widget.onSettings,
+            ),
+        ],
+      ),
+      body: ModuleBody(
+        child: ListView(
+          padding: const EdgeInsets.only(top: 4, bottom: 28),
+          children: [
+            ConnectionBanner(api: widget.api),
+            StreamBuilder<StudentProfile?>(
+              key: ValueKey((widget.api, widget.uid)),
+              stream: _profile,
+              builder: (context, snapshot) {
+                if (snapshot.hasError) {
+                  return StateMessage(
+                    icon: PhosphorIconsRegular.warningCircle,
+                    title: 'Chưa thể tải hồ sơ',
+                    message: errorText(snapshot.error),
+                    action: OutlinedButton(
+                      onPressed: () => setState(_load),
+                      child: const Text('Thử lại'),
                     ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(18),
+                  );
+                }
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const Padding(
+                    padding: EdgeInsets.all(48),
+                    child: Center(child: CircularProgressIndicator()),
+                  );
+                }
+                final profile = snapshot.data;
+                if (profile == null) {
+                  return const StateMessage(
+                    icon: PhosphorIconsRegular.userMinus,
+                    title: 'Chưa có hồ sơ',
+                    message: 'Sinh viên này chưa hoàn tất thông tin cá nhân.',
+                  );
+                }
+                final own = profile.uid == widget.api.currentUser?.uid;
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _ProfileHeader(
+                      profile: profile,
+                      api: widget.api,
+                      cardBg: cardBg,
+                    ),
+                    const SizedBox(height: 14),
+                    Container(
+                      decoration: BoxDecoration(
+                        color: cardBg,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: colors.outlineVariant),
+                      ),
+                      padding: const EdgeInsets.all(16),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
@@ -228,9 +243,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               'Email',
                               profile.email,
                             ),
-                            const SizedBox(height: 12),
-                            Divider(color: colors.outlineVariant),
-                            const SizedBox(height: 12),
+                            const SizedBox(height: 14),
+                            Divider(color: colors.outlineVariant, height: 1),
+                            const SizedBox(height: 14),
                           ],
                           _InfoRow(
                             PhosphorIconsRegular.graduationCap,
@@ -240,9 +255,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 : profile.className,
                           ),
                           if (own) ...[
-                            const SizedBox(height: 12),
-                            Divider(color: colors.outlineVariant),
-                            const SizedBox(height: 12),
+                            const SizedBox(height: 14),
+                            Divider(color: colors.outlineVariant, height: 1),
+                            const SizedBox(height: 14),
                             _InfoRow(
                               PhosphorIconsRegular.textAlignLeft,
                               'Giới thiệu',
@@ -254,165 +269,221 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         ],
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 28),
-                  if (own && widget.showAccountActions) ...[
-                    BusyButton(
-                      busy: _busy,
-                      label: 'Chỉnh sửa hồ sơ',
-                      icon: PhosphorIconsRegular.pencilSimple,
-                      onPressed:
-                          widget.onEdit ??
-                          () => Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => EditProfileScreen(
-                                api: widget.api,
-                                profile: profile,
-                              ),
-                            ),
-                          ),
-                    ),
-                    const SizedBox(height: 12),
-                    OutlinedButton.icon(
-                      onPressed: _busy
-                          ? null
-                          : () => Navigator.of(context).push(
+                    const SizedBox(height: 20),
+                    if (own && widget.showAccountActions) ...[
+                      BusyButton(
+                        busy: _busy,
+                        label: 'Chỉnh sửa hồ sơ',
+                        icon: PhosphorIconsRegular.pencilSimple,
+                        onPressed:
+                            widget.onEdit ??
+                            () => Navigator.of(context).push(
                               MaterialPageRoute<void>(
-                                builder: (_) => ProfileQrScreen(
-                                  profile: profile,
+                                builder: (_) => EditProfileScreen(
                                   api: widget.api,
+                                  profile: profile,
                                 ),
                               ),
                             ),
-                      icon: const Icon(PhosphorIconsRegular.qrCode),
-                      label: const Text('Chia sẻ QR hồ sơ'),
-                    ),
-                    if (widget.api is AuthContactsEnhancements &&
-                        (widget.api as AuthContactsEnhancements)
-                            .supportsAccountSecurity) ...[
-                      const SizedBox(height: 12),
+                      ),
+                      const SizedBox(height: 10),
                       OutlinedButton.icon(
                         onPressed: _busy
                             ? null
                             : () => Navigator.of(context).push(
                                 MaterialPageRoute<void>(
-                                  builder: (_) =>
-                                      AccountSecurityScreen(api: widget.api),
+                                  builder: (_) => ProfileQrScreen(
+                                    profile: profile,
+                                    api: widget.api,
+                                  ),
                                 ),
                               ),
-                        icon: const Icon(PhosphorIconsRegular.shieldCheck),
-                        label: const Text(
-                          'An toàn tài khoản · Email và mật khẩu',
+                        icon: const Icon(PhosphorIconsRegular.qrCode, size: 19),
+                        label: const Text('Chia sẻ QR hồ sơ'),
+                      ),
+                      if (widget.api is AuthContactsEnhancements &&
+                          (widget.api as AuthContactsEnhancements)
+                              .supportsAccountSecurity) ...[
+                        const SizedBox(height: 10),
+                        OutlinedButton.icon(
+                          onPressed: _busy
+                              ? null
+                              : () => Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) =>
+                                        AccountSecurityScreen(api: widget.api),
+                                  ),
+                                ),
+                          icon: const Icon(
+                            PhosphorIconsRegular.shieldCheck,
+                            size: 19,
+                          ),
+                          label: const Text(
+                            'An toàn tài khoản · Email và mật khẩu',
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 10),
+                      OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: colors.error,
+                          side: BorderSide(
+                            color: colors.error.withValues(alpha: 0.35),
+                          ),
+                        ),
+                        onPressed: _busy
+                            ? null
+                            : () async {
+                                final leave = await showDialog<bool>(
+                                  context: context,
+                                  builder: (context) => AlertDialog(
+                                    title: const Text('Đăng xuất tài khoản?'),
+                                    content: const Text(
+                                      'Bạn có thể đăng nhập lại bất cứ lúc nào.',
+                                    ),
+                                    actions: [
+                                      TextButton(
+                                        onPressed: () =>
+                                            Navigator.pop(context, false),
+                                        child: const Text('Hủy'),
+                                      ),
+                                      FilledButton(
+                                        style: FilledButton.styleFrom(
+                                          backgroundColor: colors.error,
+                                          foregroundColor: colors.onError,
+                                        ),
+                                        onPressed: () =>
+                                            Navigator.pop(context, true),
+                                        child: const Text('Đăng xuất'),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                                if (leave != true || !mounted) return;
+                                setState(() => _busy = true);
+                                try {
+                                  await (widget.onSignOut ??
+                                      widget.api.signOut)();
+                                } catch (error) {
+                                  if (context.mounted) {
+                                    showModuleMessage(context, errorText(error));
+                                  }
+                                } finally {
+                                  if (mounted) setState(() => _busy = false);
+                                }
+                              },
+                        child: const Text('Đăng xuất'),
+                      ),
+                    ] else if (!own) ...[
+                      if (widget.onMessage != null) ...[
+                        BusyButton(
+                          busy: _busy,
+                          label: 'Nhắn tin',
+                          onPressed: _message,
+                          icon: PhosphorIconsRegular.chatCircle,
+                        ),
+                        const SizedBox(height: 10),
+                      ],
+                      OutlinedButton.icon(
+                        style: _saved
+                            ? OutlinedButton.styleFrom(
+                                foregroundColor: colors.error,
+                                side: BorderSide(
+                                  color: colors.error.withValues(alpha: 0.35),
+                                ),
+                              )
+                            : null,
+                        onPressed: _busy ? null : _contact,
+                        icon: Icon(
+                          _saved
+                              ? PhosphorIconsRegular.userMinus
+                              : PhosphorIconsRegular.userPlus,
+                          size: 19,
+                        ),
+                        label: Text(
+                          _saved ? 'Xóa khỏi danh bạ' : 'Thêm vào danh bạ',
                         ),
                       ),
+                      if (_contactError != null)
+                        TextButton(
+                          onPressed: _checkSaved,
+                          child: Text('$_contactError Thử lại'),
+                        ),
+                      if (_saved &&
+                          widget.api is AuthContactsEnhancements &&
+                          (widget.api as AuthContactsEnhancements)
+                              .supportsContactPreferences) ...[
+                        const SizedBox(height: 12),
+                        ContactPreferencePanel(
+                          api: widget.api,
+                          contactUid: widget.uid,
+                        ),
+                      ],
                     ],
-                    const SizedBox(height: 12),
-                    OutlinedButton(
-                      onPressed: _busy
-                          ? null
-                          : () async {
-                              final leave = await showDialog<bool>(
-                                context: context,
-                                builder: (context) => AlertDialog(
-                                  title: const Text('Đăng xuất tài khoản?'),
-                                  content: const Text(
-                                    'Bạn có thể đăng nhập lại bất cứ lúc nào.',
-                                  ),
-                                  actions: [
-                                    TextButton(
-                                      onPressed: () =>
-                                          Navigator.pop(context, false),
-                                      child: const Text('Hủy'),
-                                    ),
-                                    FilledButton(
-                                      onPressed: () =>
-                                          Navigator.pop(context, true),
-                                      child: const Text('Đăng xuất'),
-                                    ),
-                                  ],
-                                ),
-                              );
-                              if (leave != true || !mounted) return;
-                              setState(() => _busy = true);
-                              try {
-                                await (widget.onSignOut ??
-                                    widget.api.signOut)();
-                              } catch (error) {
-                                if (context.mounted) {
-                                  showModuleMessage(context, errorText(error));
-                                }
-                              } finally {
-                                if (mounted) setState(() => _busy = false);
-                              }
-                            },
-                      child: const Text('Đăng xuất'),
-                    ),
-                  ] else if (!own) ...[
-                    if (widget.onMessage != null) ...[
-                      BusyButton(
-                        busy: _busy,
-                        label: 'Nhắn tin',
-                        onPressed: _message,
-                        icon: PhosphorIconsRegular.chatCircle,
-                      ),
-                      const SizedBox(height: 12),
-                    ],
-                    OutlinedButton.icon(
-                      onPressed: _busy ? null : _contact,
-                      icon: Icon(
-                        _saved
-                            ? PhosphorIconsRegular.userMinus
-                            : PhosphorIconsRegular.userPlus,
-                      ),
-                      label: Text(
-                        _saved ? 'Xóa khỏi danh bạ' : 'Thêm vào danh bạ',
-                      ),
-                    ),
-                    if (_contactError != null)
-                      TextButton(
-                        onPressed: _checkSaved,
-                        child: Text('$_contactError Thử lại'),
-                      ),
-                    if (_saved &&
-                        widget.api is AuthContactsEnhancements &&
-                        (widget.api as AuthContactsEnhancements)
-                            .supportsContactPreferences)
-                      ContactPreferencePanel(
-                        api: widget.api,
-                        contactUid: widget.uid,
-                      ),
                   ],
-                ],
-              );
-            },
-          ),
-        ],
+                );
+              },
+            ),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class _ProfileHeader extends StatelessWidget {
-  const _ProfileHeader({required this.profile, required this.api});
+  const _ProfileHeader({
+    required this.profile,
+    required this.api,
+    required this.cardBg,
+  });
   final StudentProfile profile;
   final AuthContactsApi api;
+  final Color cardBg;
 
   @override
-  Widget build(BuildContext context) => ListTile(
-    key: const ValueKey('profile-header'),
-    contentPadding: EdgeInsets.zero,
-    leading: StudentAvatar(
-      avatarId: profile.avatarId,
-      api: api,
-      uid: profile.uid,
-      radius: 24,
-    ),
-    title: Text(
-      profile.displayName,
-      style: Theme.of(context).textTheme.titleLarge,
-    ),
-    subtitle: const Text('Sinh viên'),
-  );
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Container(
+      key: const ValueKey('profile-header'),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: cardBg,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: colors.outlineVariant),
+      ),
+      child: Row(
+        children: [
+          StudentAvatar(
+            avatarId: profile.avatarId,
+            api: api,
+            uid: profile.uid,
+            radius: 28,
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  profile.displayName,
+                  style: theme.textTheme.titleLarge?.copyWith(fontSize: 20),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'Sinh viên',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _InfoRow extends StatelessWidget {
@@ -421,27 +492,26 @@ class _InfoRow extends StatelessWidget {
   final String label;
   final String value;
   @override
-  Widget build(BuildContext context) => Row(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Icon(
-        icon,
-        size: 22,
-        color: Theme.of(context).colorScheme.onSurfaceVariant,
-      ),
-      const SizedBox(width: 16),
-      Expanded(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(label, style: Theme.of(context).textTheme.labelMedium),
-            const SizedBox(height: 4),
-            SelectableText(value, style: Theme.of(context).textTheme.bodyLarge),
-          ],
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        AppIconBadge(icon: icon, size: 34, iconSize: 17, radius: 9),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label, style: theme.textTheme.labelMedium),
+              const SizedBox(height: 2),
+              SelectableText(value, style: theme.textTheme.bodyLarge),
+            ],
+          ),
         ),
-      ),
-    ],
-  );
+      ],
+    );
+  }
 }
 
 class EditProfileScreen extends StatefulWidget {
@@ -533,169 +603,206 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Chỉnh sửa hồ sơ')),
-    body: ModuleBody(
-      child: Form(
-        key: _form,
-        child: ListView(
-          padding: const EdgeInsets.only(bottom: 32),
-          children: [
-            const SizedBox(height: 8),
-            Text('Ảnh đại diện', style: Theme.of(context).textTheme.titleSmall),
-            const SizedBox(height: 14),
-            if (_supportsPhotos) ...[
-              Center(
-                child: SizedBox(
-                  width: 104,
-                  height: 98,
-                  child: Stack(
-                    alignment: Alignment.topCenter,
-                    children: [
-                      StudentAvatar(
-                        avatarId: _avatar,
-                        api: widget.api,
-                        uid: widget.profile.uid,
-                        radius: 42,
-                        preview: _photoChange,
-                      ),
-                      Positioned(
-                        right: 0,
-                        bottom: 0,
-                        child: IconButton.filled(
-                          tooltip: _pickingPhoto
-                              ? 'Đang mở ảnh…'
-                              : 'Đổi ảnh đại diện',
-                          onPressed: _busy || _pickingPhoto ? null : _pickPhoto,
-                          style: IconButton.styleFrom(
-                            minimumSize: const Size.square(36),
-                            padding: const EdgeInsets.all(8),
-                            tapTargetSize: MaterialTapTargetSize.padded,
-                            side: BorderSide(
-                              color: Theme.of(context).colorScheme.surface,
-                              width: 2,
-                            ),
-                          ),
-                          icon: _pickingPhoto
-                              ? const SizedBox.square(
-                                  dimension: 16,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
-                                )
-                              : const Icon(
-                                  PhosphorIconsRegular.images,
-                                  size: 18,
-                                ),
-                        ),
-                      ),
-                    ],
-                  ),
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final cardBg = theme.brightness == Brightness.dark
+        ? colors.surfaceContainerLow
+        : colors.surfaceContainerLowest;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Chỉnh sửa hồ sơ')),
+      body: ModuleBody(
+        child: Form(
+          key: _form,
+          child: ListView(
+            padding: const EdgeInsets.only(top: 4, bottom: 32),
+            children: [
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: cardBg,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: colors.outlineVariant),
                 ),
-              ),
-              const SizedBox(height: 12),
-            ],
-            Wrap(
-              spacing: 16,
-              runSpacing: 12,
-              children: ProfileValidation.avatarIds
-                  .map(
-                    (id) => Semantics(
-                      selected: _avatar == id,
-                      button: true,
-                      label:
-                          'Chọn ảnh đại diện ${ProfileValidation.avatarIds.indexOf(id) + 1}',
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(40),
-                        onTap: _busy || _pickingPhoto
-                            ? null
-                            : () => setState(() {
-                                _avatar = id;
-                                if (_supportsPhotos) {
-                                  _photoChange = const AvatarPhotoChange(null);
-                                }
-                              }),
-                        child: Container(
-                          padding: const EdgeInsets.all(4),
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              width: 3,
-                              color: _avatar == id
-                                  ? Theme.of(context).colorScheme.primary
-                                  : Colors.transparent,
-                            ),
-                          ),
-                          child: StudentAvatar(avatarId: id, radius: 28),
-                        ),
+                child: Column(
+                  children: [
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text(
+                        'Ảnh đại diện',
+                        style: theme.textTheme.titleSmall,
                       ),
                     ),
-                  )
-                  .toList(),
-            ),
-            const SizedBox(height: 24),
-            TextFormField(
-              controller: _name,
-              enabled: !_busy,
-              maxLength: 50,
-              validator: ProfileValidation.name,
-              textCapitalization: TextCapitalization.words,
-              textInputAction: TextInputAction.next,
-              decoration: const InputDecoration(labelText: 'Họ và tên'),
-            ),
-            const SizedBox(height: 16),
-            TextFormField(
-              initialValue: widget.profile.email,
-              enabled: false,
-              decoration: const InputDecoration(
-                labelText: 'Email',
-                helperText: 'Email gắn với tài khoản đăng nhập.',
-              ),
-            ),
-            const SizedBox(height: 24),
-            TextFormField(
-              controller: _className,
-              enabled: !_busy,
-              maxLength: 50,
-              validator: ProfileValidation.className,
-              textInputAction: TextInputAction.next,
-              decoration: const InputDecoration(
-                labelText: 'Lớp / ngành (không bắt buộc)',
-              ),
-            ),
-            const SizedBox(height: 16),
-            TextFormField(
-              controller: _bio,
-              enabled: !_busy,
-              maxLength: 150,
-              validator: ProfileValidation.bio,
-              minLines: 3,
-              maxLines: 5,
-              decoration: const InputDecoration(
-                labelText: 'Giới thiệu (không bắt buộc)',
-                alignLabelWithHint: true,
-              ),
-            ),
-            if (_error != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 8, bottom: 16),
-                child: Text(
-                  _error!,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                    const SizedBox(height: 14),
+                    if (_supportsPhotos) ...[
+                      Center(
+                        child: SizedBox(
+                          width: 104,
+                          height: 98,
+                          child: Stack(
+                            alignment: Alignment.topCenter,
+                            children: [
+                              Semantics(
+                                label: 'Ảnh đại diện hiện tại',
+                                container: true,
+                                child: StudentAvatar(
+                                  avatarId: _avatar,
+                                  api: widget.api,
+                                  uid: widget.profile.uid,
+                                  radius: 42,
+                                  preview: _photoChange,
+                                ),
+                              ),
+                              Positioned(
+                                right: 0,
+                                bottom: 0,
+                                child: IconButton.filled(
+                                  tooltip: _pickingPhoto
+                                      ? 'Đang mở ảnh…'
+                                      : 'Đổi ảnh đại diện',
+                                  onPressed: _busy || _pickingPhoto
+                                      ? null
+                                      : _pickPhoto,
+                                  style: IconButton.styleFrom(
+                                    minimumSize: const Size.square(40),
+                                    padding: const EdgeInsets.all(8),
+                                    tapTargetSize:
+                                        MaterialTapTargetSize.padded,
+                                    side: BorderSide(color: cardBg, width: 2),
+                                  ),
+                                  icon: _pickingPhoto
+                                      ? const SizedBox.square(
+                                          dimension: 16,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                          ),
+                                        )
+                                      : const Icon(
+                                          PhosphorIconsRegular.images,
+                                          size: 18,
+                                        ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                    ],
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 12,
+                      runSpacing: 10,
+                      children: ProfileValidation.avatarIds
+                          .map(
+                            (id) => Semantics(
+                              selected: _avatar == id,
+                              button: true,
+                              label:
+                                  'Chọn ảnh đại diện ${ProfileValidation.avatarIds.indexOf(id) + 1}',
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(40),
+                                onTap: _busy || _pickingPhoto
+                                    ? null
+                                    : () => setState(() {
+                                        _avatar = id;
+                                        if (_supportsPhotos) {
+                                          _photoChange =
+                                              const AvatarPhotoChange(null);
+                                        }
+                                      }),
+                                child: Container(
+                                  padding: const EdgeInsets.all(3),
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      width: 2.5,
+                                      color: _avatar == id
+                                          ? colors.primary
+                                          : Colors.transparent,
+                                    ),
+                                  ),
+                                  child: StudentAvatar(
+                                    avatarId: id,
+                                    radius: 26,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          )
+                          .toList(),
+                    ),
+                  ],
                 ),
               ),
-            const SizedBox(height: 12),
-            BusyButton(
-              busy: _busy,
-              label: 'Lưu thay đổi',
-              onPressed: _pickingPhoto ? null : _save,
-              icon: PhosphorIconsRegular.check,
-            ),
-          ],
+              const SizedBox(height: 20),
+              TextFormField(
+                controller: _name,
+                enabled: !_busy,
+                maxLength: 50,
+                validator: ProfileValidation.name,
+                textCapitalization: TextCapitalization.words,
+                textInputAction: TextInputAction.next,
+                decoration: const InputDecoration(labelText: 'Họ và tên'),
+              ),
+              const SizedBox(height: 14),
+              TextFormField(
+                initialValue: widget.profile.email,
+                enabled: false,
+                decoration: const InputDecoration(
+                  labelText: 'Email',
+                  helperText: 'Email gắn với tài khoản đăng nhập.',
+                ),
+              ),
+              const SizedBox(height: 16),
+              TextFormField(
+                controller: _className,
+                enabled: !_busy,
+                maxLength: 50,
+                validator: ProfileValidation.className,
+                textInputAction: TextInputAction.next,
+                decoration: const InputDecoration(
+                  labelText: 'Lớp / ngành (không bắt buộc)',
+                ),
+              ),
+              const SizedBox(height: 14),
+              TextFormField(
+                controller: _bio,
+                enabled: !_busy,
+                maxLength: 150,
+                validator: ProfileValidation.bio,
+                minLines: 3,
+                maxLines: 5,
+                decoration: const InputDecoration(
+                  labelText: 'Giới thiệu (không bắt buộc)',
+                  alignLabelWithHint: true,
+                ),
+              ),
+              if (_error != null)
+                Semantics(
+                  container: true,
+                  liveRegion: true,
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 8, bottom: 12),
+                    child: Text(
+                      _error!,
+                      style: TextStyle(color: colors.error),
+                    ),
+                  ),
+                ),
+              const SizedBox(height: 16),
+              BusyButton(
+                busy: _busy,
+                label: 'Lưu thay đổi',
+                onPressed: _pickingPhoto ? null : _save,
+                icon: PhosphorIconsRegular.check,
+              ),
+            ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// Same profile screen; route UID only, never a conversation ID.
@@ -754,7 +861,7 @@ class _ContactPreferencePanelState extends State<ContactPreferencePanel> {
               const Text(
                 'Chỉ lưu trên thiết bị này, tách riêng theo tài khoản.',
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 14),
               TextField(
                 controller: _note,
                 maxLength: 300,
@@ -783,50 +890,78 @@ class _ContactPreferencePanelState extends State<ContactPreferencePanel> {
   }
 
   @override
-  Widget build(
-    BuildContext context,
-  ) => StreamBuilder<Map<String, ContactPreference>>(
-    stream: _stream,
-    builder: (context, snapshot) {
-      final value =
-          snapshot.data?[widget.contactUid] ?? const ContactPreference();
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const SectionLabel(
-            'Danh bạ của riêng bạn',
-            'Yêu thích và ghi chú không thay đổi hồ sơ công khai.',
-          ),
-          OutlinedButton.icon(
-            onPressed: _saving ? null : () => _save(favorite: !value.favorite),
-            icon: Icon(
-              value.favorite
-                  ? PhosphorIconsFill.star
-                  : PhosphorIconsRegular.star,
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final cardBg = theme.brightness == Brightness.dark
+        ? colors.surfaceContainerLow
+        : colors.surfaceContainerLowest;
+    return StreamBuilder<Map<String, ContactPreference>>(
+      stream: _stream,
+      builder: (context, snapshot) {
+        final value =
+            snapshot.data?[widget.contactUid] ?? const ContactPreference();
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SectionLabel(
+              'Danh bạ của riêng bạn',
+              'Yêu thích và ghi chú không thay đổi hồ sơ công khai.',
             ),
-            label: Text(
-              value.favorite ? 'Đã thêm vào yêu thích' : 'Thêm vào yêu thích',
+            OutlinedButton.icon(
+              style: value.favorite
+                  ? OutlinedButton.styleFrom(
+                      backgroundColor: colors.primaryContainer.withValues(
+                        alpha: 0.45,
+                      ),
+                      foregroundColor: colors.primary,
+                      side: BorderSide(
+                        color: colors.primary.withValues(alpha: 0.35),
+                      ),
+                    )
+                  : null,
+              onPressed: _saving ? null : () => _save(favorite: !value.favorite),
+              icon: Icon(
+                value.favorite
+                    ? PhosphorIconsFill.star
+                    : PhosphorIconsRegular.star,
+                size: 18,
+              ),
+              label: Text(
+                value.favorite ? 'Đã thêm vào yêu thích' : 'Thêm vào yêu thích',
+              ),
             ),
-          ),
-          if (value.note.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              child: Text(value.note),
+            if (value.note.isNotEmpty)
+              Container(
+                margin: const EdgeInsets.only(top: 12),
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: cardBg,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: colors.outlineVariant),
+                ),
+                child: Text(value.note, style: theme.textTheme.bodyMedium),
+              ),
+            const SizedBox(height: 8),
+            TextButton.icon(
+              onPressed: _saving ? null : () => _edit(value.note),
+              icon: const Icon(PhosphorIconsRegular.notePencil, size: 18),
+              label: Text(
+                value.note.isEmpty ? 'Thêm ghi chú riêng' : 'Sửa ghi chú riêng',
+              ),
             ),
-          TextButton.icon(
-            onPressed: _saving ? null : () => _edit(value.note),
-            icon: const Icon(PhosphorIconsRegular.notePencil),
-            label: Text(
-              value.note.isEmpty ? 'Thêm ghi chú riêng' : 'Sửa ghi chú riêng',
-            ),
-          ),
-          if (snapshot.hasError)
-            Text(
-              errorText(snapshot.error),
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
-            ),
-        ],
-      );
-    },
-  );
+            if (snapshot.hasError)
+              Semantics(
+                container: true,
+                liveRegion: true,
+                child: Text(
+                  errorText(snapshot.error),
+                  style: TextStyle(color: colors.error),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
 }

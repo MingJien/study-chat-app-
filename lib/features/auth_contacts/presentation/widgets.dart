@@ -84,6 +84,7 @@ class _StudentAvatarState extends State<StudentAvatar> {
                 width: widget.radius * 2,
                 height: widget.radius * 2,
                 fit: BoxFit.cover,
+                excludeFromSemantics: true,
                 errorBuilder: (_, _, _) => _preset(),
               ),
       );
@@ -99,6 +100,7 @@ class _StudentAvatarState extends State<StudentAvatar> {
       width: widget.radius * 2,
       height: widget.radius * 2,
       fit: BoxFit.cover,
+      excludeFromSemantics: true,
       errorBuilder: (_, error, stack) => CircleAvatar(
         radius: widget.radius,
         child: const Icon(PhosphorIconsRegular.user),
@@ -120,7 +122,7 @@ class ModuleBody extends StatelessWidget {
         child: LayoutBuilder(
           builder: (context, constraints) => Padding(
             padding: EdgeInsets.symmetric(
-              horizontal: constraints.maxWidth < 360 ? 16 : 24,
+              horizontal: constraints.maxWidth < 480 ? 16 : 24,
             ),
             child: ModuleFormStyle(child: child),
           ),
@@ -257,37 +259,46 @@ class ModuleFormStyle extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final fillColor = theme.brightness == Brightness.dark
+        ? colors.surfaceContainerLow
+        : colors.surfaceContainerLowest;
     final border = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(14),
-      borderSide: BorderSide(color: colors.outlineVariant),
+      borderRadius: BorderRadius.circular(12),
+      borderSide: BorderSide(color: colors.outline),
     );
     return Theme(
       data: theme.copyWith(
         inputDecorationTheme: theme.inputDecorationTheme.copyWith(
           filled: true,
-          fillColor: colors.surfaceContainerLowest,
+          fillColor: fillColor,
           contentPadding: const EdgeInsets.symmetric(
-            horizontal: 16,
-            vertical: 16,
+            horizontal: 14,
+            vertical: 13,
           ),
           border: border,
           enabledBorder: border,
           focusedBorder: border.copyWith(
-            borderSide: BorderSide(color: colors.primary, width: 1.6),
+            borderSide: BorderSide(color: colors.primary, width: 1.5),
           ),
           errorBorder: border.copyWith(
             borderSide: BorderSide(color: colors.error),
           ),
           focusedErrorBorder: border.copyWith(
-            borderSide: BorderSide(color: colors.error, width: 1.6),
+            borderSide: BorderSide(color: colors.error, width: 1.5),
           ),
         ),
         outlinedButtonTheme: OutlinedButtonThemeData(
           style: OutlinedButton.styleFrom(
             minimumSize: const Size(48, 48),
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+            side: BorderSide(color: colors.outline),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            textStyle: const TextStyle(
+              fontFamily: 'Barlow',
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
             ),
           ),
         ),
@@ -303,24 +314,25 @@ class SectionLabel extends StatelessWidget {
   final String subtitle;
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 24),
+    padding: const EdgeInsets.only(top: 12, bottom: 14),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          title,
-          style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-            fontWeight: FontWeight.w700,
-            height: 1.25,
-            letterSpacing: -.4,
+        Semantics(
+          header: true,
+          child: Text(
+            title,
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+              fontSize: 17,
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 4),
         Text(
           subtitle,
           style: Theme.of(context).textTheme.bodyMedium?.copyWith(
             color: Theme.of(context).colorScheme.onSurfaceVariant,
-            height: 1.5,
           ),
         ),
       ],
@@ -341,37 +353,44 @@ class StateMessage extends StatelessWidget {
   final String message;
   final Widget? action;
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 40),
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            color: Theme.of(context).colorScheme.primaryContainer
-                .withValues(alpha: .5),
-            borderRadius: BorderRadius.circular(24),
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 12),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 52,
+            height: 52,
+            decoration: BoxDecoration(
+              color: colors.primaryContainer,
+              borderRadius: BorderRadius.circular(14),
+            ),
+            alignment: Alignment.center,
+            child: Icon(icon, size: 24, color: colors.primary),
           ),
-          child: Icon(
-            icon,
-            size: 36,
-            color: Theme.of(context).colorScheme.primary,
+          const SizedBox(height: 14),
+          Text(
+            title,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.titleMedium,
           ),
-        ),
-        const SizedBox(height: 16),
-        Text(
-          title,
-          textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.titleLarge,
-        ),
-        const SizedBox(height: 8),
-        Text(message, textAlign: TextAlign.center),
-        if (action != null)
-          Padding(padding: const EdgeInsets.only(top: 20), child: action),
-      ],
-    ),
-  );
+          const SizedBox(height: 6),
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: colors.onSurfaceVariant,
+            ),
+          ),
+          if (action != null)
+            Padding(padding: const EdgeInsets.only(top: 16), child: action),
+        ],
+      ),
+    );
+  }
 }
 
 class ConnectionBanner extends StatefulWidget {
@@ -396,27 +415,44 @@ class _ConnectionBannerState extends State<ConnectionBanner> {
   Widget build(BuildContext context) => StreamBuilder<bool>(
     stream: _connection,
     initialData: widget.api.isOnline,
-    builder: (context, snapshot) => snapshot.data == true
-        ? const SizedBox.shrink()
-        : Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.secondaryContainer,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: const Row(
-              children: [
-                Icon(PhosphorIconsRegular.wifiSlash, size: 18),
-                SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    'Ngoại tuyến · Bạn vẫn có thể xem danh bạ đã lưu.',
+    builder: (context, snapshot) {
+      if (snapshot.data == true) return const SizedBox.shrink();
+      final theme = Theme.of(context);
+      final colors = theme.colorScheme;
+      return Semantics(
+        container: true,
+        liveRegion: true,
+        child: Container(
+          width: double.infinity,
+          margin: const EdgeInsets.only(bottom: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: colors.secondaryContainer,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: colors.outlineVariant),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                PhosphorIconsRegular.wifiSlash,
+                size: 18,
+                color: colors.onSecondaryContainer,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Ngoại tuyến · Bạn vẫn có thể xem danh bạ đã lưu.',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.onSecondaryContainer,
+                    fontWeight: FontWeight.w500,
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
+        ),
+      );
+    },
   );
 }
 
@@ -440,24 +476,29 @@ class BusyButton extends StatelessWidget {
     child: FilledButton(
       onPressed: busy ? null : onPressed,
       style: FilledButton.styleFrom(
-        minimumSize: const Size(48, 52),
+        minimumSize: Size(48, pill ? 50 : 48),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(pill ? 999 : 14),
+          borderRadius: BorderRadius.circular(pill ? 999 : 12),
         ),
-        padding: const EdgeInsets.symmetric(vertical: 15, horizontal: 20),
+        padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 18),
+        textStyle: const TextStyle(
+          fontFamily: 'Barlow',
+          fontSize: 14.5,
+          fontWeight: FontWeight.w600,
+        ),
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           if (busy)
             const SizedBox(
-              width: 20,
-              height: 20,
+              width: 18,
+              height: 18,
               child: CircularProgressIndicator(strokeWidth: 2),
             )
           else if (icon != null)
-            Icon(icon, size: 20),
-          if (busy || icon != null) const SizedBox(width: 10),
+            Icon(icon, size: 19),
+          if (busy || icon != null) const SizedBox(width: 8),
           Flexible(child: Text(busy ? 'Đang xử lý…' : label)),
         ],
       ),

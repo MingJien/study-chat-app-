@@ -184,47 +184,49 @@ class RoomAvatarStack extends StatelessWidget {
         : diameter + (visible.length - 1) * step;
     final resolvedRing = ringColor ?? theme.colorScheme.surfaceContainerLow;
 
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        SizedBox(
-          width: stackWidth + 4,
-          height: diameter + 4,
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              for (var i = 0; i < visible.length; i++)
-                Positioned(
-                  left: i * step,
-                  top: 0,
-                  child: _MiniStackedAvatar(
-                    uid: visible[i],
-                    repository: repository,
-                    radius: avatarRadius,
-                    ringColor: resolvedRing,
+    return ExcludeSemantics(
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            width: stackWidth + 4,
+            height: diameter + 4,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                for (var i = 0; i < visible.length; i++)
+                  Positioned(
+                    left: i * step,
+                    top: 0,
+                    child: _MiniStackedAvatar(
+                      uid: visible[i],
+                      repository: repository,
+                      radius: avatarRadius,
+                      ringColor: resolvedRing,
+                    ),
                   ),
-                ),
-            ],
-          ),
-        ),
-        if (remaining > 0) ...[
-          const SizedBox(width: 4),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-            decoration: BoxDecoration(
-              color: theme.colorScheme.surfaceContainerHigh,
-              borderRadius: BorderRadius.circular(999),
+              ],
             ),
-            child: Text(
-              '+$remaining',
-              style: theme.textTheme.labelSmall?.copyWith(
-                fontWeight: FontWeight.w700,
-                color: theme.colorScheme.onSurfaceVariant,
+          ),
+          if (remaining > 0) ...[
+            const SizedBox(width: 4),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.surfaceContainerHigh,
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text(
+                '+$remaining',
+                style: theme.textTheme.labelSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
               ),
             ),
-          ),
+          ],
         ],
-      ],
+      ),
     );
   }
 }
@@ -256,11 +258,14 @@ class _MiniStackedAvatar extends StatelessWidget {
         radius: radius,
         backgroundColor: preset.background,
         foregroundColor: preset.foreground,
-        child: Text(
-          initials,
-          style: TextStyle(
-            fontSize: radius * 0.78,
-            fontWeight: FontWeight.w700,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            initials,
+            style: TextStyle(
+              fontSize: radius * 0.78,
+              fontWeight: FontWeight.w700,
+            ),
           ),
         ),
       ),
@@ -288,7 +293,6 @@ class StudyStatusPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
     final resolvedBg =
         backgroundColor ??
         (highlighted
@@ -302,11 +306,11 @@ class StudyStatusPill extends StatelessWidget {
     final resolvedDot =
         dotColor ??
         (highlighted
-            ? (isDark ? theme.colorScheme.primary : const Color(0xFF16A34A))
+            ? theme.colorScheme.primary
             : theme.colorScheme.onSurfaceVariant);
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
       decoration: BoxDecoration(
         color: resolvedBg,
         borderRadius: BorderRadius.circular(999),
@@ -322,12 +326,16 @@ class StudyStatusPill extends StatelessWidget {
               shape: BoxShape.circle,
             ),
           ),
-          const SizedBox(width: 6),
-          Text(
-            label,
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: resolvedFg,
-              fontWeight: FontWeight.w700,
+          const SizedBox(width: 5),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: resolvedFg,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
         ],

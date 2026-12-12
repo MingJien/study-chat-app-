@@ -24,15 +24,6 @@ extension QuestionFollows on ChatRepository {
   String _followPath(String cid, String mid) =>
       'questionFollows/$uid/$cid/$mid';
 
-  Future<void> followQuestion(String cid, String mid, bool follow) async {
-    _check(network: true);
-    final path = _followPath(cid, mid);
-    await rest.request(uid, 'PATCH', '', {
-      'interactions/$cid/$mid/followers/$uid': follow ? true : null,
-      (follow ? '$path/active' : path): follow ? true : null,
-    });
-  }
-
   Future<void> readSolution(FollowedQuestion item) => write(
     '${_followPath(item.chat.id, item.question.id)}/seen',
     item.answer!.id,

@@ -26,6 +26,7 @@ import '../../auth_contacts/presentation/avatar_picker.dart'
 
 import 'package:rxdart/rxdart.dart';
 
+import '../../../core/widgets/app_surfaces.dart';
 import '../data/chat_repository.dart';
 import '../data/device_speech_input.dart';
 import '../domain/chat.dart';
@@ -38,6 +39,7 @@ import 'group_board.dart';
 import 'group_members.dart';
 
 part 'chat_tools.dart';
+part 'chat_attention.dart';
 part 'anchored_questions.dart';
 part 'chat_catch_up.dart';
 part 'chat_navigation.dart';
@@ -60,15 +62,15 @@ class _ChatScreenState extends State<ChatScreen> {
       'study-chat-draft/${Uri.encodeComponent(repo.uid)}/${Uri.encodeComponent(chat.id)}';
   late final String wallpaperKey = 'chat-wallpaper:$draftKey';
   Uint8List? wallpaper;
-  bool wallpaperBusy = false;
+  bool wallpaperBusy = false, disbanding = false;
   String savedInput = '';
   bool draftEdited = false;
   late Stream<ChatPageData> feed;
-  late final Stream<Object?>? notice;
   late final Stream<ChatPresence>? presence;
-  late final members = repo.value('roomMembers/${chat.id}');
-  late final groupPolls = repo.value('roomPolls/${chat.id}');
-  late final contact = repo.value('contacts/${repo.uid}/${chat.peerUid}');
+  late final members = Rx.defer(
+    () => repo.value('roomMembers/${chat.id}'),
+    reusable: true,
+  );
   late final StreamSubscription<bool> connection;
   final profiles = <String, Stream<Object?>>{};
   final replySources = <String, Stream<ChatMessage?>>{};
@@ -148,15 +150,17 @@ class _ChatScreenState extends State<ChatScreen> {
       if (mounted) setState(() {});
     }, onError: (Object _) {});
     feed = repo.watchMessages(chat.id, chat.type);
-    conversationName = repo.value(
-      chat.peerUid == null
-          ? 'rooms/${chat.id}/roomName'
-          : profileReadPath(repo.uid, chat.peerUid!, field: 'displayName'),
+    conversationName = Rx.defer(
+      () => repo.value(
+        chat.peerUid == null
+            ? 'rooms/${chat.id}/roomName'
+            : profileReadPath(repo.uid, chat.peerUid!, field: 'displayName'),
+      ),
+      reusable: true,
     );
-    notice = chat.type == ChatType.group
-        ? repo.value('roomNotices/${chat.id}')
-        : null;
-    presence = chat.peerUid == null ? null : repo.watchPresence(chat.peerUid!);
+    presence = chat.peerUid == null
+        ? null
+        : Rx.defer(() => repo.watchPresence(chat.peerUid!), reusable: true);
   }
 
   @override
@@ -316,64 +320,101 @@ class _ChatScreenState extends State<ChatScreen> {
     Map<String, dynamic> meta,
     Map<String, dynamic> prefs,
   ) {
-    final colors = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    final headerBg = isDark
+        ? colors.surfaceContainerLow
+        : colors.surfaceContainerLowest;
+    final canvasBg = isDark
+        ? const Color(0xFF0E1412)
+        : const Color(0xFFF3F6F4);
     currentPrefs = prefs;
     final scaffold = Scaffold(
-      backgroundColor: wallpaper == null ? null : Colors.transparent,
+      backgroundColor: wallpaper == null ? canvasBg : Colors.transparent,
       appBar: AppBar(
         titleSpacing: 0,
-        toolbarHeight: 64,
-        backgroundColor: colors.surfaceContainerLow,
-        shape: Border(bottom: BorderSide(color: colors.outlineVariant)),
+        toolbarHeight: 56,
+        backgroundColor: headerBg,
+        shape: Border(
+          bottom: BorderSide(
+            color: colors.outlineVariant.withValues(alpha: 0.85),
+          ),
+        ),
         actions: searching
             ? []
             : [
                 IconButton(
                   tooltip: 'Tìm tin nhắn',
                   onPressed: openSearch,
-                  icon: const Icon(PhosphorIconsRegular.magnifyingGlass),
+                  icon: const Icon(
+                    PhosphorIconsRegular.magnifyingGlass,
+                    size: 21,
+                  ),
                 ),
                 IconButton(
                   tooltip: chat.type == ChatType.group
                       ? 'Bảng tin nhóm'
                       : 'Bảng tin hội thoại',
-                  icon: const Icon(PhosphorIconsRegular.squaresFour),
+                  icon: const Icon(PhosphorIconsRegular.squaresFour, size: 21),
                   onPressed: openGroupBoard,
                 ),
                 IconButton(
                   tooltip: 'Công cụ hội thoại',
-                  icon: const Icon(PhosphorIconsRegular.dotsThreeVertical),
-                  onPressed: () => openChatToolsSheet(meta, prefs),
+                  icon: const Icon(
+                    PhosphorIconsRegular.dotsThreeVertical,
+                    size: 21,
+                  ),
+                  onPressed: disbanding
+                      ? null
+                      : () => openConversationInfo(meta, prefs),
                 ),
               ],
         title: searching
             ? searchField()
             : Row(
                 children: [
-                  ChatAvatar(
-                    chat.title,
-                    group: chat.type == ChatType.group,
-                    avatar: chat.avatar,
-                    repo: repo,
-                    uid: chat.peerUid,
-                    roomId: chat.id,
-                    radius: 20,
-                  ),
+                  if (presence != null)
+                    StreamBuilder(
+                      stream: presence,
+                      builder: (_, s) => ChatAvatar(
+                        chat.title,
+                        group: false,
+                        online: s.data?.online == true,
+                        avatar: chat.avatar,
+                        repo: repo,
+                        uid: chat.peerUid,
+                        roomId: chat.id,
+                        radius: 18,
+                      ),
+                    )
+                  else
+                    ChatAvatar(
+                      chat.title,
+                      group: chat.type == ChatType.group,
+                      avatar: chat.avatar,
+                      repo: repo,
+                      uid: chat.peerUid,
+                      roomId: chat.id,
+                      radius: 18,
+                    ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
                       children: [
                         StreamBuilder(
                           stream: conversationName,
                           builder: (_, s) => Row(
                             children: [
                               if (prefs['pinned'] == true)
-                                const Padding(
-                                  padding: EdgeInsets.only(right: 4),
+                                Padding(
+                                  padding: const EdgeInsets.only(right: 4),
                                   child: Icon(
                                     PhosphorIconsFill.pushPin,
-                                    size: 14,
+                                    size: 13,
+                                    color: colors.primary,
                                     semanticLabel: 'Đã ghim hội thoại',
                                   ),
                                 ),
@@ -384,8 +425,10 @@ class _ChatScreenState extends State<ChatScreen> {
                                       chat.title,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: Theme.of(context).textTheme.titleMedium
-                                      ?.copyWith(fontWeight: FontWeight.bold),
+                                  style: theme.textTheme.titleMedium?.copyWith(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w600,
+                                  ),
                                 ),
                               ),
                             ],
@@ -396,15 +439,26 @@ class _ChatScreenState extends State<ChatScreen> {
                             stream: presence,
                             builder: (_, s) {
                               final p = s.data;
+                              final isOnline = p?.online == true;
                               return Text(
                                 p == null
                                     ? 'Chat riêng'
-                                    : p.online
+                                    : isOnline
                                     ? 'Đang trực tuyến'
                                     : p.lastSeen == null
                                     ? 'Ngoại tuyến'
                                     : 'Hoạt động ${timeLabel(p.lastSeen!, full: true)}',
-                                style: Theme.of(context).textTheme.labelSmall,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  fontSize: 11.5,
+                                  color: isOnline
+                                      ? colors.primary
+                                      : colors.onSurfaceVariant,
+                                  fontWeight: isOnline
+                                      ? FontWeight.w600
+                                      : FontWeight.w400,
+                                ),
                               );
                             },
                           )
@@ -417,7 +471,12 @@ class _ChatScreenState extends State<ChatScreen> {
                                 count == 0
                                     ? 'Phòng thảo luận'
                                     : '$count thành viên',
-                                style: Theme.of(context).textTheme.labelSmall,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  fontSize: 11.5,
+                                  color: colors.onSurfaceVariant,
+                                ),
                               );
                             },
                           ),
@@ -471,573 +530,737 @@ class _ChatScreenState extends State<ChatScreen> {
                       !cached &&
                       repo.online &&
                       !sending;
-                  return Column(
-                    children: [
-                      if (searching) searchControls(),
-                      if (!searching &&
-                          showCatchUp &&
-                          repo.online &&
-                          !cached &&
-                          !s.hasError)
-                        Material(
-                          color: colors.surfaceContainerLow,
-                          shape: Border(
-                            bottom: BorderSide(color: colors.outlineVariant),
+                  Widget thread(List<ChatTimelineActivity> activity) {
+                    final hasLiveContent =
+                        !cached && !s.hasError && data != null;
+                    final timelineEvents = hasLiveContent && !searching
+                        ? activity.where((entry) => !entry.due).toList()
+                        : const <ChatTimelineActivity>[];
+                    final canSummarize =
+                        !searching &&
+                        showCatchUp &&
+                        repo.online &&
+                        hasLiveContent;
+                    final pinnedMessages = meta.values
+                        .where((row) => fields(row)['pinned'] == true)
+                        .length;
+                    final attention = <_AttentionItem>[
+                      for (final entry in activity.reversed.where(
+                        (entry) => entry.due,
+                      ))
+                        (
+                          icon: PhosphorIconsRegular.alarm,
+                          label: entry.title,
+                          detail: entry.detail,
+                          onTap: () => openGroupBoard('reminders'),
+                        ),
+                      if (pinnedMessages > 0)
+                        (
+                          icon: PhosphorIconsRegular.pushPin,
+                          label: 'Tin nhắn đã ghim',
+                          detail: null,
+                          onTap: () => openGroupBoard('pins'),
+                        ),
+                      for (final entry in activity.reversed.where(
+                        (entry) => entry.pinned,
+                      ))
+                        (
+                          icon: entry.tab == 'polls'
+                              ? PhosphorIconsRegular.chartBar
+                              : PhosphorIconsRegular.pushPin,
+                          label: entry.detail ?? entry.title,
+                          detail: null,
+                          onTap: () => openActivity(entry),
+                        ),
+                      if (canSummarize)
+                        (
+                          icon: PhosphorIconsRegular.sparkle,
+                          label: 'Tóm tắt đoạn chat',
+                          detail: null,
+                          onTap: () => perform(() => openCatchUp(meta)),
+                        ),
+                    ];
+                    Widget activityTile(ChatTimelineActivity entry) =>
+                        ChatTimelineActivityTile(
+                          entry,
+                          onTap: entry.tab == null
+                              ? null
+                              : () => openActivity(entry),
+                        );
+                    return Column(
+                      children: [
+                        if (searching) searchControls(),
+                        if (!searching &&
+                            hasLiveContent &&
+                            attention.isNotEmpty)
+                          _ConversationAttention(
+                            items: attention,
+                            onDismissSummary: canSummarize
+                                ? () => setState(() => showCatchUp = false)
+                                : null,
                           ),
-                          child: ListTile(
-                            dense: true,
-                            leading: const Icon(PhosphorIconsRegular.sparkle),
-                            title: const Text('Tóm tắt đoạn chat'),
-                            subtitle: Text(
-                              unreadCount > 0
-                                  ? '$unreadLabel · Xem nhanh nội dung chính'
-                                  : 'Xem nhanh những tin mới trong cuộc trò chuyện',
+                        if (cached)
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 8,
                             ),
-                            trailing: IconButton(
-                              tooltip: 'Ẩn tóm tắt',
-                              icon: const Icon(
-                                PhosphorIconsRegular.x,
-                                size: 18,
-                              ),
-                              onPressed: () =>
-                                  setState(() => showCatchUp = false),
-                            ),
-                            onTap: () => perform(() => openCatchUp(meta)),
-                          ),
-                        ),
-                      if (cached)
-                        const ListTile(
-                          dense: true,
-                          leading: Icon(PhosphorIconsRegular.cloudSlash),
-                          title: Text('Ngoại tuyến · Đang xem tin đã lưu'),
-                        ),
-                      if (!searching && !cached && data != null && !s.hasError)
-                        ChatActivity(
-                          key: ValueKey(chat.id),
-                          repo: repo,
-                          cid: chat.id,
-                          clearedAt: prefs['clearedAt'] as int? ?? 0,
-                          onBoard: openGroupBoard,
-                        ),
-                      if (notice != null && !cached && !s.hasError)
-                        StreamBuilder(
-                          stream: notice,
-                          builder: (_, snap) {
-                            final text = fields(snap.data)['content'];
-                            return text is String
-                                ? Material(
-                                    color: colors.tertiaryContainer,
-                                    shape: Border(
-                                      bottom: BorderSide(
-                                        color: colors.outlineVariant,
-                                      ),
-                                    ),
-                                    child: ListTile(
-                                      dense: true,
-                                      leading: Icon(
-                                        PhosphorIconsRegular.pushPin,
-                                        color: colors.onTertiaryContainer,
-                                      ),
-                                      title: Text(
-                                        text,
-                                        maxLines: 3,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          color: colors.onTertiaryContainer,
-                                        ),
-                                      ),
-                                    ),
-                                  )
-                                : const SizedBox.shrink();
-                          },
-                        ),
-                      if (chat.type == ChatType.group &&
-                          !searching &&
-                          !cached &&
-                          !s.hasError)
-                        StreamBuilder(
-                          stream: groupPolls,
-                          builder: (_, snapshot) {
-                            final pinned =
-                                fields(snapshot.data).values
-                                    .map(fields)
-                                    .where((poll) => poll['pinned'] == true)
-                                    .toList()
-                                  ..sort(
-                                    (a, b) => (b['createdAt'] as int).compareTo(
-                                      a['createdAt'] as int,
-                                    ),
-                                  );
-                            if (pinned.isEmpty) return const SizedBox.shrink();
-                            return Material(
-                              color: colors.surfaceContainerLow,
-                              shape: Border(
+                            decoration: BoxDecoration(
+                              color: colors.secondaryContainer,
+                              border: Border(
                                 bottom: BorderSide(
                                   color: colors.outlineVariant,
                                 ),
                               ),
-                              child: ListTile(
-                                dense: true,
-                                leading: Icon(
-                                  PhosphorIconsRegular.chartBar,
-                                  color: colors.primary,
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  PhosphorIconsRegular.cloudSlash,
+                                  size: 16,
+                                  color: colors.onSecondaryContainer,
                                 ),
-                                title: Text(
-                                  pinned.first['text'] as String,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                                subtitle: const Text('Bình chọn đã ghim'),
-                                onTap: () => openGroupBoard('polls'),
-                              ),
-                            );
-                          },
-                        ),
-                      Expanded(
-                        child: s.hasError
-                            ? StatePanel(
-                                readableError(s.error),
-                                icon: PhosphorIconsRegular.lockSimple,
-                                action: TextButton(
-                                  onPressed: () => setState(
-                                    () => feed = repo.watchMessages(
-                                      chat.id,
-                                      chat.type,
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    'Ngoại tuyến · Đang xem tin đã lưu',
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: colors.onSecondaryContainer,
+                                      fontWeight: FontWeight.w500,
                                     ),
                                   ),
-                                  child: const Text('Thử lại'),
                                 ),
-                              )
-                            : data == null
-                            ? const Center(child: CircularProgressIndicator())
-                            : data.messages.isEmpty
-                            ? StatePanel(
-                                cached
-                                    ? 'Chưa có tin đã lưu trên thiết bị này.'
-                                    : 'Chưa có tin nhắn. Hãy bắt đầu cuộc thảo luận.',
-                              )
-                            : Builder(
-                                builder: (_) {
-                                  arrived(liveMessages);
-                                  final focused = focusedMessage != null;
-                                  final window = (
-                                    rows: timeline,
-                                    hasOlder:
-                                        !cached &&
-                                        !oldestReached &&
-                                        (data.mayHaveOlder ||
-                                            olderCursor != null),
-                                  );
-                                  return Stack(
-                                    children: [
-                                      GestureDetector(
-                                        behavior: HitTestBehavior.translucent,
-                                        onTap: () {
-                                          if (activeActionMessage != null) {
-                                            setState(
-                                              () => activeActionMessage = null,
+                              ],
+                            ),
+                          ),
+                        Expanded(
+                          child: s.hasError
+                              ? StatePanel(
+                                  readableError(s.error),
+                                  icon: PhosphorIconsRegular.lockSimple,
+                                  action: TextButton(
+                                    onPressed: () => setState(
+                                      () => feed = repo.watchMessages(
+                                        chat.id,
+                                        chat.type,
+                                      ),
+                                    ),
+                                    child: const Text('Thử lại'),
+                                  ),
+                                )
+                              : data == null
+                              ? const Center(child: CircularProgressIndicator())
+                              : timeline.isEmpty && timelineEvents.isNotEmpty
+                              ? ListView(
+                                  controller: scroll,
+                                  reverse: true,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                    vertical: 8,
+                                  ),
+                                  children: timelineEvents.reversed
+                                      .map(activityTile)
+                                      .toList(),
+                                )
+                              : timeline.isEmpty
+                              ? StatePanel(
+                                  cached
+                                      ? 'Chưa có tin đã lưu trên thiết bị này.'
+                                      : 'Chưa có tin nhắn. Hãy bắt đầu cuộc thảo luận.',
+                                )
+                              : Builder(
+                                  builder: (_) {
+                                    arrived(liveMessages);
+                                    final focused = focusedMessage != null;
+                                    final eventRows =
+                                        <int, List<ChatTimelineActivity>>{};
+                                    var nextMessage = 0;
+                                    for (final entry in timelineEvents) {
+                                      if (entry.time <
+                                              timeline.first.createdAt &&
+                                          (history != null ||
+                                              (data.mayHaveOlder &&
+                                                  !oldestReached))) {
+                                        continue;
+                                      }
+                                      while (nextMessage < timeline.length &&
+                                          timeline[nextMessage].createdAt <=
+                                              entry.time) {
+                                        nextMessage++;
+                                      }
+                                      (eventRows[nextMessage] ??= []).add(
+                                        entry,
+                                      );
+                                    }
+                                    final window = (
+                                      rows: timeline,
+                                      hasOlder:
+                                          !cached &&
+                                          !oldestReached &&
+                                          (data.mayHaveOlder ||
+                                              olderCursor != null),
+                                    );
+                                    return Stack(
+                                      children: [
+                                        GestureDetector(
+                                          behavior: HitTestBehavior.translucent,
+                                          onTap: () {
+                                            if (activeActionMessage != null) {
+                                              setState(
+                                                () =>
+                                                    activeActionMessage = null,
+                                              );
+                                            }
+                                          },
+                                          child: messageList(window, focused, (
+                                            i,
+                                          ) {
+                                            final m = timeline[i];
+                                            final own = m.senderId == repo.uid;
+                                            final stream = profiles.putIfAbsent(
+                                              m.senderId,
+                                              () => repo
+                                                  .value(
+                                                    profileReadPath(
+                                                      repo.uid,
+                                                      m.senderId,
+                                                    ),
+                                                  )
+                                                  .shareReplay(maxSize: 1),
                                             );
-                                          }
-                                        },
-                                        child: messageList(window, focused, (
-                                          i,
-                                        ) {
-                                          final m = timeline[i];
-                                          final own = m.senderId == repo.uid;
-                                          final stream = profiles.putIfAbsent(
-                                            m.senderId,
-                                            () => repo
-                                                .value(
-                                                  profileReadPath(
-                                                    repo.uid,
-                                                    m.senderId,
-                                                  ),
+                                            final currentDay =
+                                                DateTime.fromMillisecondsSinceEpoch(
+                                                  m.createdAt,
+                                                );
+                                            final prevDay = i > 0
+                                                ? DateTime.fromMillisecondsSinceEpoch(
+                                                    timeline[i - 1].createdAt,
+                                                  )
+                                                : null;
+                                            final nextDay =
+                                                i < timeline.length - 1
+                                                ? DateTime.fromMillisecondsSinceEpoch(
+                                                    timeline[i + 1].createdAt,
+                                                  )
+                                                : null;
+                                            final showDateDivider =
+                                                i == 0 ||
+                                                !DateUtils.isSameDay(
+                                                  prevDay,
+                                                  currentDay,
+                                                );
+                                            // Share a profile subscription through a single header per sender run.
+                                            final first =
+                                                i == 0 ||
+                                                timeline[i - 1].senderId !=
+                                                    m.senderId ||
+                                                !DateUtils.isSameDay(
+                                                  prevDay,
+                                                  currentDay,
+                                                ) ||
+                                                (m.createdAt -
+                                                            timeline[i - 1]
+                                                                .createdAt)
+                                                        .abs() >
+                                                    180000 ||
+                                                m.replyTo != null;
+                                            final lastInRun =
+                                                i == timeline.length - 1 ||
+                                                timeline[i + 1].senderId !=
+                                                    m.senderId ||
+                                                !DateUtils.isSameDay(
+                                                  currentDay,
+                                                  nextDay,
+                                                ) ||
+                                                (timeline[i + 1].createdAt -
+                                                            m.createdAt)
+                                                        .abs() >
+                                                    180000 ||
+                                                timeline[i + 1].replyTo != null;
+                                            final info = fields(meta[m.id]);
+                                            final marks = questionMarks(
+                                              fields(info['anchors']),
+                                              prefs,
+                                            );
+                                            final followers = fields(
+                                              info['followers'],
+                                            );
+                                            final answered =
+                                                info['answer'] != null;
+                                            final following =
+                                                followers[repo.uid] == true;
+                                            final target = timeline
+                                                .where(
+                                                  (row) => row.id == m.replyTo,
                                                 )
-                                                .shareReplay(maxSize: 1),
-                                          );
-                                          final currentDay =
-                                              DateTime.fromMillisecondsSinceEpoch(
-                                                m.createdAt,
-                                              );
-                                          final prevDay = i > 0
-                                              ? DateTime.fromMillisecondsSinceEpoch(
-                                                  timeline[i - 1].createdAt,
-                                                )
-                                              : null;
-                                          final nextDay =
-                                              i < timeline.length - 1
-                                              ? DateTime.fromMillisecondsSinceEpoch(
-                                                  timeline[i + 1].createdAt,
-                                                )
-                                              : null;
-                                          final showDateDivider =
-                                              i == 0 ||
-                                              !DateUtils.isSameDay(
-                                                prevDay,
-                                                currentDay,
-                                              );
-                                          // Share a profile subscription through a single header per sender run.
-                                          final first =
-                                              i == 0 ||
-                                              timeline[i - 1].senderId !=
-                                                  m.senderId ||
-                                              !DateUtils.isSameDay(
-                                                prevDay,
-                                                currentDay,
-                                              ) ||
-                                              (m.createdAt -
-                                                          timeline[i - 1]
-                                                              .createdAt)
-                                                      .abs() >
-                                                  180000 ||
-                                              m.replyTo != null;
-                                          final lastInRun =
-                                              i == timeline.length - 1 ||
-                                              timeline[i + 1].senderId !=
-                                                  m.senderId ||
-                                              !DateUtils.isSameDay(
-                                                currentDay,
-                                                nextDay,
-                                              ) ||
-                                              (timeline[i + 1].createdAt -
-                                                          m.createdAt)
-                                                      .abs() >
-                                                  180000 ||
-                                              timeline[i + 1].replyTo != null;
-                                          final info = fields(meta[m.id]);
-                                          final marks = questionMarks(
-                                            fields(info['anchors']),
-                                            prefs,
-                                          );
-                                          final followers = fields(
-                                            info['followers'],
-                                          );
-                                          final answered =
-                                              info['answer'] != null;
-                                          final following =
-                                              followers[repo.uid] == true;
-                                          final target = timeline
-                                              .where(
-                                                (row) => row.id == m.replyTo,
-                                              )
-                                              .firstOrNull;
-                                          final olderTarget =
-                                              target == null && !cached
-                                              ? watchVisibleReplySource(
-                                                  m.replyTo,
-                                                  prefs,
-                                                )
-                                              : null;
-                                          final reactions = fields(
-                                            info['reactions'],
-                                          );
-                                          final selecting =
-                                              selectedMessages.isNotEmpty;
-                                          final replyBlock =
-                                              (m.replyTo != null ||
-                                                  (chat.type ==
-                                                          ChatType.group &&
-                                                      !cached &&
-                                                      (target != null ||
-                                                          olderTarget != null)))
-                                              ? InkWell(
-                                                  borderRadius:
-                                                      BorderRadius.circular(8),
-                                                  onTap: m.replyTo == null
-                                                      ? null
-                                                      : () => perform(
-                                                          () => m.anchor != null
-                                                              ? openAnchorSource(
-                                                                  m,
-                                                                )
-                                                              : jumpToOriginal(
-                                                                  m.replyTo!,
-                                                                  timeline,
-                                                                ),
+                                                .firstOrNull;
+                                            final olderTarget =
+                                                target == null && !cached
+                                                ? watchVisibleReplySource(
+                                                    m.replyTo,
+                                                    prefs,
+                                                  )
+                                                : null;
+                                            final reactions = fields(
+                                              info['reactions'],
+                                            );
+                                            final selecting =
+                                                selectedMessages.isNotEmpty;
+                                            final outgoingBubble =
+                                                own &&
+                                                !m.recalled &&
+                                                m.id != focusedMessage &&
+                                                !const {
+                                                  'image',
+                                                  'sticker',
+                                                  'file',
+                                                }.contains(m.kind);
+                                            final quoteBg = outgoingBubble
+                                                ? Colors.white.withValues(
+                                                    alpha: isDark ? 0.08 : 0.14,
+                                                  )
+                                                : colors.surfaceContainer;
+                                            final quoteBar = outgoingBubble
+                                                ? (isDark
+                                                      ? colors.primary
+                                                      : Colors.white.withValues(
+                                                          alpha: 0.78,
+                                                        ))
+                                                : colors.primary;
+                                            final quoteFg = outgoingBubble
+                                                ? (isDark
+                                                      ? colors
+                                                            .onPrimaryContainer
+                                                      : Colors.white.withValues(
+                                                          alpha: 0.92,
+                                                        ))
+                                                : colors.onSurfaceVariant;
+                                            final replyBlock =
+                                                (m.replyTo != null ||
+                                                    (chat.type ==
+                                                            ChatType.group &&
+                                                        !cached &&
+                                                        (target != null ||
+                                                            olderTarget !=
+                                                                null)))
+                                                ? InkWell(
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                          10,
                                                         ),
-                                                  child: Container(
-                                                    padding:
-                                                        const EdgeInsets.symmetric(
-                                                          horizontal: 8,
-                                                          vertical: 4,
-                                                        ),
-                                                    decoration: BoxDecoration(
-                                                      color: colors
-                                                          .surfaceContainerHigh,
+                                                    onTap: m.replyTo == null
+                                                        ? null
+                                                        : () => perform(
+                                                            () =>
+                                                                m.anchor != null
+                                                                ? openAnchorSource(
+                                                                    m,
+                                                                  )
+                                                                : jumpToOriginal(
+                                                                    m.replyTo!,
+                                                                    timeline,
+                                                                  ),
+                                                          ),
+                                                    child: ClipRRect(
                                                       borderRadius:
                                                           BorderRadius.circular(
-                                                            8,
+                                                            9,
                                                           ),
-                                                      border: Border(
-                                                        left: BorderSide(
-                                                          color: Theme.of(
-                                                            context,
-                                                          ).colorScheme.primary,
-                                                          width: 2,
+                                                      child: ColoredBox(
+                                                        color: quoteBg,
+                                                        child: Stack(
+                                                          children: [
+                                                            Padding(
+                                                              padding:
+                                                                  const EdgeInsets.fromLTRB(
+                                                                    11,
+                                                                    6,
+                                                                    10,
+                                                                    6,
+                                                                  ),
+                                                              child: Row(
+                                                                mainAxisSize:
+                                                                    MainAxisSize
+                                                                        .min,
+                                                                children: [
+                                                                  if (chat.type ==
+                                                                          ChatType
+                                                                              .group &&
+                                                                      !cached &&
+                                                                      (target !=
+                                                                              null ||
+                                                                          olderTarget !=
+                                                                              null))
+                                                                    StreamBuilder(
+                                                                      stream:
+                                                                          olderTarget,
+                                                                      initialData:
+                                                                          target,
+                                                                      builder: (_, snapshot) {
+                                                                        final source =
+                                                                            target ??
+                                                                            snapshot.data;
+                                                                        return source ==
+                                                                                    null ||
+                                                                                source.recalled
+                                                                            ? const SizedBox.shrink()
+                                                                            : Padding(
+                                                                                padding: const EdgeInsets.only(
+                                                                                  right: 6,
+                                                                                ),
+                                                                                child: replyMention(
+                                                                                  source,
+                                                                                  color: outgoingBubble ? quoteBar : colors.primary,
+                                                                                ),
+                                                                              );
+                                                                      },
+                                                                    ),
+                                                                  if (m.replyTo !=
+                                                                      null)
+                                                                    Flexible(
+                                                                      child: _MessageQuote(
+                                                                        replyLabel(
+                                                                          m,
+                                                                          target,
+                                                                          prefs,
+                                                                        ),
+                                                                        color:
+                                                                            quoteFg,
+                                                                      ),
+                                                                    ),
+                                                                ],
+                                                              ),
+                                                            ),
+                                                            Positioned(
+                                                              left: 0,
+                                                              top: 0,
+                                                              bottom: 0,
+                                                              width: 3,
+                                                              child: ColoredBox(
+                                                                color: quoteBar,
+                                                              ),
+                                                            ),
+                                                          ],
                                                         ),
                                                       ),
                                                     ),
-                                                    child: Row(
-                                                      mainAxisSize:
-                                                          MainAxisSize.min,
+                                                  )
+                                                : null;
+                                            final subIndent = own
+                                                ? const EdgeInsets.only(
+                                                    right: 14,
+                                                  )
+                                                : EdgeInsets.only(
+                                                    left:
+                                                        chat.type ==
+                                                            ChatType.group
+                                                        ? 52
+                                                        : 14,
+                                                    right: 14,
+                                                  );
+                                            final mediaCard =
+                                                !cached &&
+                                                    m.kind == 'image' &&
+                                                    !m.recalled
+                                                ? _ImagePreview(
+                                                    key: ValueKey(
+                                                      'img_${m.id}',
+                                                    ),
+                                                    repo: repo,
+                                                    cid: chat.id,
+                                                    message: m,
+                                                    onTap: () => perform(
+                                                      () => openAttachment(m),
+                                                    ),
+                                                  )
+                                                : null;
+                                            final isPinnedMsg =
+                                                info['pinned'] == true &&
+                                                !m.recalled;
+                                            final isMarkedMsg =
+                                                fields(
+                                                      prefs['marked'],
+                                                    )[m.id] ==
+                                                    true &&
+                                                !m.recalled;
+                                            final showQuestionCap =
+                                                m.kind == 'question' &&
+                                                (answered ||
+                                                    chat.type ==
+                                                        ChatType.group ||
+                                                    m.anchor?.type != 'text');
+                                            final hasMetaBadges =
+                                                isPinnedMsg ||
+                                                isMarkedMsg ||
+                                                showQuestionCap;
+                                            final bubble = Column(
+                                              crossAxisAlignment: own
+                                                  ? CrossAxisAlignment.end
+                                                  : CrossAxisAlignment.start,
+                                              children: [
+                                                if (hasMetaBadges)
+                                                  Padding(
+                                                    padding: subIndent.add(
+                                                      const EdgeInsets.only(
+                                                        bottom: 3,
+                                                      ),
+                                                    ),
+                                                    child: Wrap(
+                                                      spacing: 8,
+                                                      runSpacing: 2,
+                                                      alignment: own
+                                                          ? WrapAlignment.end
+                                                          : WrapAlignment.start,
                                                       children: [
-                                                        if (chat.type ==
-                                                                ChatType
-                                                                    .group &&
-                                                            !cached &&
-                                                            (target != null ||
-                                                                olderTarget !=
-                                                                    null))
-                                                          StreamBuilder(
-                                                            stream: olderTarget,
-                                                            initialData: target,
-                                                            builder: (_, snapshot) {
-                                                              final source =
-                                                                  target ??
-                                                                  snapshot.data;
-                                                              return source ==
-                                                                          null ||
-                                                                      source
-                                                                          .recalled
-                                                                  ? const SizedBox.shrink()
-                                                                  : Padding(
-                                                                      padding:
-                                                                          const EdgeInsets.only(
-                                                                            right:
-                                                                                6,
-                                                                          ),
-                                                                      child: replyMention(
-                                                                        source,
-                                                                      ),
-                                                                    );
-                                                            },
+                                                        if (showQuestionCap)
+                                                          _MessageCaption(
+                                                            answered
+                                                                ? PhosphorIconsFill
+                                                                      .checkCircle
+                                                                : PhosphorIconsRegular
+                                                                      .question,
+                                                            answered
+                                                                ? 'Đã chốt đáp án'
+                                                                : 'Câu hỏi đang mở',
+                                                            color: answered
+                                                                ? colors.primary
+                                                                : colors
+                                                                      .onSurfaceVariant,
                                                           ),
-                                                        if (m.replyTo != null)
-                                                          Flexible(
-                                                            child:
-                                                                _MessageQuote(
-                                                                  replyLabel(
-                                                                    m,
-                                                                    target,
-                                                                    prefs,
+                                                        if (isPinnedMsg)
+                                                          _MessageCaption(
+                                                            PhosphorIconsFill
+                                                                .pushPin,
+                                                            'Đã ghim',
+                                                            color:
+                                                                colors.primary,
+                                                          ),
+                                                        if (isMarkedMsg)
+                                                          _MessageCaption(
+                                                            PhosphorIconsFill
+                                                                .star,
+                                                            'Đã đánh dấu',
+                                                            semanticsLabel:
+                                                                'Đã đánh dấu riêng',
+                                                            color: isDark
+                                                                ? colors
+                                                                      .tertiary
+                                                                : const Color(
+                                                                    0xFFB45309,
                                                                   ),
+                                                          ),
+                                                      ],
+                                                    ),
+                                                  ),
+                                                MessageBubble(
+                                                  message: m,
+                                                  repo: cached ? null : repo,
+                                                  isGroup:
+                                                      chat.type ==
+                                                      ChatType.group,
+                                                  firstInGroup: first,
+                                                  showTime: lastInRun,
+                                                  replyHeader: replyBlock,
+                                                  mediaContent: mediaCard,
+                                                  onOpenAttachment:
+                                                      !cached &&
+                                                          !m.recalled &&
+                                                          m.kind == 'file'
+                                                      ? () => perform(
+                                                          () => openAttachment(
+                                                            m,
+                                                          ),
+                                                        )
+                                                      : null,
+                                                  highlighted:
+                                                      m.id == focusedMessage,
+                                                  searchTerm:
+                                                      m.id == focusedMessage &&
+                                                          searching
+                                                      ? searchInput.text.trim()
+                                                      : '',
+                                                  marks: marks.values,
+                                                  onAsk:
+                                                      enabled &&
+                                                          !m.recalled &&
+                                                          m.kind != 'image' &&
+                                                          m.kind != 'file'
+                                                      ? (anchor) =>
+                                                            startAnchoredQuestion(
+                                                              m,
+                                                              anchor,
+                                                              focusInput: false,
+                                                            )
+                                                      : null,
+                                                  nickname:
+                                                      (own
+                                                              ? prefs['selfName']
+                                                              : (m.senderId ==
+                                                                        chat.peerUid
+                                                                    ? prefs['nickname']
+                                                                    : null))
+                                                          as String?,
+                                                  own: own,
+                                                  showAuthor:
+                                                      chat.type ==
+                                                          ChatType.group &&
+                                                      first,
+                                                  profile:
+                                                      chat.type ==
+                                                              ChatType.group &&
+                                                          first &&
+                                                          !cached
+                                                      ? stream
+                                                      : null,
+                                                  fallback: own
+                                                      ? 'Bạn'
+                                                      : chat.peerUid ==
+                                                            m.senderId
+                                                      ? chat.title
+                                                      : 'Bạn học',
+                                                  onProfile: () =>
+                                                      Navigator.pushNamed(
+                                                        context,
+                                                        '/profile',
+                                                        arguments: m.senderId,
+                                                      ),
+                                                ),
+                                                if (marks.isNotEmpty &&
+                                                    !m.recalled &&
+                                                    !cached)
+                                                  Padding(
+                                                    padding: subIndent.add(
+                                                      const EdgeInsets.only(
+                                                        top: 4,
+                                                      ),
+                                                    ),
+                                                    child: Material(
+                                                      color: headerBg,
+                                                      shape: RoundedRectangleBorder(
+                                                        borderRadius:
+                                                            BorderRadius.circular(
+                                                              999,
+                                                            ),
+                                                        side: BorderSide(
+                                                          color: colors
+                                                              .outlineVariant,
+                                                        ),
+                                                      ),
+                                                      clipBehavior:
+                                                          Clip.antiAlias,
+                                                      child: InkWell(
+                                                        onTap: () => perform(
+                                                          () =>
+                                                              m.kind == 'image'
+                                                              ? openImageQuestions(
+                                                                  m,
+                                                                )
+                                                              : openTextQuestions(
+                                                                  m,
+                                                                ),
+                                                        ),
+                                                        child: Padding(
+                                                          padding:
+                                                              const EdgeInsets.symmetric(
+                                                                horizontal: 10,
+                                                                vertical: 5,
+                                                              ),
+                                                          child: Row(
+                                                            mainAxisSize:
+                                                                MainAxisSize
+                                                                    .min,
+                                                            children: [
+                                                              Icon(
+                                                                PhosphorIconsRegular
+                                                                    .mapPin,
+                                                                size: 14,
+                                                                color: colors
+                                                                    .primary,
+                                                              ),
+                                                              const SizedBox(
+                                                                width: 5,
+                                                              ),
+                                                              Text(
+                                                                '${marks.length} câu hỏi tại đây',
+                                                                style: theme
+                                                                    .textTheme
+                                                                    .labelSmall
+                                                                    ?.copyWith(
+                                                                      fontSize:
+                                                                          12,
+                                                                      color: colors
+                                                                          .primary,
+                                                                      fontWeight:
+                                                                          FontWeight
+                                                                              .w600,
+                                                                    ),
+                                                              ),
+                                                            ],
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                if (m.kind == 'question' &&
+                                                    !m.recalled &&
+                                                    !cached)
+                                                  Padding(
+                                                    padding: subIndent.add(
+                                                      const EdgeInsets.only(
+                                                        top: 5,
+                                                      ),
+                                                    ),
+                                                    child: Wrap(
+                                                      spacing: 8,
+                                                      runSpacing: 4,
+                                                      crossAxisAlignment:
+                                                          WrapCrossAlignment
+                                                              .center,
+                                                      children: [
+                                                        if (!own)
+                                                          _FollowQuestionButton(
+                                                            key: ValueKey(m.id),
+                                                            repo: repo,
+                                                            cid: chat.id,
+                                                            mid: m.id,
+                                                            following:
+                                                                following,
+                                                            enabled: enabled,
+                                                          ),
+                                                        if (followers
+                                                            .isNotEmpty)
+                                                          Text(
+                                                            '${followers.length} bạn cũng thắc mắc',
+                                                            style: theme
+                                                                .textTheme
+                                                                .bodySmall
+                                                                ?.copyWith(
+                                                                  fontSize: 12,
+                                                                  color: colors
+                                                                      .onSurfaceVariant,
                                                                 ),
                                                           ),
                                                       ],
                                                     ),
                                                   ),
-                                                )
-                                              : null;
-                                          final subIndent = own
-                                              ? const EdgeInsets.only(right: 12)
-                                              : EdgeInsets.only(
-                                                  left:
-                                                      chat.type ==
-                                                          ChatType.group
-                                                      ? 50
-                                                      : 12,
-                                                  right: 12,
-                                                );
-                                          final mediaCard =
-                                              !cached &&
-                                                  m.kind == 'image' &&
-                                                  !m.recalled
-                                              ? _ImagePreview(
-                                                  key: ValueKey('img_${m.id}'),
-                                                  repo: repo,
-                                                  cid: chat.id,
-                                                  message: m,
-                                                  onTap: () => perform(
-                                                    () => openAttachment(m),
-                                                  ),
-                                                )
-                                              : null;
-                                          final bubble = Column(
-                                            crossAxisAlignment: own
-                                                ? CrossAxisAlignment.end
-                                                : CrossAxisAlignment.start,
-                                            children: [
-                                              if (m.kind == 'question')
-                                                Padding(
-                                                  padding: subIndent,
-                                                  child: _MessageCaption(
-                                                    answered
-                                                        ? Icons
-                                                              .check_circle_outline
-                                                        : PhosphorIconsRegular
-                                                              .question,
-                                                    answered
-                                                        ? 'Đã chốt đáp án'
-                                                        : 'Câu hỏi đang mở',
-                                                  ),
-                                                ),
-                                              if (info['pinned'] == true &&
-                                                  !m.recalled)
-                                                Padding(
-                                                  padding: subIndent,
-                                                  child: const _MessageCaption(
-                                                    PhosphorIconsRegular
-                                                        .pushPin,
-                                                    'Đã ghim',
-                                                  ),
-                                                ),
-                                              if (fields(
-                                                        prefs['marked'],
-                                                      )[m.id] ==
-                                                      true &&
-                                                  !m.recalled)
-                                                Padding(
-                                                  padding: subIndent,
-                                                  child: const Icon(
-                                                    PhosphorIconsFill.star,
-                                                    size: 18,
-                                                    semanticLabel:
-                                                        'Đã đánh dấu riêng',
-                                                  ),
-                                                ),
-                                              MessageBubble(
-                                                message: m,
-                                                repo: cached ? null : repo,
-                                                isGroup:
-                                                    chat.type == ChatType.group,
-                                                showTime: lastInRun,
-                                                replyHeader: replyBlock,
-                                                mediaContent: mediaCard,
-                                                highlighted:
-                                                    m.id == focusedMessage,
-                                                searchTerm:
-                                                    m.id == focusedMessage &&
-                                                        searching
-                                                    ? searchInput.text.trim()
-                                                    : '',
-                                                marks: marks.values,
-                                                onAsk:
-                                                    enabled &&
-                                                        !m.recalled &&
-                                                        m.kind != 'image' &&
-                                                        m.kind != 'file'
-                                                    ? (anchor) =>
-                                                          startAnchoredQuestion(
-                                                            m,
-                                                            anchor,
-                                                            focusInput: false,
-                                                          )
-                                                    : null,
-                                                nickname:
-                                                    (own
-                                                            ? prefs['selfName']
-                                                            : (m.senderId ==
-                                                                      chat.peerUid
-                                                                  ? prefs['nickname']
-                                                                  : null))
-                                                        as String?,
-                                                own: own,
-                                                showAuthor:
-                                                    chat.type ==
-                                                        ChatType.group &&
-                                                    first,
-                                                profile:
-                                                    chat.type ==
-                                                            ChatType.group &&
-                                                        first &&
-                                                        !cached
-                                                    ? stream
-                                                    : null,
-                                                fallback: own
-                                                    ? 'Bạn'
-                                                    : chat.peerUid == m.senderId
-                                                    ? chat.title
-                                                    : 'Bạn học',
-                                                onProfile: () =>
-                                                    Navigator.pushNamed(
-                                                      context,
-                                                      '/profile',
-                                                      arguments: m.senderId,
+                                                if (!m.recalled &&
+                                                    reactions.values
+                                                        .whereType<String>()
+                                                        .isNotEmpty)
+                                                  Padding(
+                                                    padding: subIndent.add(
+                                                      const EdgeInsets.only(
+                                                        top: 4,
+                                                      ),
                                                     ),
-                                              ),
-                                              if (marks.isNotEmpty &&
-                                                  !m.recalled &&
-                                                  !cached)
-                                                Padding(
-                                                  padding: subIndent,
-                                                  child: TextButton.icon(
-                                                    onPressed: () => perform(
-                                                      () => m.kind == 'image'
-                                                          ? openImageQuestions(
-                                                              m,
-                                                            )
-                                                          : openTextQuestions(
-                                                              m,
-                                                            ),
-                                                    ),
-                                                    icon: const Icon(
-                                                      Icons
-                                                          .location_on_outlined,
-                                                    ),
-                                                    label: Text(
-                                                      '${marks.length} câu hỏi tại đây',
-                                                    ),
-                                                  ),
-                                                ),
-                                              if (m.kind == 'question' &&
-                                                  !m.recalled &&
-                                                  !cached)
-                                                Padding(
-                                                  padding: subIndent,
-                                                  child: Wrap(
-                                                    crossAxisAlignment:
-                                                        WrapCrossAlignment
-                                                            .center,
-                                                    children: [
-                                                      if (!own)
-                                                        TextButton.icon(
-                                                          onPressed: enabled
-                                                              ? () => perform(
-                                                                  () => repo
-                                                                      .followQuestion(
-                                                                        chat.id,
-                                                                        m.id,
-                                                                        !following,
-                                                                      ),
-                                                                )
-                                                              : null,
-                                                          icon: Icon(
-                                                            following
-                                                                ? Icons
-                                                                      .bookmark_added
-                                                                : Icons
-                                                                      .pan_tool_alt_outlined,
-                                                          ),
-                                                          label: Text(
-                                                            following
-                                                                ? 'Đang theo dõi'
-                                                                : 'Thắc mắc',
-                                                          ),
-                                                        ),
-                                                      if (followers.isNotEmpty)
-                                                        Text(
-                                                          '${followers.length} bạn cũng thắc mắc',
-                                                        ),
-                                                    ],
-                                                  ),
-                                                ),
-                                              if ((!m.recalled &&
-                                                      reactions.values
-                                                          .whereType<String>()
-                                                          .isNotEmpty) ||
-                                                  (!cached &&
-                                                      !m.recalled &&
-                                                      m.kind == 'file'))
-                                                Padding(
-                                                  padding: subIndent,
-                                                  child: Wrap(
-                                                    spacing: 4,
-                                                    runSpacing: 4,
-                                                    crossAxisAlignment:
-                                                        WrapCrossAlignment
-                                                            .center,
-                                                    children: [
-                                                      if (!m.recalled)
+                                                    child: Wrap(
+                                                      spacing: 4,
+                                                      runSpacing: 4,
+                                                      crossAxisAlignment:
+                                                          WrapCrossAlignment
+                                                              .center,
+                                                      children: [
                                                         for (final emoji
                                                             in reactions.values
                                                                 .whereType<
@@ -1054,327 +1277,465 @@ class _ChatScreenState extends State<ChatScreen> {
                                                                 )
                                                                 .length,
                                                           ),
-                                                      if (!cached &&
-                                                          !m.recalled &&
-                                                          m.kind == 'file')
-                                                        TextButton.icon(
-                                                          onPressed: () => perform(
-                                                            () =>
-                                                                openAttachment(
-                                                                  m,
-                                                                ),
-                                                          ),
-                                                          icon: const Icon(
-                                                            PhosphorIconsRegular
-                                                                .downloadSimple,
-                                                          ),
-                                                          label: const Text(
-                                                            'Tải tệp',
-                                                          ),
-                                                        ),
-                                                    ],
+                                                      ],
+                                                    ),
+                                                  ),
+                                              ],
+                                            );
+                                            final rowWidget = Semantics(
+                                              key: ValueKey(m.id),
+                                              container: true,
+                                              explicitChildNodes: true,
+                                              label: 'Tin nhắn ${m.content}',
+                                              value: timeLabel(
+                                                m.createdAt,
+                                                full: true,
+                                              ),
+                                              child: _MessageActions(
+                                                key: m.id == focusedMessage
+                                                    ? focusRow
+                                                    : ValueKey(m.id),
+                                                own: own,
+                                                alignStart: false,
+                                                expanded:
+                                                    activeActionMessage == m.id,
+                                                onToggleExpanded: () => setState(
+                                                  () => activeActionMessage =
+                                                      activeActionMessage ==
+                                                          m.id
+                                                      ? null
+                                                      : m.id,
+                                                ),
+                                                onDismissExpanded: () {
+                                                  if (activeActionMessage ==
+                                                      m.id) {
+                                                    setState(
+                                                      () =>
+                                                          activeActionMessage =
+                                                              null,
+                                                    );
+                                                  }
+                                                },
+                                                enabled: enabled,
+                                                recalled: m.recalled,
+                                                onReply: () => startReply(m),
+                                                onForward: () => perform(
+                                                  () => forwardSelected([m]),
+                                                ),
+                                                onReact: (emoji) => perform(
+                                                  () => repo.write(
+                                                    'interactions/${chat.id}/${m.id}/reactions/${repo.uid}',
+                                                    reactions[repo.uid] == emoji
+                                                        ? null
+                                                        : emoji,
                                                   ),
                                                 ),
-                                            ],
-                                          );
-                                          final rowWidget = Semantics(
-                                            key: ValueKey(m.id),
-                                            container: true,
-                                            explicitChildNodes: true,
-                                            label: 'Tin nhắn ${m.content}',
-                                            child: _MessageActions(
-                                              key: m.id == focusedMessage
-                                                  ? focusRow
-                                                  : ValueKey(m.id),
-                                              own: own,
-                                              alignStart: false,
-                                              expanded:
-                                                  activeActionMessage == m.id,
-                                              onToggleExpanded: () => setState(
-                                                () => activeActionMessage =
-                                                    activeActionMessage == m.id
-                                                    ? null
-                                                    : m.id,
+                                                myReaction:
+                                                    reactions[repo.uid]
+                                                        as String?,
+                                                menu: olderTarget == null
+                                                    ? messageMenu(
+                                                        m,
+                                                        info,
+                                                        target,
+                                                      )
+                                                    : StreamBuilder(
+                                                        stream: olderTarget,
+                                                        builder:
+                                                            (_, snapshot) =>
+                                                                messageMenu(
+                                                                  m,
+                                                                  info,
+                                                                  snapshot.data,
+                                                                ),
+                                                      ),
+                                                selection: selecting
+                                                    ? Checkbox(
+                                                        semanticLabel:
+                                                            'Chọn tin nhắn ${m.content}',
+                                                        value: selectedMessages
+                                                            .containsKey(m.id),
+                                                        onChanged: (checked) =>
+                                                            setState(() {
+                                                              if (checked ==
+                                                                  true) {
+                                                                selectedMessages[m
+                                                                        .id] =
+                                                                    m;
+                                                              } else {
+                                                                selectedMessages
+                                                                    .remove(
+                                                                      m.id,
+                                                                    );
+                                                              }
+                                                            }),
+                                                      )
+                                                    : null,
+                                                child: bubble,
                                               ),
-                                              onDismissExpanded: () {
-                                                if (activeActionMessage ==
-                                                    m.id) {
-                                                  setState(
-                                                    () => activeActionMessage =
-                                                        null,
-                                                  );
-                                                }
-                                              },
-                                              enabled: enabled,
-                                              recalled: m.recalled,
-                                              onReply: () => startReply(m),
-                                              onForward: () => perform(
-                                                () => forwardSelected([m]),
+                                            );
+                                            final before =
+                                                eventRows[i] ??
+                                                const <ChatTimelineActivity>[];
+                                            final after =
+                                                i == timeline.length - 1
+                                                ? eventRows[timeline.length] ??
+                                                      const <
+                                                        ChatTimelineActivity
+                                                      >[]
+                                                : const <
+                                                    ChatTimelineActivity
+                                                  >[];
+                                            Widget withEvents(Widget child) =>
+                                                Column(
+                                                  key: ValueKey(m.id),
+                                                  children: [
+                                                    ...before.map(activityTile),
+                                                    child,
+                                                    ...after.map(activityTile),
+                                                  ],
+                                                );
+                                            if (!showDateDivider) {
+                                              return before.isEmpty &&
+                                                      after.isEmpty
+                                                  ? rowWidget
+                                                  : withEvents(rowWidget);
+                                            }
+                                            final now = DateTime.now();
+                                            final yesterday = now.subtract(
+                                              const Duration(days: 1),
+                                            );
+                                            final dayLabel =
+                                                DateUtils.isSameDay(
+                                                  currentDay,
+                                                  now,
+                                                )
+                                                ? 'Hôm nay'
+                                                : DateUtils.isSameDay(
+                                                    currentDay,
+                                                    yesterday,
+                                                  )
+                                                ? 'Hôm qua'
+                                                : '${currentDay.day}/${currentDay.month}/${currentDay.year}';
+                                            return withEvents(
+                                              Column(
+                                                key: ValueKey('day_${m.id}'),
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  Padding(
+                                                    padding:
+                                                        const EdgeInsets.symmetric(
+                                                          vertical: 10,
+                                                        ),
+                                                    child: Container(
+                                                      padding:
+                                                          const EdgeInsets.symmetric(
+                                                            horizontal: 11,
+                                                            vertical: 4,
+                                                          ),
+                                                      decoration: BoxDecoration(
+                                                        color: headerBg
+                                                            .withValues(
+                                                              alpha: 0.92,
+                                                            ),
+                                                        borderRadius:
+                                                            BorderRadius.circular(
+                                                              999,
+                                                            ),
+                                                        border: Border.all(
+                                                          color: colors
+                                                              .outlineVariant
+                                                              .withValues(
+                                                                alpha: 0.75,
+                                                              ),
+                                                        ),
+                                                      ),
+                                                      child: Text(
+                                                        dayLabel,
+                                                        style: theme
+                                                            .textTheme
+                                                            .labelSmall
+                                                            ?.copyWith(
+                                                              fontSize: 11.5,
+                                                              color: colors
+                                                                  .onSurfaceVariant,
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .w600,
+                                                            ),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                  rowWidget,
+                                                ],
                                               ),
-                                              onReact: (emoji) => perform(
-                                                () => repo.write(
-                                                  'interactions/${chat.id}/${m.id}/reactions/${repo.uid}',
-                                                  reactions[repo.uid] == emoji
-                                                      ? null
-                                                      : emoji,
+                                            );
+                                          }),
+                                        ),
+                                        if (!searching &&
+                                            (unreadCount > 0 ||
+                                                history != null ||
+                                                focused))
+                                          Positioned(
+                                            bottom: 10,
+                                            right: 12,
+                                            child: Material(
+                                              color: headerBg,
+                                              shape: StadiumBorder(
+                                                side: BorderSide(
+                                                  color: colors.outlineVariant,
                                                 ),
                                               ),
-                                              myReaction:
-                                                  reactions[repo.uid]
-                                                      as String?,
-                                              menu: olderTarget == null
-                                                  ? messageMenu(m, info, target)
-                                                  : StreamBuilder(
-                                                      stream: olderTarget,
-                                                      builder: (_, snapshot) =>
-                                                          messageMenu(
-                                                            m,
-                                                            info,
-                                                            snapshot.data,
-                                                          ),
-                                                    ),
-                                              selection: selecting
-                                                  ? Checkbox(
-                                                      semanticLabel:
-                                                          'Chọn tin nhắn ${m.content}',
-                                                      value: selectedMessages
-                                                          .containsKey(m.id),
-                                                      onChanged: (checked) =>
-                                                          setState(() {
-                                                            if (checked ==
-                                                                true) {
-                                                              selectedMessages[m
-                                                                      .id] =
-                                                                  m;
-                                                            } else {
-                                                              selectedMessages
-                                                                  .remove(m.id);
-                                                            }
-                                                          }),
-                                                    )
-                                                  : null,
-                                              child: bubble,
-                                            ),
-                                          );
-                                          if (!showDateDivider) {
-                                            return rowWidget;
-                                          }
-                                          final now = DateTime.now();
-                                          final yesterday = now.subtract(
-                                            const Duration(days: 1),
-                                          );
-                                          final dayLabel =
-                                              DateUtils.isSameDay(
-                                                currentDay,
-                                                now,
-                                              )
-                                              ? 'Hôm nay'
-                                              : DateUtils.isSameDay(
-                                                  currentDay,
-                                                  yesterday,
-                                                )
-                                              ? 'Hôm qua'
-                                              : '${currentDay.day}/${currentDay.month}/${currentDay.year}';
-                                          return Column(
-                                            key: ValueKey('day_${m.id}'),
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              Padding(
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                      vertical: 10,
-                                                    ),
-                                                child: Container(
+                                              elevation: 2,
+                                              clipBehavior: Clip.antiAlias,
+                                              child: InkWell(
+                                                onTap: jump,
+                                                child: Padding(
                                                   padding:
                                                       const EdgeInsets.symmetric(
                                                         horizontal: 12,
-                                                        vertical: 4,
+                                                        vertical: 8,
                                                       ),
-                                                  decoration: BoxDecoration(
-                                                    color: colors
-                                                        .surfaceContainerHighest
-                                                        .withValues(alpha: 0.7),
-                                                    borderRadius:
-                                                        BorderRadius.circular(
-                                                          999,
-                                                        ),
-                                                  ),
-                                                  child: Text(
-                                                    dayLabel,
-                                                    style: Theme.of(context)
-                                                        .textTheme
-                                                        .labelSmall
-                                                        ?.copyWith(
-                                                          color: colors
-                                                              .onSurfaceVariant,
-                                                          fontWeight:
-                                                              FontWeight.w600,
-                                                        ),
+                                                  child: Row(
+                                                    mainAxisSize:
+                                                        MainAxisSize.min,
+                                                    children: [
+                                                      Icon(
+                                                        PhosphorIconsRegular
+                                                            .arrowDown,
+                                                        size: 16,
+                                                        color: colors.primary,
+                                                      ),
+                                                      const SizedBox(width: 6),
+                                                      Text(
+                                                        !searching &&
+                                                                unreadCount > 0
+                                                            ? unreadLabel
+                                                            : 'Về cuối chat',
+                                                        style: theme
+                                                            .textTheme
+                                                            .labelMedium
+                                                            ?.copyWith(
+                                                              color: colors
+                                                                  .primary,
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .w600,
+                                                            ),
+                                                      ),
+                                                    ],
                                                   ),
                                                 ),
                                               ),
-                                              rowWidget,
-                                            ],
-                                          );
-                                        }),
-                                      ),
-                                      if (!searching &&
-                                          (unreadCount > 0 ||
-                                              history != null ||
-                                              focused))
-                                        Positioned(
-                                          bottom: 8,
-                                          right: 12,
-                                          child: FilledButton.tonalIcon(
-                                            onPressed: jump,
-                                            icon: const Icon(
-                                              PhosphorIconsRegular.arrowDown,
-                                            ),
-                                            label: Text(
-                                              !searching && unreadCount > 0
-                                                  ? unreadLabel
-                                                  : 'Về cuối chat',
                                             ),
                                           ),
+                                      ],
+                                    );
+                                  },
+                                ),
+                        ),
+                        if (selectedMessages.isEmpty &&
+                            (replying != null || question))
+                          Container(
+                            padding: const EdgeInsets.fromLTRB(12, 8, 6, 8),
+                            decoration: BoxDecoration(
+                              color: headerBg,
+                              border: Border(
+                                top: BorderSide(color: colors.outlineVariant),
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 3,
+                                  height: 34,
+                                  decoration: BoxDecoration(
+                                    color: colors.primary,
+                                    borderRadius: BorderRadius.circular(2),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Icon(
+                                            replying == null
+                                                ? PhosphorIconsRegular.question
+                                                : PhosphorIconsRegular.quotes,
+                                            size: 14,
+                                            color: colors.primary,
+                                          ),
+                                          const SizedBox(width: 5),
+                                          Text(
+                                            replying == null
+                                                ? 'Đặt câu hỏi cho sổ đáp án'
+                                                : chat.type == ChatType.group
+                                                ? 'Trả lời'
+                                                : 'Trả lời tin nhắn',
+                                            style: theme.textTheme.labelSmall
+                                                ?.copyWith(
+                                                  color: colors.primary,
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                          ),
+                                          if (chat.type == ChatType.group &&
+                                              replying != null) ...[
+                                            const SizedBox(width: 5),
+                                            Flexible(
+                                              child: replyMention(replying!),
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                                      if (replying != null)
+                                        Text(
+                                          draftAnchor != null
+                                              ? anchorPrompt(
+                                                  replying!,
+                                                  draftAnchor!,
+                                                )
+                                              : replying!.content,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: theme.textTheme.bodySmall
+                                              ?.copyWith(
+                                                color: colors.onSurfaceVariant,
+                                              ),
                                         ),
                                     ],
-                                  );
-                                },
-                              ),
-                      ),
-                      if (selectedMessages.isEmpty &&
-                          (replying != null || question))
-                        ListTile(
-                          dense: true,
-                          leading: Icon(
-                            replying == null
-                                ? PhosphorIconsRegular.question
-                                : PhosphorIconsRegular.quotes,
-                          ),
-                          title: Text(
-                            draftAnchor != null
-                                ? anchorPrompt(replying!, draftAnchor!)
-                                : replying != null
-                                ? replying!.content
-                                : 'Đặt câu hỏi cho sổ đáp án',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          subtitle:
-                              chat.type == ChatType.group && replying != null
-                              ? replyMention(replying!)
-                              : null,
-                          trailing: IconButton(
-                            tooltip: 'Bỏ trích dẫn hoặc câu hỏi',
-                            icon: const Icon(PhosphorIconsRegular.x),
-                            onPressed: () => setState(() {
-                              replying = null;
-                              draftAnchor = null;
-                              question = false;
-                            }),
-                          ),
-                        ),
-                      if (error != null)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 16),
-                          child: Text(
-                            error!,
-                            style: TextStyle(color: colors.error),
-                          ),
-                        ),
-                      if (selectedMessages.isNotEmpty)
-                        selectionControls(enabled)
-                      else ...[
-                        if (speechListening || speechProcessing)
-                          speechStatusBar(colors),
-                        Container(
-                          padding: const EdgeInsets.fromLTRB(10, 8, 12, 10),
-                          decoration: BoxDecoration(
-                            color: colors.surfaceContainerLow,
-                            border: Border(
-                              top: BorderSide(color: colors.outlineVariant),
+                                  ),
+                                ),
+                                IconButton(
+                                  tooltip: 'Bỏ trích dẫn hoặc câu hỏi',
+                                  icon: const Icon(
+                                    PhosphorIconsRegular.x,
+                                    size: 18,
+                                  ),
+                                  onPressed: () => setState(() {
+                                    replying = null;
+                                    draftAnchor = null;
+                                    question = false;
+                                  }),
+                                ),
+                              ],
                             ),
                           ),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.center,
-                            children: [
-                              PopupMenuButton<String>(
-                                enabled: enabled,
-                                tooltip: 'Thêm vào tin nhắn',
-                                icon: const Icon(PhosphorIconsRegular.plus),
-                                onSelected: (v) =>
-                                    perform(() => composeTool(v)),
-                                itemBuilder: (_) => [
-                                  const PopupMenuItem(
-                                    value: 'question',
-                                    child: Text('Đặt câu hỏi học tập'),
-                                  ),
-                                  const PopupMenuItem(
-                                    value: 'stickers',
-                                    child: Text('Bộ sticker'),
-                                  ),
-                                  const PopupMenuItem(
-                                    value: 'file',
-                                    child: Text(
-                                      'Gửi tệp hoặc ảnh · tối đa 1 MiB',
-                                    ),
-                                  ),
-                                  const PopupMenuItem(
-                                    value: 'poll',
-                                    child: Text('Tạo bình chọn'),
-                                  ),
-                                  const PopupMenuItem(
-                                    value: 'note',
-                                    child: Text('Viết ghi chú'),
-                                  ),
-                                  const PopupMenuItem(
-                                    value: 'reminder',
-                                    child: Text('Tạo nhắc hẹn'),
-                                  ),
-                                ],
+                        if (error != null)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+                            child: Text(
+                              error!,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: colors.error,
                               ),
-                              Expanded(
-                                child: composerField(
-                                  data != null && !s.hasError,
-                                  enabled,
-                                  cached,
-                                ),
-                              ),
-                              const SizedBox(width: 4),
-                              speechMicButton(
-                                data != null && !s.hasError && !sending,
-                                colors,
-                              ),
-                              const SizedBox(width: 4),
-                              ValueListenableBuilder(
-                                valueListenable: input,
-                                builder: (_, value, _) => IconButton.filled(
-                                  tooltip: 'Gửi tin nhắn',
-                                  style: IconButton.styleFrom(
-                                    backgroundColor: colors.primary,
-                                    foregroundColor: colors.onPrimary,
-                                  ),
-                                  onPressed:
-                                      enabled && value.text.trim().isNotEmpty
-                                      ? send
-                                      : null,
-                                  icon: sending
-                                      ? const SizedBox.square(
-                                          dimension: 20,
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 2,
-                                          ),
-                                        )
-                                      : const Icon(
-                                          PhosphorIconsFill.paperPlaneRight,
-                                        ),
-                                ),
-                              ),
-                            ],
+                            ),
                           ),
-                        ),
+                        if (selectedMessages.isNotEmpty)
+                          selectionControls(enabled)
+                        else ...[
+                          if (speechListening || speechProcessing)
+                            speechStatusBar(colors),
+                          Container(
+                            padding: const EdgeInsets.fromLTRB(8, 8, 10, 9),
+                            decoration: BoxDecoration(
+                              color: headerBg,
+                              border: Border(
+                                top: BorderSide(
+                                  color: colors.outlineVariant.withValues(
+                                    alpha: 0.85,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              children: [
+                                IconButton(
+                                  tooltip: 'Thêm vào tin nhắn',
+                                  onPressed: enabled
+                                      ? openAttachmentTools
+                                      : null,
+                                  color: colors.primary,
+                                  icon: const Icon(
+                                    PhosphorIconsRegular.plusCircle,
+                                    size: 24,
+                                  ),
+                                ),
+                                Expanded(
+                                  child: composerField(
+                                    data != null && !s.hasError,
+                                    enabled,
+                                    cached,
+                                  ),
+                                ),
+                                const SizedBox(width: 2),
+                                speechMicButton(
+                                  data != null && !s.hasError && !sending,
+                                  colors,
+                                ),
+                                ValueListenableBuilder(
+                                  valueListenable: input,
+                                  builder: (_, value, _) {
+                                    final canSend =
+                                        enabled && value.text.trim().isNotEmpty;
+                                    return canSend || sending
+                                        ? IconButton.filled(
+                                            tooltip: 'Gửi tin nhắn',
+                                            style: IconButton.styleFrom(
+                                              minimumSize: const Size(42, 42),
+                                              backgroundColor: colors.primary,
+                                              foregroundColor: colors.onPrimary,
+                                            ),
+                                            onPressed: canSend ? send : null,
+                                            icon: sending
+                                                ? const SizedBox.square(
+                                                    dimension: 18,
+                                                    child:
+                                                        CircularProgressIndicator(
+                                                          strokeWidth: 2,
+                                                        ),
+                                                  )
+                                                : const Icon(
+                                                    PhosphorIconsFill
+                                                        .paperPlaneRight,
+                                                    size: 19,
+                                                  ),
+                                          )
+                                        : IconButton(
+                                            tooltip: 'Gửi tin nhắn',
+                                            onPressed: null,
+                                            icon: Icon(
+                                              PhosphorIconsRegular
+                                                  .paperPlaneRight,
+                                              size: 21,
+                                              color: colors.onSurfaceVariant
+                                                  .withValues(alpha: 0.45),
+                                            ),
+                                          );
+                                  },
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ],
-                    ],
+                    );
+                  }
+
+                  if (cached || s.hasError || data == null) {
+                    return thread(const []);
+                  }
+                  return ChatActivity(
+                    key: ValueKey(chat.id),
+                    repo: repo,
+                    cid: chat.id,
+                    clearedAt: prefs['clearedAt'] as int? ?? 0,
+                    builder: thread,
                   );
                 },
               ),
@@ -1387,19 +1748,7 @@ class _ChatScreenState extends State<ChatScreen> {
     if (photo == null) return scaffold;
     return Stack(
       fit: StackFit.expand,
-      children: [
-        ColoredBox(color: colors.surface),
-        ExcludeSemantics(
-          child: Image.memory(
-            photo,
-            fit: BoxFit.cover,
-            color: colors.surface.withValues(alpha: 0.76),
-            colorBlendMode: BlendMode.srcOver,
-            errorBuilder: (_, _, _) => const SizedBox.shrink(),
-          ),
-        ),
-        scaffold,
-      ],
+      children: [ChatWallpaperImage(photo), scaffold],
     );
   }
 }
@@ -1414,10 +1763,12 @@ class MessageBubble extends StatelessWidget {
     required this.fallback,
     required this.onProfile,
     this.isGroup = false,
+    this.firstInGroup = true,
     this.showTime = true,
     this.showDivider = false,
     this.replyHeader,
     this.mediaContent,
+    this.onOpenAttachment,
     this.nickname,
     this.onAsk,
     this.marks = const [],
@@ -1426,9 +1777,10 @@ class MessageBubble extends StatelessWidget {
     this.repo,
   });
   final ChatMessage message;
-  final bool own, showAuthor, isGroup, showTime, showDivider;
+  final bool own, showAuthor, isGroup, firstInGroup, showTime, showDivider;
   final Widget? replyHeader;
   final Widget? mediaContent;
+  final VoidCallback? onOpenAttachment;
   final Stream<Object?>? profile;
   final String fallback;
   final String? nickname;
@@ -1442,64 +1794,202 @@ class MessageBubble extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) =>
-        _buildBubble(context, (constraints.maxWidth * 0.78).clamp(0.0, 540.0)),
+        _buildBubble(context, (constraints.maxWidth * 0.78).clamp(0.0, 520.0)),
   );
 
   Widget _buildBubble(BuildContext context, double maxBubbleWidth) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
-    final outgoing = own && !message.recalled && !highlighted;
+    final isImage = message.kind == 'image' && mediaContent != null;
+    final isSticker = message.kind == 'sticker' && !message.recalled;
+    final isFile = message.kind == 'file' && !message.recalled;
+    final isEmojiOnlySticker =
+        isSticker &&
+        message.content.runes.length <= 4 &&
+        !RegExp(r'[A-Za-z0-9\u00C0-\u1EF9]').hasMatch(message.content);
+    final media = isImage || isSticker || isFile;
+    final textHighlight = highlighted && !media;
+    final outgoing = own && !message.recalled && !highlighted && !media;
     final foreground = outgoing
         ? (isDark ? colors.onPrimaryContainer : colors.onPrimary)
-        : highlighted
+        : textHighlight
         ? colors.onTertiaryContainer
-        : null;
+        : colors.onSurface;
     final baseStyle = message.recalled
         ? theme.textTheme.bodyMedium?.copyWith(
             fontStyle: FontStyle.italic,
+            fontSize: 13.5,
             color: colors.onSurfaceVariant,
           )
-        : message.kind == 'sticker'
-        ? theme.textTheme.headlineMedium
-        : theme.textTheme.bodyLarge?.copyWith(height: 1.38, color: foreground);
+        : isEmojiOnlySticker
+        ? theme.textTheme.headlineLarge?.copyWith(fontSize: 32, height: 1.1)
+        : isSticker
+        ? theme.textTheme.titleMedium?.copyWith(
+            fontSize: 15.5,
+            fontWeight: FontWeight.w600,
+            color: colors.onPrimaryContainer,
+          )
+        : theme.textTheme.bodyLarge?.copyWith(
+            fontSize: 15,
+            height: 1.38,
+            color: foreground,
+          );
 
     final radius = own
         ? BorderRadius.only(
-            topLeft: const Radius.circular(16),
-            bottomLeft: const Radius.circular(16),
-            topRight: Radius.circular(showAuthor ? 16 : 6),
-            bottomRight: Radius.circular(showTime ? 16 : 6),
+            topLeft: const Radius.circular(18),
+            bottomLeft: const Radius.circular(18),
+            topRight: Radius.circular(firstInGroup ? 18 : 6),
+            bottomRight: Radius.circular(showTime ? 18 : 6),
           )
         : BorderRadius.only(
-            topRight: const Radius.circular(16),
-            bottomRight: const Radius.circular(16),
-            topLeft: Radius.circular(showAuthor ? 16 : 6),
-            bottomLeft: Radius.circular(showTime ? 16 : 6),
+            topRight: const Radius.circular(18),
+            bottomRight: const Radius.circular(18),
+            topLeft: Radius.circular(firstInGroup ? 18 : 6),
+            bottomLeft: Radius.circular(showTime ? 18 : 6),
+          );
+
+    final timeColor = outgoing || textHighlight
+        ? foreground.withValues(alpha: 0.78)
+        : colors.onSurfaceVariant;
+    final d = DateTime.fromMillisecondsSinceEpoch(message.createdAt);
+    final hm =
+        '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+    final timeWidget = Text(
+      hm,
+      style: theme.textTheme.labelSmall?.copyWith(
+        fontSize: 10.5,
+        color: isImage ? Colors.white : timeColor,
+      ),
+    );
+
+    final shortInline =
+        showTime &&
+        !message.recalled &&
+        !media &&
+        replyHeader == null &&
+        marks.isEmpty &&
+        !message.content.contains('\n') &&
+        message.content.length <= 20;
+
+    final fileBody = isFile
+        ? InkWell(
+            onTap: onOpenAttachment,
+            borderRadius: BorderRadius.circular(14),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AppIconBadge(
+                  icon: PhosphorIconsRegular.fileText,
+                  size: 38,
+                  iconSize: 20,
+                  radius: 10,
+                  backgroundColor: colors.primaryContainer,
+                  foregroundColor: colors.primary,
+                ),
+                const SizedBox(width: 10),
+                Flexible(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        message.content,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (onOpenAttachment != null) ...[
+                            Icon(
+                              PhosphorIconsRegular.downloadSimple,
+                              size: 13,
+                              color: colors.primary,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              'Tải tệp',
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                fontSize: 11.5,
+                                color: colors.primary,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                          if (onOpenAttachment != null && showTime)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 5,
+                              ),
+                              child: Text(
+                                '·',
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: colors.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                          if (showTime) timeWidget,
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          )
+        : null;
+
+    final bubbleColor = isEmojiOnlySticker
+        ? Colors.transparent
+        : textHighlight
+        ? colors.tertiaryContainer
+        : message.recalled
+        ? (isDark ? colors.surfaceContainer : colors.surfaceContainerLowest)
+        : isSticker
+        ? colors.primaryContainer.withValues(alpha: isDark ? 0.55 : 0.72)
+        : outgoing
+        ? (isDark ? colors.primaryContainer : colors.primary)
+        : (isDark ? colors.surfaceContainerLow : colors.surfaceContainerLowest);
+
+    final bubbleBorder = isEmojiOnlySticker
+        ? null
+        : textHighlight
+        ? Border.all(color: colors.tertiary, width: 1.5)
+        : isSticker
+        ? Border.all(color: colors.primary.withValues(alpha: 0.22))
+        : outgoing
+        ? (isDark
+              ? Border.all(color: colors.primary.withValues(alpha: 0.22))
+              : null)
+        : Border.all(
+            color: colors.outlineVariant.withValues(alpha: isDark ? 0.8 : 0.7),
           );
 
     final bubbleSurface = ConstrainedBox(
       constraints: BoxConstraints(maxWidth: maxBubbleWidth),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        padding: isImage
+            ? const EdgeInsets.all(3)
+            : isEmojiOnlySticker
+            ? const EdgeInsets.symmetric(horizontal: 6, vertical: 4)
+            : isFile
+            ? const EdgeInsets.fromLTRB(10, 10, 12, 10)
+            : const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
         decoration: BoxDecoration(
-          color: highlighted
-              ? colors.tertiaryContainer
-              : message.recalled
-              ? colors.surfaceContainerLow
-              : own
-              ? (isDark
-                    ? colors.primaryContainer
-                    : Color.alphaBlend(const Color(0x26000000), colors.primary))
-              : (isDark
-                    ? colors.surfaceContainerLow
-                    : colors.surfaceContainerLowest),
-          borderRadius: radius,
-          border: highlighted
-              ? Border.all(color: colors.tertiary, width: 1.5)
-              : message.recalled || !own
-              ? Border.all(color: colors.outlineVariant)
-              : null,
+          color: bubbleColor,
+          borderRadius: isEmojiOnlySticker
+              ? BorderRadius.circular(14)
+              : isImage
+              ? BorderRadius.circular(16)
+              : radius,
+          border: bubbleBorder,
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1509,9 +1999,53 @@ class MessageBubble extends StatelessWidget {
               replyHeader!,
               const SizedBox(height: 6),
             ],
-            if (mediaContent != null)
-              mediaContent!
-            else
+            if (isImage)
+              Stack(
+                children: [
+                  mediaContent!,
+                  if (showTime)
+                    Positioned(
+                      right: 6,
+                      bottom: 6,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.55),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: timeWidget,
+                      ),
+                    ),
+                ],
+              )
+            else if (fileBody != null)
+              fileBody
+            else if (shortInline)
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Flexible(
+                    child: _QuestionText(
+                      message.content,
+                      style: baseStyle,
+                      marks: message.recalled ? const [] : marks,
+                      searchTerm: searchTerm,
+                      onAsk: onAsk,
+                      askOnSelection: true,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 1),
+                    child: timeWidget,
+                  ),
+                ],
+              )
+            else ...[
               _QuestionText(
                 message.content,
                 style: baseStyle,
@@ -1520,26 +2054,7 @@ class MessageBubble extends StatelessWidget {
                 onAsk: onAsk,
                 askOnSelection: true,
               ),
-            if (showTime) ...[
-              const SizedBox(height: 4),
-              Builder(
-                builder: (_) {
-                  final d = DateTime.fromMillisecondsSinceEpoch(
-                    message.createdAt,
-                  );
-                  final hm =
-                      '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
-                  return Text(
-                    hm,
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      fontSize: 11,
-                      color:
-                          foreground?.withValues(alpha: 0.82) ??
-                          colors.onSurfaceVariant,
-                    ),
-                  );
-                },
-              ),
+              if (showTime) ...[const SizedBox(height: 3), timeWidget],
             ],
           ],
         ),
@@ -1550,7 +2065,7 @@ class MessageBubble extends StatelessWidget {
       return Padding(
         padding: EdgeInsets.fromLTRB(
           12,
-          showAuthor ? 8 : 2,
+          firstInGroup ? 8 : 2,
           12,
           showTime ? 4 : 1,
         ),
@@ -1574,6 +2089,7 @@ class MessageBubble extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.labelMedium?.copyWith(
+                      fontSize: 12,
                       fontWeight: FontWeight.w600,
                       color: colors.onSurfaceVariant,
                     ),
@@ -1588,7 +2104,7 @@ class MessageBubble extends StatelessWidget {
       return Padding(
         padding: EdgeInsets.fromLTRB(
           12,
-          showAuthor ? 8 : 2,
+          firstInGroup ? 8 : 2,
           12,
           showTime ? 4 : 1,
         ),
@@ -1602,7 +2118,7 @@ class MessageBubble extends StatelessWidget {
     return Padding(
       padding: EdgeInsets.fromLTRB(
         12,
-        showAuthor ? 8 : 2,
+        firstInGroup ? 8 : 2,
         12,
         showTime ? 4 : 1,
       ),

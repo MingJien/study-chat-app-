@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
+import '../../../core/widgets/app_surfaces.dart';
 import '../data/room_repository.dart';
 import '../domain/study_room_models.dart';
 import 'member_avatar.dart';
@@ -133,6 +134,7 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
     if (_locked) return;
     setState(() => _confirming = true);
     try {
+      final colors = Theme.of(context).colorScheme;
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
@@ -146,6 +148,10 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
               child: const Text('Hủy'),
             ),
             FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: colors.error,
+                foregroundColor: colors.onError,
+              ),
               onPressed: () => Navigator.pop(context, true),
               child: const Text('Xác nhận rời phòng'),
             ),
@@ -225,6 +231,11 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final cardBg = theme.brightness == Brightness.dark
+        ? colors.surfaceContainerLow
+        : colors.surfaceContainerLowest;
+
     return Scaffold(
       appBar: AppBar(title: const Text('Chi tiết phòng')),
       body: SafeArea(
@@ -262,241 +273,344 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
               theme.brightness,
               roomId: room.roomId,
             );
+            final membershipStatus = isOwner
+                ? 'Bạn là chủ phòng'
+                : member != null
+                ? 'Đã tham gia'
+                : (pending &&
+                          (invitation == null ||
+                              invitation.inviterId != room.ownerId))
+                ? 'Chờ duyệt'
+                : null;
 
             return ListView(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
               children: [
                 if (canViewNotice && pinnedNotice != null) ...[
                   PinnedNoticeBanner(
                     roomId: room.roomId,
                     repository: repository,
+                    actions: isOwner
+                        ? [
+                            TextButton.icon(
+                              style: TextButton.styleFrom(
+                                minimumSize: const Size(48, 40),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 4,
+                                ),
+                              ),
+                              onPressed: _locked
+                                  ? null
+                                  : () => _editPinnedNotice(pinnedNotice),
+                              icon: const Icon(
+                                PhosphorIconsRegular.pencilSimple,
+                                size: 16,
+                              ),
+                              label: const Text('Sửa ghim'),
+                            ),
+                            TextButton.icon(
+                              style: TextButton.styleFrom(
+                                minimumSize: const Size(48, 40),
+                                foregroundColor: colors.onSurfaceVariant,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 4,
+                                ),
+                              ),
+                              onPressed: _locked ? null : _clearPinnedNotice,
+                              icon: const Icon(
+                                PhosphorIconsRegular.pushPinSlash,
+                                size: 16,
+                              ),
+                              label: const Text('Bỏ ghim'),
+                            ),
+                          ]
+                        : const [],
                   ),
-                  if (isOwner) ...[
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 6,
-                      children: [
-                        OutlinedButton.icon(
-                          onPressed: _locked
-                              ? null
-                              : () => _editPinnedNotice(pinnedNotice),
-                          icon: const Icon(
-                            PhosphorIconsRegular.pencilSimple,
-                            size: 18,
-                          ),
-                          label: const Text('Sửa ghim'),
-                        ),
-                        TextButton.icon(
-                          onPressed: _locked ? null : _clearPinnedNotice,
-                          icon: const Icon(
-                            PhosphorIconsRegular.pushPin,
-                            size: 18,
-                          ),
-                          label: const Text('Bỏ ghim'),
-                        ),
-                      ],
-                    ),
-                  ],
                   const SizedBox(height: 12),
                 ],
                 Container(
-                  decoration: studyCommunityCardDecoration(theme),
-                  clipBehavior: Clip.antiAlias,
-                  child: IntrinsicHeight(
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Container(width: 4, color: palette.foregroundColor),
-                        Expanded(
-                          child: Padding(
-                            padding: const EdgeInsets.all(14),
+                  padding: const EdgeInsets.all(16),
+                  decoration: studyCommunityCardDecoration(
+                    theme,
+                    backgroundColor: cardBg,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          RoomPhotoAvatar(
+                            roomId: room.roomId,
+                            size: 48,
+                            borderRadius: 12,
+                            fallback: Container(
+                              width: 48,
+                              height: 48,
+                              decoration: BoxDecoration(
+                                color: palette.containerColor,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Icon(
+                                palette.icon,
+                                size: 22,
+                                color: palette.foregroundColor,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Row(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    RoomPhotoAvatar(
-                                      roomId: room.roomId,
-                                      size: 42,
-                                      borderRadius: 12,
-                                      fallback: Container(
-                                        width: 42,
-                                        height: 42,
-                                        decoration: BoxDecoration(
-                                          color: palette.containerColor,
-                                          borderRadius: BorderRadius.circular(
-                                            12,
-                                          ),
-                                        ),
-                                        child: Icon(
-                                          palette.icon,
-                                          size: 20,
-                                          color: palette.foregroundColor,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            room.roomName,
-                                            style: theme.textTheme.titleLarge
-                                                ?.copyWith(
-                                                  fontWeight: FontWeight.w700,
-                                                ),
-                                          ),
-                                          if (room.subject.isNotEmpty) ...[
-                                            const SizedBox(height: 6),
-                                            Wrap(
-                                              spacing: 6,
-                                              runSpacing: 4,
-                                              crossAxisAlignment:
-                                                  WrapCrossAlignment.center,
-                                              children: [
-                                                Text(
-                                                  'Môn học:',
-                                                  style: theme
-                                                      .textTheme
-                                                      .labelMedium
-                                                      ?.copyWith(
-                                                        color: theme
-                                                            .colorScheme
-                                                            .onSurfaceVariant,
-                                                      ),
-                                                ),
-                                                Container(
-                                                  padding:
-                                                      const EdgeInsets.symmetric(
-                                                        horizontal: 10,
-                                                        vertical: 3,
-                                                      ),
-                                                  decoration: BoxDecoration(
-                                                    color:
-                                                        palette.containerColor,
-                                                    borderRadius:
-                                                        BorderRadius.circular(
-                                                          999,
-                                                        ),
-                                                  ),
-                                                  child: Text(
-                                                    room.subject,
-                                                    style: theme
-                                                        .textTheme
-                                                        .labelMedium
-                                                        ?.copyWith(
-                                                          color: palette
-                                                              .foregroundColor,
-                                                          fontWeight:
-                                                              FontWeight.w700,
-                                                        ),
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          ],
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                if (room.description.isNotEmpty) ...[
-                                  const SizedBox(height: 10),
-                                  Text(
-                                    'Mô tả',
-                                    style: theme.textTheme.labelMedium
-                                        ?.copyWith(
-                                          color: theme
-                                              .colorScheme
-                                              .onSurfaceVariant,
-                                          fontWeight: FontWeight.w600,
-                                        ),
+                                Text(
+                                  room.roomName,
+                                  style: theme.textTheme.titleLarge?.copyWith(
+                                    fontWeight: FontWeight.w600,
                                   ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    room.description,
-                                    style: theme.textTheme.bodyMedium,
+                                ),
+                                if (room.subject.isNotEmpty ||
+                                    membershipStatus != null) ...[
+                                  const SizedBox(height: 6),
+                                  Wrap(
+                                    spacing: 6,
+                                    runSpacing: 6,
+                                    children: [
+                                      if (room.subject.isNotEmpty)
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 9,
+                                            vertical: 3,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: palette.containerColor,
+                                            borderRadius: BorderRadius.circular(
+                                              999,
+                                            ),
+                                          ),
+                                          child: Text(
+                                            room.subject,
+                                            style: theme.textTheme.labelSmall
+                                                ?.copyWith(
+                                                  color:
+                                                      palette.foregroundColor,
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                          ),
+                                        ),
+                                      if (membershipStatus != null)
+                                        StudyStatusPill(
+                                          label: membershipStatus,
+                                          highlighted: isOwner || member != null,
+                                        ),
+                                    ],
                                   ),
                                 ],
                               ],
                             ),
                           ),
+                        ],
+                      ),
+                      if (room.description.isNotEmpty) ...[
+                        const SizedBox(height: 12),
+                        const Divider(height: 1),
+                        const SizedBox(height: 10),
+                        Text(
+                          room.description,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
                         ),
                       ],
-                    ),
+                    ],
                   ),
                 ),
+                const SizedBox(height: 12),
                 if (member != null || isOwner) ...[
-                  const SizedBox(height: 10),
-                  FilledButton(
+                  FilledButton.icon(
                     style: FilledButton.styleFrom(
                       minimumSize: const Size.fromHeight(48),
                     ),
                     onPressed: _locked ? null : _openDiscussion,
-                    child: const Text('Vào thảo luận'),
+                    icon: const Icon(PhosphorIconsRegular.chatsCircle, size: 19),
+                    label: const Text('Vào thảo luận'),
                   ),
-                ],
-                if (member != null || isOwner) ...[
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 12),
+                ] else if (invitation != null) ...[
                   Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: studyCommunityCardDecoration(theme),
+                    padding: const EdgeInsets.all(14),
+                    decoration: studyCommunityCardDecoration(
+                      theme,
+                      backgroundColor: cardBg,
+                    ),
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Text('Mã phòng', style: theme.textTheme.titleSmall),
-                        const SizedBox(height: 6),
-                        SelectableText(
-                          room.roomId,
-                          style: theme.textTheme.bodyMedium,
-                        ),
-                        const SizedBox(height: 6),
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: OutlinedButton.icon(
-                            onPressed: () => _copyRoomCode(room.roomId),
-                            icon: const Icon(
-                              PhosphorIconsRegular.copy,
-                              size: 18,
-                            ),
-                            label: const Text('Sao chép mã phòng'),
-                          ),
-                        ),
                         Text(
-                          'Gửi mã này để bạn học yêu cầu tham gia. Chủ phòng sẽ duyệt yêu cầu.',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
+                          'Lời mời từ ${repository.displayNameOf(invitation.inviterId)}',
+                          style: theme.textTheme.titleSmall,
+                        ),
+                        const SizedBox(height: 10),
+                        if (!pending || invitation.inviterId == room.ownerId)
+                          FilledButton(
+                            onPressed: _locked
+                                ? null
+                                : () => _perform(
+                                    () => repository.acceptRoomInvitation(
+                                      room.roomId,
+                                      currentUserId: widget.currentUserId,
+                                    ),
+                                  ),
+                            child: const Text('Chấp nhận lời mời'),
                           ),
+                        const SizedBox(height: 6),
+                        TextButton(
+                          onPressed: _locked
+                              ? null
+                              : () => _perform(
+                                  () => repository.declineRoomInvitation(
+                                    room.roomId,
+                                    currentUserId: widget.currentUserId,
+                                  ),
+                                ),
+                          child: const Text('Từ chối lời mời'),
                         ),
                       ],
                     ),
                   ),
+                  const SizedBox(height: 12),
+                ] else if (pending) ...[
+                  OutlinedButton(
+                    onPressed: _locked
+                        ? null
+                        : () => _perform(
+                            () => repository.cancelJoinRequest(
+                              room.roomId,
+                              currentUserId: widget.currentUserId,
+                            ),
+                          ),
+                    child: const Text('Hủy yêu cầu'),
+                  ),
+                  const SizedBox(height: 12),
+                ] else ...[
+                  FilledButton(
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(48),
+                    ),
+                    onPressed: _locked
+                        ? null
+                        : () => _perform(
+                            () => repository.joinRoom(
+                              room.roomId,
+                              currentUserId: widget.currentUserId,
+                            ),
+                          ),
+                    child: const Text('Tham gia phòng'),
+                  ),
+                  const SizedBox(height: 12),
                 ],
-                const SizedBox(height: 10),
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: studyCommunityCardDecoration(theme),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
+                if (_busy)
+                  const Padding(
+                    padding: EdgeInsets.only(bottom: 12),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                        SizedBox(width: 8),
+                        Text('Đang xử lý...'),
+                      ],
+                    ),
+                  ),
+                AppGroupedCard(
+                  dividerIndent: 16,
+                  backgroundColor: cardBg,
+                  children: [
+                    if (member != null || isOwner)
+                      Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            LayoutBuilder(
+                              builder: (context, constraints) {
+                                final copyBtn = OutlinedButton.icon(
+                                  style: OutlinedButton.styleFrom(
+                                    minimumSize: const Size(48, 40),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 6,
+                                    ),
+                                  ),
+                                  onPressed: () => _copyRoomCode(room.roomId),
+                                  icon: const Icon(
+                                    PhosphorIconsRegular.copy,
+                                    size: 16,
+                                  ),
+                                  label: const Text('Sao chép mã phòng'),
+                                );
+                                final codeColumn = Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Mã phòng',
+                                      style: theme.textTheme.labelMedium,
+                                    ),
+                                    const SizedBox(height: 2),
+                                    SelectableText(
+                                      room.roomId,
+                                      style: theme.textTheme.titleSmall,
+                                    ),
+                                  ],
+                                );
+                                final stacked =
+                                    constraints.maxWidth < 280 ||
+                                    MediaQuery.textScalerOf(context).scale(14) >
+                                        21;
+                                if (stacked) {
+                                  return Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      codeColumn,
+                                      const SizedBox(height: 10),
+                                      copyBtn,
+                                    ],
+                                  );
+                                }
+                                return Row(
+                                  crossAxisAlignment: CrossAxisAlignment.center,
+                                  children: [
+                                    Expanded(child: codeColumn),
+                                    const SizedBox(width: 10),
+                                    copyBtn,
+                                  ],
+                                );
+                              },
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              'Gửi mã này để bạn học yêu cầu tham gia. Chủ phòng sẽ duyệt yêu cầu.',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: colors.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Row(
                         children: [
-                          Container(
-                            width: 34,
-                            height: 34,
-                            decoration: BoxDecoration(
-                              color: theme.colorScheme.primaryContainer,
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Icon(
-                              PhosphorIconsRegular.user,
-                              size: 18,
-                              color: theme.colorScheme.onPrimaryContainer,
-                            ),
+                          const AppIconBadge(
+                            icon: PhosphorIconsRegular.user,
+                            size: 36,
+                            iconSize: 18,
                           ),
                           const SizedBox(width: 10),
                           Expanded(
@@ -506,16 +620,14 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
                                 Text(
                                   'Người tạo',
                                   style: theme.textTheme.labelSmall?.copyWith(
-                                    color: theme.colorScheme.onSurfaceVariant,
+                                    color: colors.onSurfaceVariant,
                                   ),
                                 ),
                                 Text(
                                   repository.creatorNameOf(room),
-                                  maxLines: 1,
+                                  maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.bodyMedium?.copyWith(
-                                    fontWeight: FontWeight.w600,
-                                  ),
+                                  style: theme.textTheme.titleSmall,
                                 ),
                               ],
                             ),
@@ -526,12 +638,12 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
                           ),
                         ],
                       ),
-                      const SizedBox(height: 8),
-                      const Divider(height: 1),
-                      const SizedBox(height: 8),
-                      Wrap(
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Wrap(
                         spacing: 10,
-                        runSpacing: 6,
+                        runSpacing: 8,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           RoomAvatarStack(
@@ -541,19 +653,16 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
                           ),
                           Text(
                             '${repository.memberCountOf(room.roomId)} thành viên',
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              fontWeight: FontWeight.w600,
-                            ),
+                            style: theme.textTheme.titleSmall,
                           ),
                           if (canViewNotice)
                             OutlinedButton.icon(
                               style: OutlinedButton.styleFrom(
-                                minimumSize: const Size(40, 38),
+                                minimumSize: const Size(48, 40),
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 12,
                                   vertical: 6,
                                 ),
-                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                               ),
                               onPressed: _locked
                                   ? null
@@ -578,186 +687,198 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
                                     },
                               icon: const Icon(
                                 PhosphorIconsRegular.users,
-                                size: 18,
+                                size: 17,
                               ),
                               label: const Text('Xem thành viên'),
                             ),
                         ],
                       ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 10),
-                if (isOwner || member != null)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        if (isOwner)
-                          const StudyStatusPill(
-                            label: 'Bạn là chủ phòng',
-                            highlighted: true,
-                          )
-                        else if (member != null)
-                          const StudyStatusPill(
-                            label: 'Đã tham gia',
-                            highlighted: true,
-                          ),
-                        if ((isOwner && pinnedNotice == null) ||
-                            member != null) ...[
-                          const SizedBox(height: 8),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 6,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              if (isOwner && pinnedNotice == null)
-                                OutlinedButton.icon(
-                                  onPressed: _locked
-                                      ? null
-                                      : () => _editPinnedNotice(null),
-                                  icon: const Icon(
-                                    PhosphorIconsRegular.pushPin,
-                                    size: 18,
-                                  ),
-                                  label: const Text('Ghim thông báo'),
-                                ),
-                              if (member != null)
-                                OutlinedButton.icon(
-                                  onPressed: _locked ? null : _inviteMember,
-                                  icon: const Icon(
-                                    PhosphorIconsRegular.userPlus,
-                                  ),
-                                  label: const Text('Mời thành viên'),
-                                ),
-                            ],
-                          ),
-                        ],
-                      ],
                     ),
-                  ),
-                if (_busy)
-                  const Padding(
-                    padding: EdgeInsets.only(bottom: 8),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2.2),
-                        ),
-                        SizedBox(width: 8),
-                        Text('Đang xử lý...'),
-                      ],
-                    ),
-                  ),
-                if (member == null && !isOwner && invitation != null) ...[
-                  Text(
-                    'Lời mời từ ${repository.displayNameOf(invitation.inviterId)}',
-                  ),
-                  if (!pending || invitation.inviterId == room.ownerId)
-                    FilledButton(
-                      onPressed: _locked
-                          ? null
-                          : () => _perform(
-                              () => repository.acceptRoomInvitation(
-                                room.roomId,
-                                currentUserId: widget.currentUserId,
+                    if ((isOwner && pinnedNotice == null) || member != null)
+                      Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            if (isOwner && pinnedNotice == null)
+                              OutlinedButton.icon(
+                                style: OutlinedButton.styleFrom(
+                                  minimumSize: const Size(48, 40),
+                                ),
+                                onPressed: _locked
+                                    ? null
+                                    : () => _editPinnedNotice(null),
+                                icon: const Icon(
+                                  PhosphorIconsRegular.pushPin,
+                                  size: 17,
+                                ),
+                                label: const Text('Ghim thông báo'),
                               ),
-                            ),
-                      child: const Text('Chấp nhận lời mời'),
-                    ),
-                  TextButton(
-                    onPressed: _locked
-                        ? null
-                        : () => _perform(
-                            () => repository.declineRoomInvitation(
-                              room.roomId,
-                              currentUserId: widget.currentUserId,
-                            ),
-                          ),
-                    child: const Text('Từ chối lời mời'),
-                  ),
-                ],
-                if (member == null &&
-                    !isOwner &&
-                    pending &&
-                    (invitation == null ||
-                        invitation.inviterId != room.ownerId)) ...[
-                  const StudyStatusPill(label: 'Chờ duyệt'),
-                  TextButton(
-                    onPressed: _locked
-                        ? null
-                        : () => _perform(
-                            () => repository.cancelJoinRequest(
-                              room.roomId,
-                              currentUserId: widget.currentUserId,
-                            ),
-                          ),
-                    child: const Text('Hủy yêu cầu'),
-                  ),
-                ],
-                if (member == null &&
-                    !isOwner &&
-                    !pending &&
-                    invitation == null)
-                  FilledButton(
-                    onPressed: _locked
-                        ? null
-                        : () => _perform(
-                            () => repository.joinRoom(
-                              room.roomId,
-                              currentUserId: widget.currentUserId,
-                            ),
-                          ),
-                    child: const Text('Tham gia phòng'),
-                  ),
-                if (isOwner) ...[
-                  const SizedBox(height: 10),
-                  Text('Yêu cầu chờ duyệt', style: theme.textTheme.titleMedium),
-                  if (requests.isEmpty) const Text('Chưa có yêu cầu nào.'),
-                  for (final request in requests)
-                    ListTile(
-                      title: Text(repository.displayNameOf(request.uid)),
-                      subtitle: Text(request.uid),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          TextButton(
-                            onPressed: _locked
-                                ? null
-                                : () => _perform(
-                                    () => repository.approveJoinRequest(
-                                      room.roomId,
-                                      request.uid,
-                                      currentUserId: widget.currentUserId,
-                                    ),
-                                  ),
-                            child: const Text('Duyệt'),
-                          ),
-                          TextButton(
-                            onPressed: _locked
-                                ? null
-                                : () => _perform(
-                                    () => repository.rejectJoinRequest(
-                                      room.roomId,
-                                      request.uid,
-                                      currentUserId: widget.currentUserId,
-                                    ),
-                                  ),
-                            child: const Text('Từ chối'),
-                          ),
-                        ],
+                            if (member != null)
+                              OutlinedButton.icon(
+                                style: OutlinedButton.styleFrom(
+                                  minimumSize: const Size(48, 40),
+                                ),
+                                onPressed: _locked ? null : _inviteMember,
+                                icon: const Icon(
+                                  PhosphorIconsRegular.userPlus,
+                                  size: 17,
+                                ),
+                                label: const Text('Mời thành viên'),
+                              ),
+                          ],
+                        ),
                       ),
+                  ],
+                ),
+                if (isOwner) ...[
+                  const SizedBox(height: 18),
+                  const AppSectionHeader(title: 'Yêu cầu chờ duyệt'),
+                  if (requests.isEmpty)
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: studyCommunityCardDecoration(
+                        theme,
+                        backgroundColor: cardBg,
+                      ),
+                      child: Text(
+                        'Chưa có yêu cầu nào.',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                    )
+                  else
+                    AppGroupedCard(
+                      dividerIndent: 14,
+                      backgroundColor: cardBg,
+                      children: [
+                        for (final request in requests)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 10,
+                            ),
+                            child: LayoutBuilder(
+                              builder: (context, constraints) {
+                                final requesterName = repository.displayNameOf(
+                                  request.uid,
+                                );
+                                final approveBtn = Semantics(
+                                  label: 'Duyệt $requesterName',
+                                  button: true,
+                                  excludeSemantics: true,
+                                  child: TextButton(
+                                    onPressed: _locked
+                                        ? null
+                                        : () => _perform(
+                                            () => repository.approveJoinRequest(
+                                              room.roomId,
+                                              request.uid,
+                                              currentUserId:
+                                                  widget.currentUserId,
+                                            ),
+                                          ),
+                                    child: const Text('Duyệt'),
+                                  ),
+                                );
+                                final rejectBtn = Semantics(
+                                  label: 'Từ chối $requesterName',
+                                  button: true,
+                                  excludeSemantics: true,
+                                  child: TextButton(
+                                    style: TextButton.styleFrom(
+                                      foregroundColor: colors.error,
+                                    ),
+                                    onPressed: _locked
+                                        ? null
+                                        : () => _perform(
+                                            () => repository.rejectJoinRequest(
+                                              room.roomId,
+                                              request.uid,
+                                              currentUserId:
+                                                  widget.currentUserId,
+                                            ),
+                                          ),
+                                    child: const Text('Từ chối'),
+                                  ),
+                                );
+                                final stacked =
+                                    constraints.maxWidth < 330 ||
+                                    MediaQuery.textScalerOf(context).scale(14) >
+                                        20;
+                                final identityRow = Row(
+                                  children: [
+                                    MemberAvatar(
+                                      avatarId: repository.avatarIdOf(
+                                        request.uid,
+                                      ),
+                                      displayName: requesterName,
+                                      uid: request.uid,
+                                      radius: 18,
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            requesterName,
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: theme.textTheme.titleSmall,
+                                          ),
+                                          Text(
+                                            'Đang chờ phê duyệt',
+                                            style: theme.textTheme.bodySmall,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                );
+                                if (stacked) {
+                                  return Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      identityRow,
+                                      const SizedBox(height: 6),
+                                      Wrap(
+                                        spacing: 4,
+                                        runSpacing: 4,
+                                        children: [approveBtn, rejectBtn],
+                                      ),
+                                    ],
+                                  );
+                                }
+                                return Row(
+                                  children: [
+                                    Expanded(child: identityRow),
+                                    approveBtn,
+                                    rejectBtn,
+                                  ],
+                                );
+                              },
+                            ),
+                          ),
+                      ],
                     ),
                 ],
                 if (member != null && !isOwner) ...[
-                  const SizedBox(height: 6),
-                  TextButton(
+                  const SizedBox(height: 16),
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: colors.error,
+                      side: BorderSide(
+                        color: colors.error.withValues(alpha: 0.35),
+                      ),
+                    ),
                     onPressed: _locked ? null : _leave,
-                    child: const Text('Rời phòng'),
+                    icon: const Icon(PhosphorIconsRegular.signOut, size: 18),
+                    label: const Text('Rời phòng'),
                   ),
                 ],
               ],
@@ -799,27 +920,29 @@ class _PinnedNoticeDialogState extends State<_PinnedNoticeDialog> {
     final isEditing = widget.initialContent.isNotEmpty;
     return AlertDialog(
       title: Text(isEditing ? 'Sửa thông báo ghim' : 'Ghim thông báo'),
-      content: Form(
-        key: _formKey,
-        autovalidateMode: AutovalidateMode.onUserInteraction,
-        child: TextFormField(
-          controller: _controller,
-          autofocus: true,
-          minLines: 2,
-          maxLines: 5,
-          decoration: const InputDecoration(
-            labelText: 'Nội dung thông báo',
-            helperText: 'Tối đa 300 ký tự',
-            alignLabelWithHint: true,
+      content: SingleChildScrollView(
+        child: Form(
+          key: _formKey,
+          autovalidateMode: AutovalidateMode.onUserInteraction,
+          child: TextFormField(
+            controller: _controller,
+            autofocus: true,
+            minLines: 2,
+            maxLines: 5,
+            decoration: const InputDecoration(
+              labelText: 'Nội dung thông báo',
+              helperText: 'Tối đa 300 ký tự',
+              alignLabelWithHint: true,
+            ),
+            validator: (value) {
+              final trimmed = (value ?? '').trim();
+              if (trimmed.isEmpty) return 'Nhập nội dung thông báo.';
+              if (trimmed.characters.length > RoomNotice.maxContentLength) {
+                return 'Thông báo ghim tối đa 300 ký tự.';
+              }
+              return null;
+            },
           ),
-          validator: (value) {
-            final trimmed = (value ?? '').trim();
-            if (trimmed.isEmpty) return 'Nhập nội dung thông báo.';
-            if (trimmed.characters.length > RoomNotice.maxContentLength) {
-              return 'Thông báo ghim tối đa 300 ký tự.';
-            }
-            return null;
-          },
         ),
       ),
       actions: [
@@ -889,6 +1012,7 @@ class _InviteFriendsSheetState extends State<_InviteFriendsSheet> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final query = _searchController.text.trim().toLowerCase();
     final filtered = query.isEmpty
         ? widget.candidates
@@ -909,7 +1033,7 @@ class _InviteFriendsSheetState extends State<_InviteFriendsSheet> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(20, 4, 12, 8),
+                padding: const EdgeInsets.fromLTRB(20, 0, 12, 8),
                 child: Row(
                   children: [
                     Expanded(
@@ -918,14 +1042,12 @@ class _InviteFriendsSheetState extends State<_InviteFriendsSheet> {
                         children: [
                           Text(
                             'Mời bạn vào phòng',
-                            style: theme.textTheme.titleLarge?.copyWith(
-                              fontWeight: FontWeight.w700,
-                            ),
+                            style: theme.textTheme.titleLarge,
                           ),
                           Text(
                             'Chọn bạn bè để gửi lời mời',
                             style: theme.textTheme.bodySmall?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
+                              color: colors.onSurfaceVariant,
                             ),
                           ),
                         ],
@@ -934,18 +1056,21 @@ class _InviteFriendsSheetState extends State<_InviteFriendsSheet> {
                     IconButton(
                       tooltip: 'Đóng',
                       onPressed: () => Navigator.pop(context),
-                      icon: const Icon(Icons.close),
+                      icon: const Icon(PhosphorIconsRegular.x, size: 20),
                     ),
                   ],
                 ),
               ),
               if (widget.candidates.length > 3)
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
                   child: TextField(
                     controller: _searchController,
                     decoration: const InputDecoration(
-                      prefixIcon: Icon(Icons.search),
+                      prefixIcon: Icon(
+                        PhosphorIconsRegular.magnifyingGlass,
+                        size: 18,
+                      ),
                       hintText: 'Tìm bạn bè',
                     ),
                     onChanged: (_) => setState(() {}),
@@ -959,59 +1084,60 @@ class _InviteFriendsSheetState extends State<_InviteFriendsSheet> {
                           'Không tìm thấy bạn bè phù hợp.',
                           textAlign: TextAlign.center,
                           style: theme.textTheme.bodyMedium?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
+                            color: colors.onSurfaceVariant,
                           ),
                         ),
                       )
-                    : ListView.separated(
-                        shrinkWrap: true,
-                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-                        itemCount: filtered.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 6),
-                        itemBuilder: (context, index) {
-                          final candidate = filtered[index];
-                          final invited = _invitedUids.contains(candidate.uid);
-                          final busy = _invitingUid == candidate.uid;
-                          return Material(
-                            color: theme.colorScheme.surfaceContainerLow,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
-                              side: BorderSide(
-                                color: theme.colorScheme.outlineVariant
-                                    .withValues(alpha: 0.6),
-                              ),
-                            ),
-                            child: ListTile(
-                              leading: MemberAvatar(
-                                avatarId: candidate.avatarId,
-                                displayName: candidate.displayName,
-                                uid: candidate.uid,
-                                radius: 20,
-                              ),
-                              title: Text(
-                                candidate.displayName,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w600,
+                    : SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(16, 2, 16, 16),
+                        child: AppGroupedCard(
+                          dividerIndent: 66,
+                          children: [
+                            for (final candidate in filtered)
+                              ListTile(
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 4,
+                                ),
+                                leading: MemberAvatar(
+                                  avatarId: candidate.avatarId,
+                                  displayName: candidate.displayName,
+                                  uid: candidate.uid,
+                                  radius: 20,
+                                ),
+                                title: Text(
+                                  candidate.displayName,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                trailing: FilledButton.tonal(
+                                  style: FilledButton.styleFrom(
+                                    minimumSize: const Size(64, 40),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 14,
+                                    ),
+                                  ),
+                                  onPressed:
+                                      (_invitingUid != null ||
+                                          _invitedUids.contains(candidate.uid))
+                                      ? null
+                                      : () => _sendInvite(candidate),
+                                  child: _invitingUid == candidate.uid
+                                      ? const SizedBox.square(
+                                          dimension: 16,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                          ),
+                                        )
+                                      : Text(
+                                          _invitedUids.contains(candidate.uid)
+                                              ? 'Đã mời'
+                                              : 'Mời',
+                                        ),
                                 ),
                               ),
-                              trailing: FilledButton.tonal(
-                                onPressed: (_invitingUid != null || invited)
-                                    ? null
-                                    : () => _sendInvite(candidate),
-                                child: busy
-                                    ? const SizedBox.square(
-                                        dimension: 16,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                        ),
-                                      )
-                                    : Text(invited ? 'Đã mời' : 'Mời'),
-                              ),
-                            ),
-                          );
-                        },
+                          ],
+                        ),
                       ),
               ),
             ],

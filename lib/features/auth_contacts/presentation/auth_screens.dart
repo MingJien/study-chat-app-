@@ -209,7 +209,7 @@ class _AuthFormState extends State<_AuthForm> {
     final resendSeconds = challenge == null ? 0 : _resendSeconds(challenge);
     final compactHero = MediaQuery.sizeOf(context).height < 520;
     final underline = UnderlineInputBorder(
-      borderSide: BorderSide(color: colors.outlineVariant),
+      borderSide: BorderSide(color: colors.outline),
     );
     return Scaffold(
       body: AuthPageFrame(
@@ -219,7 +219,11 @@ class _AuthFormState extends State<_AuthForm> {
             onPressed: _busy ? null : widget.onAlternate,
             style: TextButton.styleFrom(
               foregroundColor: colors.primary,
-              textStyle: const TextStyle(fontWeight: FontWeight.w600),
+              textStyle: const TextStyle(
+                fontFamily: 'Barlow',
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+              ),
             ),
             child: Text(
               widget.register
@@ -255,13 +259,17 @@ class _AuthFormState extends State<_AuthForm> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   const SizedBox(height: 6),
-                  Text(
-                    widget.register ? 'Bắt đầu kết nối' : 'Chào mừng trở lại',
-                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      height: 1.18,
-                      letterSpacing: -0.6,
-                      color: colors.onSurface,
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      widget.register ? 'Bắt đầu kết nối' : 'Chào mừng trở lại',
+                      style: Theme.of(context).textTheme.headlineMedium
+                          ?.copyWith(
+                            fontWeight: FontWeight.w600,
+                            height: 1.18,
+                            letterSpacing: -0.45,
+                            color: colors.onSurface,
+                          ),
                     ),
                   ),
                   const SizedBox(height: 6),
@@ -405,9 +413,8 @@ class _AuthFormState extends State<_AuthForm> {
                       alignment: Alignment.centerRight,
                       child: TextButton(
                         style: TextButton.styleFrom(
-                          visualDensity: VisualDensity.compact,
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 4,
+                            horizontal: 6,
                             vertical: 8,
                           ),
                         ),
@@ -417,34 +424,38 @@ class _AuthFormState extends State<_AuthForm> {
                     ),
                   ],
                   if (_error != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 14),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 10,
-                        ),
-                        decoration: BoxDecoration(
-                          color: colors.errorContainer.withValues(alpha: .45),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Icon(
-                              PhosphorIconsRegular.warningCircle,
-                              size: 18,
-                              color: colors.error,
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                _error!,
-                                style: TextStyle(color: colors.error),
-                                semanticsLabel: 'Lỗi: $_error',
+                    Semantics(
+                      container: true,
+                      liveRegion: true,
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 14),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 10,
+                          ),
+                          decoration: BoxDecoration(
+                            color: colors.errorContainer.withValues(alpha: .45),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Icon(
+                                PhosphorIconsRegular.warningCircle,
+                                size: 18,
+                                color: colors.error,
                               ),
-                            ),
-                          ],
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  _error!,
+                                  style: TextStyle(color: colors.error),
+                                  semanticsLabel: 'Lỗi: $_error',
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -485,7 +496,7 @@ class _AuthFormState extends State<_AuthForm> {
                         shape: const StadiumBorder(),
                       ),
                       onPressed: _busy ? null : widget.onOtpLogin,
-                      icon: const Icon(PhosphorIconsRegular.password),
+                      icon: const Icon(PhosphorIconsRegular.envelopeSimple),
                       label: const Text('Đăng nhập bằng mã email'),
                     ),
                   ],
@@ -711,6 +722,7 @@ class _CurvedAuthHero extends StatelessWidget {
               'lib/features/auth_contacts/assets/auth_hero.png',
               fit: BoxFit.cover,
               alignment: Alignment.centerRight,
+              excludeFromSemantics: true,
               errorBuilder: (_, _, _) => const SizedBox.shrink(),
             ),
             DecoratedBox(

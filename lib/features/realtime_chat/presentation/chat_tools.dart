@@ -34,7 +34,7 @@ class _ImagePreviewState extends State<_ImagePreview> {
           width: 220,
           height: 160,
           decoration: BoxDecoration(
-            color: colors.surfaceContainerHigh,
+            color: colors.surface,
             borderRadius: BorderRadius.circular(12),
           ),
           alignment: Alignment.center,
@@ -52,7 +52,7 @@ class _ImagePreviewState extends State<_ImagePreview> {
             width: 220,
             height: 120,
             decoration: BoxDecoration(
-              color: colors.surfaceContainerHigh,
+              color: colors.surface,
               borderRadius: BorderRadius.circular(12),
             ),
             padding: const EdgeInsets.all(12),
@@ -76,9 +76,9 @@ class _ImagePreviewState extends State<_ImagePreview> {
       }
       return InkWell(
         onTap: widget.onTap,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(13),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(13),
           child: Image.memory(
             s.requireData,
             semanticLabel: widget.message.content,
@@ -112,29 +112,75 @@ extension _ChatWallpaper on _ChatScreenState {
     if (wallpaperBusy) return;
     wallpaperBusy = true;
     try {
+      final colors = Theme.of(context).colorScheme;
+      final theme = Theme.of(context);
       final action = await showModalBottomSheet<String>(
         context: context,
         showDragHandle: true,
         builder: (sheet) => SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const ListTile(
-                title: Text('Ảnh nền cuộc trò chuyện'),
-                subtitle: Text('Chỉ hiển thị với bạn trên thiết bị này.'),
-              ),
-              ListTile(
-                leading: const Icon(PhosphorIconsRegular.images),
-                title: const Text('Chọn ảnh từ thiết bị'),
-                onTap: () => Navigator.pop(sheet, 'pick'),
-              ),
-              if (wallpaper != null)
-                ListTile(
-                  leading: const Icon(PhosphorIconsRegular.trash),
-                  title: const Text('Dùng ảnh nền mặc định'),
-                  onTap: () => Navigator.pop(sheet, 'remove'),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 0, 4, 14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Ảnh nền cuộc trò chuyện',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Chỉ hiển thị với bạn trên thiết bị này.',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-            ],
+                AppGroupedCard(
+                  dividerIndent: 62,
+                  children: [
+                    ListTile(
+                      leading: const AppIconBadge(
+                        icon: PhosphorIconsRegular.images,
+                        size: 36,
+                        iconSize: 18,
+                      ),
+                      title: const Text('Chọn ảnh từ thiết bị'),
+                      trailing: Icon(
+                        PhosphorIconsRegular.caretRight,
+                        size: 16,
+                        color: colors.onSurfaceVariant,
+                      ),
+                      onTap: () => Navigator.pop(sheet, 'pick'),
+                    ),
+                    if (wallpaper != null)
+                      ListTile(
+                        leading: AppIconBadge(
+                          icon: PhosphorIconsRegular.trash,
+                          size: 36,
+                          iconSize: 18,
+                          backgroundColor: colors.error.withValues(alpha: 0.1),
+                          foregroundColor: colors.error,
+                        ),
+                        title: Text(
+                          'Dùng ảnh nền mặc định',
+                          style: TextStyle(color: colors.error),
+                        ),
+                        onTap: () => Navigator.pop(sheet, 'remove'),
+                      ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       );
@@ -154,8 +200,19 @@ extension _ChatWallpaper on _ChatScreenState {
           throw const ChatFailure('Ảnh nền quá lớn. Hãy chọn ảnh dưới 1,5 MB.');
         }
         bytes = await photo.readAsBytes();
-        final codec = await ui.instantiateImageCodec(bytes);
-        codec.dispose();
+        final codec = await ui.instantiateImageCodec(
+          bytes,
+          targetWidth: 960,
+          targetHeight: 1600,
+          allowUpscaling: false,
+        );
+        try {
+          final frame = await codec.getNextFrame();
+          frame.image.dispose();
+        } finally {
+          codec.dispose();
+        }
+        if (!mounted || !await previewWallpaper(bytes)) return;
       }
       final saved = bytes == null
           ? await prefs.remove(wallpaperKey)
@@ -171,6 +228,147 @@ extension _ChatWallpaper on _ChatScreenState {
     } finally {
       wallpaperBusy = false;
     }
+  }
+
+  Future<bool> previewWallpaper(Uint8List bytes) async {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return await showDialog<bool>(
+          context: context,
+          builder: (dialog) => AlertDialog(
+            backgroundColor: colors.surfaceContainerLowest,
+            surfaceTintColor: Colors.transparent,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
+            ),
+            title: Text(
+              'Xem trước ảnh nền',
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            scrollable: true,
+            content: SizedBox(
+              width: 280,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Ảnh được phủ lớp dịu nhẹ để tin nhắn luôn dễ đọc.',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Container(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: colors.outlineVariant.withValues(alpha: 0.75),
+                      ),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: AspectRatio(
+                      aspectRatio: 4 / 5,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          ChatWallpaperImage(bytes, scrimOpacity: 0.42),
+                          Padding(
+                            padding: const EdgeInsets.all(14),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: colors.surfaceContainerLowest
+                                        .withValues(alpha: 0.85),
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                  child: Text(
+                                    'Hôm nay',
+                                    style: theme.textTheme.labelSmall?.copyWith(
+                                      color: colors.onSurfaceVariant,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                                Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 9,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: colors.surfaceContainerLowest,
+                                      borderRadius: const BorderRadius.only(
+                                        topLeft: Radius.circular(6),
+                                        topRight: Radius.circular(16),
+                                        bottomLeft: Radius.circular(16),
+                                        bottomRight: Radius.circular(16),
+                                      ),
+                                    ),
+                                    child: Text(
+                                      'Tối nay học nhóm nhé?',
+                                      style: theme.textTheme.bodyMedium
+                                          ?.copyWith(color: colors.onSurface),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                Align(
+                                  alignment: Alignment.centerRight,
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 9,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: colors.primary,
+                                      borderRadius: const BorderRadius.only(
+                                        topLeft: Radius.circular(16),
+                                        topRight: Radius.circular(16),
+                                        bottomLeft: Radius.circular(16),
+                                        bottomRight: Radius.circular(6),
+                                      ),
+                                    ),
+                                    child: Text(
+                                      'Được, hẹn gặp bạn!',
+                                      style: theme.textTheme.bodyMedium
+                                          ?.copyWith(color: colors.onPrimary),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialog, false),
+                child: const Text('Hủy'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialog, true),
+                child: const Text('Áp dụng'),
+              ),
+            ],
+          ),
+        ) ==
+        true;
   }
 }
 
@@ -216,11 +414,10 @@ extension _ChatTools on _ChatScreenState {
       return;
     }
     if (action == 'poll' || action == 'reminder') {
-      final created = action == 'poll'
-          ? await GroupBoard.createPoll(context, repo, chat)
-          : await GroupBoard.createReminder(context, repo, chat);
-      if (mounted && created == true) {
-        await openGroupBoard(action == 'poll' ? 'polls' : 'reminders');
+      if (action == 'poll') {
+        await GroupBoard.createPoll(context, repo, chat);
+      } else {
+        await GroupBoard.createReminder(context, repo, chat);
       }
       return;
     }
@@ -360,6 +557,8 @@ extension _ChatTools on _ChatScreenState {
       final save = await showDialog<bool>(
         context: context,
         builder: (c) => AlertDialog(
+          backgroundColor: Theme.of(c).colorScheme.surfaceContainerLowest,
+          surfaceTintColor: Colors.transparent,
           title: Text(m.content),
           content: Image.memory(
             bytes,
@@ -451,17 +650,13 @@ extension _ChatTools on _ChatScreenState {
       case 'reminders':
         await openGroupBoard('reminders');
         return;
-      case 'pinned':
-      case 'archived':
-        final alreadySet = prefs[key] == true;
-        await repo.preference(chat.id, key, alreadySet ? null : true);
-        if (!mounted) return;
-        messageFeedback(switch ((key, alreadySet)) {
-          ('pinned', true) => 'Đã bỏ ghim hội thoại',
-          ('pinned', false) => 'Đã ghim hội thoại',
-          ('archived', true) => 'Đã đưa hội thoại về hộp thư',
-          _ => 'Đã chuyển hội thoại vào Lưu trữ',
-        });
+      case 'board':
+        await openGroupBoard();
+        return;
+      case 'poll':
+      case 'note':
+      case 'reminder':
+        await composeTool(key);
         return;
       case 'clear':
         if (await clearChatHistory(context, repo, chat.id) && mounted) {
@@ -489,17 +684,24 @@ extension _ChatTools on _ChatScreenState {
         await chooseWallpaper();
         return;
       case 'disband':
-        if (await confirmChatAction(
-          context,
-          'Giải tán nhóm?',
-          'Nhóm sẽ biến mất với mọi thành viên. Lời mời và mã tham gia sẽ hết hiệu lực. Thao tác này không thể hoàn tác.',
-          'Giải tán nhóm',
-        )) {
+        if (disbanding) return;
+        refresh(() => disbanding = true);
+        try {
+          final confirmed = await confirmChatAction(
+            context,
+            'Giải tán nhóm?',
+            'Sau khi giải tán, tất cả thành viên sẽ không thể tiếp tục trò chuyện trong nhóm này. Mã và lời mời cũng hết hiệu lực.',
+            'Giải tán nhóm',
+            destructive: true,
+          );
+          if (!confirmed || !mounted) return;
           await repo.disbandRoom(chat.id);
           if (mounted) {
             messageFeedback('Đã giải tán nhóm');
             Navigator.of(context).pop();
           }
+        } finally {
+          if (mounted) refresh(() => disbanding = false);
         }
         return;
       case 'leave':
@@ -557,7 +759,9 @@ extension _ChatTools on _ChatScreenState {
       }
       return;
     }
-    final cached = await repo.getCachedMessages(chat.id);
+    final cached = repo.online
+        ? const <ChatMessage>[]
+        : await repo.getCachedMessages(chat.id);
     final marked = fields(prefs['marked']);
     final saved = key == 'pins' || key == 'marked';
     bool isSaved(String id) => key == 'marked'
@@ -586,8 +790,17 @@ extension _ChatTools on _ChatScreenState {
     if (!mounted) return;
     final answers = <String, String>{};
     if (key == 'study' || key == 'review') {
+      final interactions = repo.online
+          ? fields(
+              await repo.rest.request(
+                repo.uid,
+                'GET',
+                'interactions/${chat.id}',
+              ),
+            )
+          : meta;
       for (final m in found.where((r) => r.kind == 'question')) {
-        final id = fields(meta[m.id])['answer'];
+        final id = fields(interactions[m.id])['answer'];
         if (id is! String) continue;
         var a = cached.where((r) => r.id == id).firstOrNull;
         if (repo.online) {
@@ -606,14 +819,43 @@ extension _ChatTools on _ChatScreenState {
     }
     if (!mounted) return;
     if (key == 'review') {
+      final theme = Theme.of(context);
+      final colors = theme.colorScheme;
       final cards = found.where((m) => answers.containsKey(m.id)).toList();
       if (cards.isEmpty) {
         await showDialog<void>(
           context: context,
           builder: (c) => AlertDialog(
-            title: const Text('Thẻ tự ôn'),
-            content: const Text(
-              'Tạo câu hỏi, trả lời câu đó rồi chọn Chốt làm đáp án trên tin trả lời để có thẻ ôn.',
+            backgroundColor: colors.surfaceContainerLowest,
+            surfaceTintColor: Colors.transparent,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
+            ),
+            title: Row(
+              children: [
+                const AppIconBadge(
+                  icon: Icons.style_outlined,
+                  size: 36,
+                  iconSize: 18,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'Thẻ tự ôn',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            content: Text(
+              'Chưa có câu nào được chốt đáp án trong cuộc trò chuyện này. '
+              'Trả lời trực tiếp một câu hỏi, sau đó người đặt câu bấm dấu ba chấm trên tin trả lời và chọn “Chốt làm đáp án cho câu hỏi”.',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: colors.onSurfaceVariant,
+                height: 1.45,
+              ),
             ),
             actions: [
               TextButton(
@@ -630,18 +872,117 @@ extension _ChatTools on _ChatScreenState {
         context: context,
         builder: (d) => StatefulBuilder(
           builder: (c, change) => AlertDialog(
+            backgroundColor: colors.surfaceContainerLowest,
+            surfaceTintColor: Colors.transparent,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
+            ),
             title: Text(
               index == cards.length
                   ? 'Hoàn thành lượt ôn'
                   : 'Thẻ tự ôn · ${index + 1}/${cards.length}',
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
             ),
-            content: SingleChildScrollView(
-              child: Text(
-                index == cards.length
-                    ? 'Bạn nhớ $known/${cards.length} đáp án.'
-                    : revealed
-                    ? answers[cards[index].id]!
-                    : cards[index].content,
+            content: ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 260, maxWidth: 340),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(999),
+                      child: LinearProgressIndicator(
+                        value: index == cards.length
+                            ? 1.0
+                            : (index + (revealed ? 0.5 : 0.0)) / cards.length,
+                        minHeight: 5,
+                        backgroundColor: colors.surfaceContainerHigh,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    if (index == cards.length)
+                      Container(
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: colors.primaryContainer.withValues(alpha: 0.45),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: colors.primary.withValues(alpha: 0.25),
+                          ),
+                        ),
+                        child: Column(
+                          children: [
+                            const AppIconBadge(
+                              icon: PhosphorIconsRegular.checkCircle,
+                              size: 40,
+                              iconSize: 22,
+                            ),
+                            const SizedBox(height: 10),
+                            Text(
+                              'Bạn nhớ $known/${cards.length} đáp án.',
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.bodyLarge?.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    else
+                      Container(
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: revealed
+                              ? colors.primaryContainer.withValues(alpha: 0.35)
+                              : colors.surfaceContainer,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: revealed
+                                ? colors.primary.withValues(alpha: 0.3)
+                                : colors.outlineVariant.withValues(alpha: 0.7),
+                          ),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 9,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: revealed
+                                    ? colors.primary
+                                    : colors.surfaceContainerHighest,
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Text(
+                                revealed ? 'Đáp án đã chốt' : 'Câu hỏi',
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: revealed
+                                      ? colors.onPrimary
+                                      : colors.onSurfaceVariant,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            Text(
+                              revealed
+                                  ? answers[cards[index].id]!
+                                  : cards[index].content,
+                              style: theme.textTheme.bodyLarge?.copyWith(
+                                height: 1.45,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
               ),
             ),
             actions: index == cards.length
@@ -657,14 +998,24 @@ extension _ChatTools on _ChatScreenState {
                       ('Cần ôn lại', 0),
                       ('Đã nhớ', 1),
                     ])
-                      TextButton(
-                        onPressed: () => change(() {
-                          index++;
-                          known += score;
-                          revealed = false;
-                        }),
-                        child: Text(label),
-                      ),
+                      if (score == 0)
+                        TextButton(
+                          onPressed: () => change(() {
+                            index++;
+                            known += score;
+                            revealed = false;
+                          }),
+                          child: Text(label),
+                        )
+                      else
+                        FilledButton(
+                          onPressed: () => change(() {
+                            index++;
+                            known += score;
+                            revealed = false;
+                          }),
+                          child: Text(label),
+                        ),
                   ]
                 : [
                     FilledButton(
@@ -677,57 +1028,166 @@ extension _ChatTools on _ChatScreenState {
       );
       return;
     }
-    final shown = found.where((m) => key != 'study' || m.kind == 'question');
+    final shown = found
+        .where((m) => key != 'study' || m.kind == 'question')
+        .toList();
     await showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
-      builder: (c) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          padding: const EdgeInsets.all(16),
-          children: [
-            Row(
+      isScrollControlled: true,
+      builder: (c) {
+        final sheetTheme = Theme.of(c);
+        final sheetColors = sheetTheme.colorScheme;
+        final sheetTitle = switch (key) {
+          'study' => 'Sổ đáp án',
+          'marked' => 'Tin nhắn đã đánh dấu',
+          _ => 'Tin đã ghim',
+        };
+        final sheetIcon = switch (key) {
+          'study' => PhosphorIconsRegular.bookOpen,
+          'marked' => PhosphorIconsRegular.star,
+          _ => PhosphorIconsRegular.pushPin,
+        };
+        return SafeArea(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(c).height * 0.72,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Expanded(
-                  child: Text(switch (key) {
-                    'study' => 'Sổ đáp án',
-                    'marked' => 'Tin nhắn đã đánh dấu',
-                    _ => 'Tin đã ghim',
-                  }, style: Theme.of(c).textTheme.titleLarge),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 12, 10),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                sheetTitle,
+                                overflow: TextOverflow.ellipsis,
+                                style: sheetTheme.textTheme.titleLarge
+                                    ?.copyWith(fontWeight: FontWeight.w600),
+                              ),
+                            ),
+                            if (shown.isNotEmpty) ...[
+                              const SizedBox(width: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: sheetColors.surfaceContainerHigh,
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Text(
+                                  '${shown.length}',
+                                  style: sheetTheme.textTheme.labelSmall
+                                      ?.copyWith(
+                                        color: sheetColors.onSurfaceVariant,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Đóng danh sách',
+                        onPressed: () => Navigator.pop(c),
+                        icon: const Icon(PhosphorIconsRegular.x),
+                      ),
+                    ],
+                  ),
                 ),
-                IconButton(
-                  tooltip: 'Đóng danh sách',
-                  onPressed: () => Navigator.pop(c),
-                  icon: const Icon(PhosphorIconsRegular.x),
-                ),
+                if (shown.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+                    child: StatePanel(
+                      switch (key) {
+                        'study' =>
+                          'Chưa có câu hỏi. Mở nút + để đặt câu hỏi học tập.',
+                        'marked' => 'Chưa có tin nhắn được đánh dấu.',
+                        _ => 'Chưa có tin đã ghim.',
+                      },
+                      icon: sheetIcon,
+                    ),
+                  )
+                else
+                  Flexible(
+                    child: ListView(
+                      shrinkWrap: true,
+                      padding: const EdgeInsets.fromLTRB(16, 2, 16, 20),
+                      children: [
+                        AppGroupedCard(
+                          dividerIndent: 62,
+                          children: [
+                            for (final m in shown)
+                              ListTile(
+                                leading: AppIconBadge(
+                                  icon: sheetIcon,
+                                  size: 34,
+                                  iconSize: 17,
+                                  backgroundColor:
+                                      key == 'study' &&
+                                          answers.containsKey(m.id)
+                                      ? sheetColors.primaryContainer
+                                      : sheetColors.surfaceContainerHigh,
+                                  foregroundColor:
+                                      key == 'study' &&
+                                          answers.containsKey(m.id)
+                                      ? sheetColors.primary
+                                      : sheetColors.onSurfaceVariant,
+                                ),
+                                title: Text(
+                                  m.content,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: sheetTheme.textTheme.bodyMedium
+                                      ?.copyWith(fontWeight: FontWeight.w600),
+                                ),
+                                subtitle: Padding(
+                                  padding: const EdgeInsets.only(top: 2),
+                                  child: Text(
+                                    key == 'study'
+                                        ? (answers[m.id] ??
+                                              'Chưa có đáp án hiển thị')
+                                        : timeLabel(m.createdAt, full: true),
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: sheetTheme.textTheme.bodySmall
+                                        ?.copyWith(
+                                          color:
+                                              key == 'study' &&
+                                                  answers.containsKey(m.id)
+                                              ? sheetColors.primary
+                                              : sheetColors.onSurfaceVariant,
+                                        ),
+                                  ),
+                                ),
+                                trailing: Icon(
+                                  PhosphorIconsRegular.caretRight,
+                                  size: 16,
+                                  color: sheetColors.onSurfaceVariant,
+                                ),
+                                onTap: () {
+                                  Navigator.pop(c);
+                                  perform(() => focusMessage(m));
+                                },
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
               ],
             ),
-            if (shown.isEmpty)
-              ListTile(
-                title: Text(switch (key) {
-                  'study' =>
-                    'Chưa có câu hỏi. Mở nút + để đặt câu hỏi học tập.',
-                  'marked' => 'Chưa có tin nhắn được đánh dấu.',
-                  _ => 'Chưa có tin đã ghim.',
-                }),
-              ),
-            for (final m in shown)
-              ListTile(
-                title: Text(m.content),
-                subtitle: Text(
-                  key == 'study'
-                      ? (answers[m.id] ?? 'Chưa có đáp án hiển thị')
-                      : timeLabel(m.createdAt, full: true),
-                ),
-                trailing: const Icon(PhosphorIconsRegular.caretRight),
-                onTap: () {
-                  Navigator.pop(c);
-                  perform(() => focusMessage(m));
-                },
-              ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 
@@ -752,282 +1212,612 @@ extension _ChatTools on _ChatScreenState {
     if (mounted) messageFeedback('Đã cập nhật ảnh đại diện nhóm');
   }
 
-  Future<void> openChatToolsSheet(
+  Future<void> openConversationInfo(
     Map<String, dynamic> meta,
     Map<String, dynamic> prefs,
-  ) => showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    showDragHandle: true,
-    builder: (sheet) {
-      final theme = Theme.of(sheet);
-      final colors = theme.colorScheme;
-      final isGroup = chat.type == ChatType.group;
-      return SafeArea(
-        child: DraggableScrollableSheet(
-          expand: false,
-          initialChildSize: 0.72,
-          minChildSize: 0.45,
-          maxChildSize: 0.92,
-          builder: (_, controller) => StreamBuilder(
-            stream: isGroup ? members : contact,
-            builder: (_, snap) {
-              final membersMap = isGroup ? fields(snap.data) : const {};
-              final myRole = isGroup
-                  ? fields(membersMap[repo.uid])['role'] as String?
-                  : null;
-              final canEditGroupPhoto =
-                  isGroup && (myRole == 'owner' || myRole == 'deputy');
-              final isFriend = !isGroup && snap.data == 'friends';
+  ) async {
+    final info = chat.type == ChatType.group
+        ? members
+        : repo.value('contacts/${repo.uid}/${chat.peerUid}');
+    final action = await Navigator.of(context).push<String>(
+      MaterialPageRoute(
+        builder: (context) => conversationInfo(context, prefs, info),
+      ),
+    );
+    if (action != null && mounted) {
+      await perform(() => chatTool(action, meta, prefs));
+    }
+  }
 
-              void trigger(VoidCallback action) {
-                Navigator.pop(sheet);
-                action();
-              }
+  Widget conversationInfo(
+    BuildContext context,
+    Map<String, dynamic> prefs,
+    Stream<Object?> info,
+  ) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final group = chat.type == ChatType.group;
+    return Scaffold(
+      backgroundColor: colors.surface,
+      appBar: AppBar(title: const Text('Thông tin hội thoại')),
+      body: SafeArea(
+        top: false,
+        child: StreamBuilder(
+          stream: info,
+          builder: (context, snapshot) {
+            final groupMembers = group
+                ? fields(snapshot.data)
+                : const <String, dynamic>{};
+            final role = fields(groupMembers[repo.uid])['role'];
+            final canManage = role == 'owner' || role == 'deputy';
+            final canCreate = repo.online && (!group || role != null);
 
-              Widget quickAction(
-                IconData icon,
-                String label,
-                VoidCallback onTap,
-              ) => Expanded(
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(14),
-                  onTap: () => trigger(onTap),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      vertical: 10,
-                      horizontal: 4,
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: 42,
-                          height: 42,
-                          decoration: BoxDecoration(
-                            color: colors.surfaceContainerHigh,
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(icon, size: 20, color: colors.primary),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+            Widget tile(
+              String key,
+              IconData icon,
+              String title, {
+              bool highlight = false,
+              bool danger = false,
+            }) {
+              final iconFg = danger
+                  ? colors.error
+                  : highlight
+                  ? colors.primary
+                  : colors.onSurfaceVariant;
+              final iconBg = danger
+                  ? colors.error.withValues(alpha: 0.1)
+                  : highlight
+                  ? colors.primaryContainer
+                  : colors.surfaceContainerHigh;
+              return ListTile(
+                leading: AppIconBadge(
+                  icon: icon,
+                  size: 34,
+                  iconSize: 17,
+                  radius: 10,
+                  backgroundColor: iconBg,
+                  foregroundColor: iconFg,
                 ),
-              );
-
-              Widget sectionTitle(String text) => Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                child: Text(
-                  text,
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: colors.onSurfaceVariant,
-                    fontWeight: FontWeight.w700,
-                  ),
+                title: Text(
+                  title,
+                  style: danger
+                      ? TextStyle(
+                          color: colors.error,
+                          fontWeight: FontWeight.w500,
+                        )
+                      : null,
                 ),
+                trailing: danger
+                    ? null
+                    : Icon(
+                        PhosphorIconsRegular.caretRight,
+                        size: 16,
+                        color: colors.onSurfaceVariant,
+                      ),
+                onTap: () => Navigator.of(context).pop(key),
               );
+            }
 
-              Widget toolTile(
-                String key,
-                IconData icon,
-                String label, {
-                bool danger = false,
-              }) {
-                final color = danger ? colors.error : null;
-                return ListTile(
-                  dense: true,
-                  leading: Icon(icon, size: 20, color: color),
-                  title: Text(
-                    label,
-                    style: color == null ? null : TextStyle(color: color),
-                  ),
-                  trailing: danger
-                      ? null
-                      : Icon(
-                          Icons.chevron_right_rounded,
-                          size: 18,
-                          color: colors.onSurfaceVariant,
-                        ),
-                  onTap: () =>
-                      trigger(() => perform(() => chatTool(key, meta, prefs))),
-                );
-              }
-
-              return ListView(
-                controller: controller,
-                padding: const EdgeInsets.only(bottom: 16),
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                    child: Row(
-                      children: [
-                        ChatAvatar(
-                          chat.title,
-                          group: isGroup,
-                          avatar: chat.avatar,
-                          repo: repo,
-                          uid: chat.peerUid,
-                          roomId: chat.id,
-                          radius: 24,
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                prefs['nickname'] as String? ?? chat.title,
-                                maxLines: 1,
+            return Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 680),
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
+                  children: [
+                    Material(
+                      color: theme.brightness == Brightness.dark
+                          ? colors.surfaceContainerLow
+                          : colors.surfaceContainerLowest,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                        side: BorderSide(color: colors.outlineVariant),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 20, 16, 18),
+                        child: Column(
+                          children: [
+                            ChatAvatar(
+                              chat.title,
+                              group: group,
+                              avatar: chat.avatar,
+                              repo: repo,
+                              uid: chat.peerUid,
+                              roomId: chat.id,
+                              radius: 34,
+                            ),
+                            const SizedBox(height: 12),
+                            StreamBuilder(
+                              stream: conversationName,
+                              builder: (_, name) => Text(
+                                prefs['nickname'] as String? ??
+                                    name.data as String? ??
+                                    chat.title,
+                                maxLines: 2,
+                                textAlign: TextAlign.center,
                                 overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.titleMedium?.copyWith(
-                                  fontWeight: FontWeight.w700,
+                                style: theme.textTheme.titleLarge?.copyWith(
+                                  fontWeight: FontWeight.w600,
                                 ),
                               ),
+                            ),
+                            const SizedBox(height: 4),
+                            if (group)
                               Text(
-                                isGroup
-                                    ? (membersMap.isEmpty
-                                          ? 'Phòng thảo luận'
-                                          : '${membersMap.length} thành viên')
-                                    : 'Chat riêng',
+                                groupMembers.isEmpty
+                                    ? 'Phòng thảo luận'
+                                    : '${groupMembers.length} thành viên',
                                 style: theme.textTheme.bodySmall?.copyWith(
                                   color: colors.onSurfaceVariant,
                                 ),
+                              )
+                            else
+                              StreamBuilder(
+                                stream: presence,
+                                builder: (_, status) {
+                                  final online = status.data?.online == true;
+                                  final label = status.data == null
+                                      ? 'Chat riêng'
+                                      : online
+                                      ? 'Đang trực tuyến'
+                                      : 'Ngoại tuyến';
+                                  return Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      if (online) ...[
+                                        Container(
+                                          width: 8,
+                                          height: 8,
+                                          decoration: BoxDecoration(
+                                            color: colors.primary,
+                                            shape: BoxShape.circle,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 6),
+                                      ],
+                                      Text(
+                                        label,
+                                        style: theme.textTheme.bodySmall
+                                            ?.copyWith(
+                                              color: online
+                                                  ? colors.primary
+                                                  : colors.onSurfaceVariant,
+                                              fontWeight: online
+                                                  ? FontWeight.w600
+                                                  : FontWeight.w400,
+                                            ),
+                                      ),
+                                    ],
+                                  );
+                                },
+                              ),
+                            if (!group) ...[
+                              const SizedBox(height: 14),
+                              FilledButton.tonalIcon(
+                                onPressed: () =>
+                                    Navigator.of(context).pop('profile'),
+                                icon: const Icon(
+                                  PhosphorIconsRegular.user,
+                                  size: 17,
+                                ),
+                                label: const Text('Hồ sơ sinh viên'),
                               ),
                             ],
+                          ],
+                        ),
+                      ),
+                    ),
+                    _ConversationInfoSection('Học tập', [
+                      tile(
+                        'catchup',
+                        PhosphorIconsRegular.sparkle,
+                        'Tóm tắt đoạn chat',
+                        highlight: true,
+                      ),
+                      tile(
+                        'study',
+                        PhosphorIconsRegular.bookOpen,
+                        'Sổ đáp án',
+                        highlight: true,
+                      ),
+                      tile(
+                        'following',
+                        PhosphorIconsRegular.bookmarks,
+                        'Câu mình đang theo dõi',
+                        highlight: true,
+                      ),
+                      tile(
+                        'review',
+                        Icons.style_outlined,
+                        'Thẻ tự ôn',
+                        highlight: true,
+                      ),
+                    ]),
+                    _ConversationInfoSection('Nội dung hội thoại', [
+                      tile(
+                        'board',
+                        PhosphorIconsRegular.squaresFour,
+                        'Bảng tin hội thoại',
+                      ),
+                      tile(
+                        'marked',
+                        PhosphorIconsRegular.star,
+                        'Tin nhắn đã đánh dấu',
+                      ),
+                      if (canCreate) ...[
+                        tile(
+                          'poll',
+                          PhosphorIconsRegular.chartBar,
+                          'Tạo bình chọn',
+                        ),
+                        tile('note', PhosphorIconsRegular.note, 'Viết ghi chú'),
+                        tile(
+                          'reminder',
+                          PhosphorIconsRegular.alarm,
+                          'Tạo nhắc hẹn',
+                        ),
+                      ],
+                    ]),
+                    _ConversationInfoSection('Tùy chỉnh', [
+                      if (canManage)
+                        tile(
+                          'groupPhoto',
+                          PhosphorIconsRegular.camera,
+                          'Đổi ảnh đại diện nhóm',
+                        ),
+                      tile(
+                        'nick',
+                        PhosphorIconsRegular.pencilSimple,
+                        group ? 'Biệt danh phòng' : 'Biệt danh đối phương',
+                      ),
+                      tile(
+                        'self',
+                        Icons.badge_outlined,
+                        'Biệt danh của tôi',
+                      ),
+                      tile(
+                        'wallpaper',
+                        PhosphorIconsRegular.image,
+                        'Ảnh nền cuộc trò chuyện',
+                      ),
+                    ]),
+                    _ConversationInfoSection(
+                      group ? 'Quản lý nhóm' : 'Quản lý và kết nối',
+                      [
+                        if (group)
+                          tile(
+                            'members',
+                            PhosphorIconsRegular.users,
+                            'Thành viên nhóm',
+                          ),
+                        if (!group && snapshot.data == 'friends')
+                          tile(
+                            'unfriend',
+                            Icons.person_remove_outlined,
+                            'Hủy kết bạn',
+                            danger: true,
+                          ),
+                        tile(
+                          'clear',
+                          PhosphorIconsRegular.trash,
+                          'Xóa lịch sử trò chuyện',
+                          danger: true,
+                        ),
+                        if (role == 'owner' && !disbanding)
+                          tile(
+                            'disband',
+                            PhosphorIconsRegular.warning,
+                            'Giải tán nhóm',
+                            danger: true,
+                          )
+                        else if (group && role != null && role != 'owner')
+                          tile(
+                            'leave',
+                            PhosphorIconsRegular.signOut,
+                            'Rời nhóm',
+                            danger: true,
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Future<void> openAttachmentTools() async {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheet) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
+                child: Text(
+                  'Thêm vào tin nhắn',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              AppGroupedCard(
+                dividerIndent: 64,
+                children: [
+                  for (final (key, icon, title, subtitle, bg, fg) in [
+                    (
+                      'question',
+                      PhosphorIconsRegular.question,
+                      'Đặt câu hỏi học tập',
+                      'Gửi câu hỏi để bạn học theo dõi và chốt đáp án',
+                      colors.primaryContainer,
+                      colors.primary,
+                    ),
+                    (
+                      'stickers',
+                      PhosphorIconsRegular.smiley,
+                      'Bộ sticker',
+                      'Sticker học tập nhanh hoặc sticker bạn tự tạo',
+                      colors.surfaceContainerHigh,
+                      colors.onSurfaceVariant,
+                    ),
+                    (
+                      'file',
+                      PhosphorIconsRegular.paperclip,
+                      'Gửi tệp hoặc ảnh · tối đa 1 MiB',
+                      'Ảnh bài làm, tài liệu học tập hoặc tệp đính kèm',
+                      colors.surfaceContainerHigh,
+                      colors.onSurfaceVariant,
+                    ),
+                  ])
+                    ListTile(
+                      leading: AppIconBadge(
+                        icon: icon,
+                        size: 38,
+                        iconSize: 19,
+                        backgroundColor: bg,
+                        foregroundColor: fg,
+                      ),
+                      title: Text(
+                        title,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      subtitle: Text(
+                        subtitle,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                      trailing: Icon(
+                        PhosphorIconsRegular.caretRight,
+                        size: 16,
+                        color: colors.onSurfaceVariant,
+                      ),
+                      onTap: () => Navigator.of(sheet).pop(key),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (action != null && mounted) await perform(() => composeTool(action));
+  }
+
+  Future<void> openActivity(ChatTimelineActivity activity) =>
+      openGroupBoard(activity.tab ?? 'all', activity.boardId);
+
+  Future<void> openGroupBoard([String tab = 'all', String? pollId]) =>
+      Navigator.push<void>(
+        context,
+        MaterialPageRoute<void>(
+          builder: (_) => GroupBoard(
+            repo,
+            chat,
+            initial: tab,
+            initialPollId: pollId,
+            openMessage: (message) => perform(() => focusMessage(message)),
+          ),
+        ),
+      );
+
+  Future<String?> stickerShelf() => showModalBottomSheet<String>(
+    context: context,
+    showDragHandle: true,
+    isScrollControlled: true,
+    builder: (sheet) {
+      final theme = Theme.of(sheet);
+      final colors = theme.colorScheme;
+      return SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(sheet).height * 0.72,
+          ),
+          child: StreamBuilder(
+            stream: repo.value('stickers/${repo.uid}'),
+            builder: (context, snapshot) {
+              final entries = fields(snapshot.data).entries.toList();
+              Future<void> remove(String id) async {
+                if (!await confirmChatAction(
+                  context,
+                  'Xóa sticker?',
+                  'Sticker sẽ được gỡ khỏi bộ của bạn. Các sticker đã gửi vẫn xem được trong chat.',
+                  'Xóa sticker',
+                )) {
+                  return;
+                }
+                try {
+                  await repo.deleteSticker(id);
+                } catch (e) {
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(
+                      context,
+                    ).showSnackBar(SnackBar(content: Text(readableError(e))));
+                  }
+                }
+              }
+
+              return ListView(
+                shrinkWrap: true,
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 0, 0, 12),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Bộ sticker',
+                            style: theme.textTheme.titleLarge?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
                         IconButton(
                           tooltip: 'Đóng',
                           onPressed: () => Navigator.pop(sheet),
-                          icon: const Icon(Icons.close),
+                          icon: const Icon(PhosphorIconsRegular.x),
                         ),
                       ],
                     ),
                   ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    child: Row(
-                      children: [
-                        quickAction(Icons.search, 'Tìm tin', openSearch),
-                        quickAction(
-                          Icons.dashboard_outlined,
-                          'Bảng tin',
-                          () => openGroupBoard(),
-                        ),
-                        if (canEditGroupPhoto)
-                          quickAction(
-                            Icons.photo_camera_outlined,
-                            'Đổi ảnh',
-                            () => perform(changeGroupPhoto),
+                  if (snapshot.hasError)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Text(
+                        readableError(snapshot.error),
+                        style: TextStyle(color: colors.error),
+                      ),
+                    ),
+                  const AppSectionHeader(
+                    title: 'Sticker nhanh',
+                    padding: EdgeInsets.fromLTRB(4, 0, 4, 8),
+                  ),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final text in const [
+                        '📚 Đang ôn bài',
+                        '💡 Hiểu rồi!',
+                        '☕ Nghỉ 5 phút',
+                        '🎯 Chốt đáp án',
+                      ])
+                        Material(
+                          color: theme.brightness == Brightness.dark
+                              ? colors.surfaceContainerLow
+                              : colors.surfaceContainerLowest,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            side: BorderSide(color: colors.outlineVariant),
                           ),
-                        quickAction(
-                          isGroup
-                              ? Icons.group_outlined
-                              : Icons.person_outline_rounded,
-                          isGroup ? 'Thành viên' : 'Hồ sơ',
-                          () => perform(
-                            () => chatTool(
-                              isGroup ? 'members' : 'profile',
-                              meta,
-                              prefs,
+                          clipBehavior: Clip.antiAlias,
+                          child: InkWell(
+                            onTap: () => Navigator.pop(sheet, text),
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(minHeight: 44),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 10,
+                                ),
+                                child: Text(
+                                  text,
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ),
                             ),
                           ),
                         ),
+                    ],
+                  ),
+                  if (entries.isNotEmpty) ...[
+                    const SizedBox(height: 18),
+                    const AppSectionHeader(
+                      title: 'Sticker của bạn',
+                      padding: EdgeInsets.fromLTRB(4, 0, 4, 8),
+                    ),
+                    AppGroupedCard(
+                      dividerIndent: 60,
+                      children: [
+                        for (final e in entries)
+                          ListTile(
+                            leading: const AppIconBadge(
+                              icon: PhosphorIconsRegular.smiley,
+                              size: 34,
+                              iconSize: 17,
+                            ),
+                            title: Text(
+                              e.value is String
+                                  ? e.value as String
+                                  : fields(e.value)['label'] as String? ??
+                                        'Sticker ảnh',
+                            ),
+                            onTap: () => Navigator.pop(sheet, 'custom:${e.key}'),
+                            onLongPress: () => remove(e.key),
+                            trailing: IconButton(
+                              tooltip: 'Xóa sticker',
+                              onPressed: () => remove(e.key),
+                              icon: const Icon(
+                                PhosphorIconsRegular.dotsThree,
+                              ),
+                            ),
+                          ),
                       ],
                     ),
+                  ],
+                  const SizedBox(height: 18),
+                  AppGroupedCard(
+                    dividerIndent: 60,
+                    children: [
+                      ListTile(
+                        leading: AppIconBadge(
+                          icon: PhosphorIconsRegular.plus,
+                          size: 34,
+                          iconSize: 17,
+                          backgroundColor: colors.primaryContainer,
+                          foregroundColor: colors.primary,
+                        ),
+                        title: const Text('Tạo sticker chữ và emoji'),
+                        trailing: Icon(
+                          PhosphorIconsRegular.caretRight,
+                          size: 16,
+                          color: colors.onSurfaceVariant,
+                        ),
+                        onTap: () => Navigator.pop(sheet, '+'),
+                      ),
+                      ListTile(
+                        leading: AppIconBadge(
+                          icon: PhosphorIconsRegular.imageSquare,
+                          size: 34,
+                          iconSize: 17,
+                          backgroundColor: colors.surfaceContainerHigh,
+                          foregroundColor: colors.onSurfaceVariant,
+                        ),
+                        title: const Text('Tạo sticker từ ảnh'),
+                        trailing: Icon(
+                          PhosphorIconsRegular.caretRight,
+                          size: 16,
+                          color: colors.onSurfaceVariant,
+                        ),
+                        onTap: () => Navigator.pop(sheet, '+art'),
+                      ),
+                    ],
                   ),
-                  const Divider(height: 16),
-                  sectionTitle('Học tập & Đã lưu'),
-                  toolTile(
-                    'catchup',
-                    Icons.summarize_outlined,
-                    'Tóm tắt đoạn chat',
-                  ),
-                  toolTile('pins', Icons.push_pin_outlined, 'Tin nhắn đã ghim'),
-                  toolTile(
-                    'marked',
-                    Icons.star_outline_rounded,
-                    'Tin nhắn đã đánh dấu',
-                  ),
-                  toolTile('study', Icons.menu_book_outlined, 'Sổ đáp án'),
-                  toolTile(
-                    'following',
-                    Icons.bookmarks_outlined,
-                    'Câu mình đang theo dõi',
-                  ),
-                  toolTile('review', Icons.style_outlined, 'Thẻ tự ôn'),
-                  const Divider(height: 16),
-                  sectionTitle('Tùy chỉnh'),
-                  if (canEditGroupPhoto)
-                    toolTile(
-                      'groupPhoto',
-                      Icons.photo_camera_outlined,
-                      'Đổi ảnh đại diện nhóm',
-                    ),
-                  toolTile(
-                    'nick',
-                    Icons.drive_file_rename_outline,
-                    isGroup ? 'Biệt danh phòng' : 'Biệt danh đối phương',
-                  ),
-                  toolTile('self', Icons.badge_outlined, 'Biệt danh của tôi'),
-                  toolTile('reminders', Icons.alarm_outlined, 'Lịch nhắc hẹn'),
-                  toolTile(
-                    'wallpaper',
-                    PhosphorIconsRegular.image,
-                    'Ảnh nền cuộc trò chuyện',
-                  ),
-                  const Divider(height: 16),
-                  sectionTitle('Quản lý'),
-                  toolTile(
-                    'pinned',
-                    Icons.push_pin_outlined,
-                    prefs['pinned'] == true
-                        ? 'Bỏ ghim hội thoại'
-                        : 'Ghim hội thoại',
-                  ),
-                  toolTile(
-                    'archived',
-                    Icons.archive_outlined,
-                    prefs['archived'] == true
-                        ? 'Đưa về hộp thư'
-                        : 'Lưu trữ hội thoại',
-                  ),
-                  if (isFriend)
-                    toolTile(
-                      'unfriend',
-                      Icons.person_remove_outlined,
-                      'Hủy kết bạn',
-                      danger: true,
-                    ),
-                  toolTile(
-                    'clear',
-                    Icons.delete_outline_rounded,
-                    'Xóa lịch sử trò chuyện',
-                    danger: true,
-                  ),
-                  if (myRole == 'owner')
-                    toolTile(
-                      'disband',
-                      PhosphorIconsRegular.trash,
-                      'Giải tán nhóm',
-                      danger: true,
-                    )
-                  else if (isGroup)
-                    toolTile(
-                      'leave',
-                      Icons.logout_rounded,
-                      'Rời nhóm',
-                      danger: true,
-                    ),
                 ],
               );
             },
@@ -1036,93 +1826,34 @@ extension _ChatTools on _ChatScreenState {
       );
     },
   );
+}
 
-  Future<void> openGroupBoard([String tab = 'all']) => Navigator.push<void>(
-    context,
-    MaterialPageRoute<void>(
-      builder: (_) => GroupBoard(
-        repo,
-        chat,
-        initial: tab,
-        openMessage: (message) => perform(() => focusMessage(message)),
-      ),
-    ),
-  );
+class _ConversationInfoSection extends StatelessWidget {
+  const _ConversationInfoSection(this.title, this.children);
+  final String title;
+  final List<Widget> children;
 
-  Future<String?> stickerShelf() => showModalBottomSheet<String>(
-    context: context,
-    showDragHandle: true,
-    builder: (sheet) => SafeArea(
-      child: StreamBuilder(
-        stream: repo.value('stickers/${repo.uid}'),
-        builder: (context, snapshot) {
-          final entries = fields(snapshot.data).entries;
-          Future<void> remove(String id) async {
-            if (!await confirmChatAction(
-              context,
-              'Xóa sticker?',
-              'Sticker sẽ được gỡ khỏi bộ của bạn. Các sticker đã gửi vẫn xem được trong chat.',
-              'Xóa sticker',
-            )) {
-              return;
-            }
-            try {
-              await repo.deleteSticker(id);
-            } catch (e) {
-              if (context.mounted) {
-                ScaffoldMessenger.of(context)
-                    .showSnackBar(SnackBar(content: Text(readableError(e))));
-              }
-            }
-          }
-
-          return ListView(
-            shrinkWrap: true,
-            children: [
-              const ListTile(title: Text('Bộ sticker')),
-              if (snapshot.hasError)
-                ListTile(title: Text(readableError(snapshot.error))),
-              for (final text in [
-                '📚 Đang ôn bài',
-                '💡 Hiểu rồi!',
-                '☕ Nghỉ 5 phút',
-                '🎯 Chốt đáp án',
-              ])
-                ListTile(
-                  title: Text(text),
-                  onTap: () => Navigator.pop(sheet, text),
-                ),
-              for (final e in entries)
-                ListTile(
-                  title: Text(
-                    e.value is String
-                        ? e.value as String
-                        : fields(e.value)['label'] as String? ?? 'Sticker ảnh',
-                  ),
-                  leading: const Icon(PhosphorIconsRegular.smiley),
-                  onTap: () => Navigator.pop(sheet, 'custom:${e.key}'),
-                  onLongPress: () => remove(e.key),
-                  trailing: IconButton(
-                    tooltip: 'Xóa sticker',
-                    onPressed: () => remove(e.key),
-                    icon: const Icon(PhosphorIconsRegular.dotsThree),
-                  ),
-                ),
-              const Divider(),
-              ListTile(
-                leading: const Icon(PhosphorIconsRegular.plus),
-                title: const Text('Tạo sticker chữ và emoji'),
-                onTap: () => Navigator.pop(sheet, '+'),
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: 18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+            child: Text(
+              title,
+              style: theme.textTheme.labelLarge?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+                fontWeight: FontWeight.w600,
               ),
-              ListTile(
-                leading: const Icon(PhosphorIconsRegular.imageSquare),
-                title: const Text('Tạo sticker từ ảnh'),
-                onTap: () => Navigator.pop(sheet, '+art'),
-              ),
-            ],
-          );
-        },
+            ),
+          ),
+          AppGroupedCard(dividerIndent: 60, children: children),
+        ],
       ),
-    ),
-  );
+    );
+  }
 }

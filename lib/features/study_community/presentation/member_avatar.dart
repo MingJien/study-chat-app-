@@ -100,6 +100,7 @@ class _RoomPhotoAvatarState extends State<RoomPhotoAvatar> {
           width: widget.size,
           height: widget.size,
           fit: BoxFit.cover,
+          excludeFromSemantics: true,
           errorBuilder: (_, _, _) => widget.fallback,
         );
         return widget.isCircle
@@ -131,6 +132,7 @@ class MemberAvatar extends StatefulWidget {
     this.uid,
     this.radius = 20,
     this.useAssetImage = false,
+    this.online = false,
   });
 
   final String avatarId;
@@ -138,6 +140,7 @@ class MemberAvatar extends StatefulWidget {
   final String? uid;
   final double radius;
   final bool useAssetImage;
+  final bool online;
 
   static const Set<String> _authPresetIds = {
     'avatar_01',
@@ -290,15 +293,20 @@ class _MemberAvatarState extends State<MemberAvatar> {
     );
     final initials = MemberAvatar.initialsFor(widget.displayName);
     final size = widget.radius * 2;
+    final theme = Theme.of(context);
     final fallback = CircleAvatar(
       radius: widget.radius,
       backgroundColor: preset.background,
       foregroundColor: preset.foreground,
-      child: Text(
-        initials,
-        style: TextStyle(
-          fontSize: widget.radius * 0.72,
-          fontWeight: FontWeight.w700,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          initials,
+          style: TextStyle(
+            fontFamily: 'Barlow',
+            fontSize: widget.radius * 0.72,
+            fontWeight: FontWeight.w600,
+          ),
         ),
       ),
     );
@@ -341,7 +349,41 @@ class _MemberAvatarState extends State<MemberAvatar> {
       child = fallback;
     }
 
-    return Semantics(label: 'Avatar ${widget.displayName}', child: child);
+    final avatarContent = widget.online
+        ? Stack(
+            clipBehavior: Clip.none,
+            children: [
+              child,
+              Positioned(
+                right: -1,
+                bottom: -1,
+                child: Semantics(
+                  label: 'Đang trực tuyến',
+                  child: Container(
+                    width: 12,
+                    height: 12,
+                    decoration: BoxDecoration(
+                      color: theme.brightness == Brightness.dark
+                          ? const Color(0xFF4ADE80)
+                          : const Color(0xFF16A34A),
+                      border: Border.all(
+                        color: theme.colorScheme.surfaceContainerLowest,
+                        width: 2,
+                      ),
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          )
+        : child;
+
+    return Semantics(
+      label: 'Avatar ${widget.displayName}',
+      excludeSemantics: true,
+      child: avatarContent,
+    );
   }
 
   @override

@@ -13,24 +13,70 @@ Future<bool> confirmChatAction(
   BuildContext context,
   String title,
   String description,
-  String action,
-) async =>
+  String action, {
+  bool destructive = false,
+  IconData? icon,
+}) async =>
     await showDialog<bool>(
       context: context,
-      builder: (dialog) => AlertDialog(
-        title: Text(title),
-        content: Text(description),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog),
-            child: const Text('Hủy'),
+      builder: (dialog) {
+        final theme = Theme.of(dialog);
+        final colors = theme.colorScheme;
+        final accent = destructive ? colors.error : colors.primary;
+        final badgeBg = destructive
+            ? colors.errorContainer.withValues(alpha: 0.55)
+            : colors.primaryContainer;
+        return AlertDialog(
+          title: Row(
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: badgeBg,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                alignment: Alignment.center,
+                child: Icon(
+                  icon ??
+                      (destructive
+                          ? PhosphorIconsRegular.warning
+                          : PhosphorIconsRegular.info),
+                  size: 19,
+                  color: accent,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(child: Text(title)),
+            ],
           ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialog, true),
-            child: Text(action),
+          content: SingleChildScrollView(
+            child: Text(
+              description,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: colors.onSurfaceVariant,
+                height: 1.45,
+              ),
+            ),
           ),
-        ],
-      ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog, false),
+              child: const Text('Hủy'),
+            ),
+            FilledButton(
+              style: destructive
+                  ? FilledButton.styleFrom(
+                      backgroundColor: colors.error,
+                      foregroundColor: colors.onError,
+                    )
+                  : null,
+              onPressed: () => Navigator.pop(dialog, true),
+              child: Text(action),
+            ),
+          ],
+        );
+      },
     ) ==
     true;
 
@@ -177,48 +223,60 @@ class _ChatAvatarState extends State<ChatAvatar> {
     final pair = (isDark ? darkPalettes : lightPalettes)[hash % 6];
     return Stack(
       children: [
-        CircleAvatar(
-          radius: widget.radius,
-          backgroundColor: group ? colors.tertiaryContainer : pair.$1,
-          foregroundColor: group ? colors.onTertiaryContainer : pair.$2,
-          child: group
-              ? const Icon(PhosphorIconsRegular.chatsCircle)
-              : Text(
-                  initials,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 15,
+        ExcludeSemantics(
+          child: Stack(
+            children: [
+              CircleAvatar(
+                radius: widget.radius,
+                backgroundColor: group ? colors.tertiaryContainer : pair.$1,
+                foregroundColor: group ? colors.onTertiaryContainer : pair.$2,
+                child: group
+                    ? const Icon(PhosphorIconsRegular.chatsCircle)
+                    : FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          initials,
+                          style: TextStyle(
+                            fontFamily: 'Barlow',
+                            fontWeight: FontWeight.w600,
+                            fontSize: widget.radius * 0.72,
+                          ),
+                        ),
+                      ),
+              ),
+              if (pixels != null)
+                Positioned.fill(
+                  child: ClipOval(
+                    child: Image.memory(
+                      pixels,
+                      fit: BoxFit.cover,
+                      excludeFromSemantics: true,
+                      errorBuilder: (_, error, stack) =>
+                          const SizedBox.shrink(),
+                    ),
+                  ),
+                )
+              else if (!group &&
+                  const {
+                    'avatar_01',
+                    'avatar_02',
+                    'avatar_03',
+                    'avatar_04',
+                  }.contains(widget.avatar))
+                Positioned.fill(
+                  child: ClipOval(
+                    child: Image.asset(
+                      'lib/features/auth_contacts/assets/avatars/${widget.avatar}.png',
+                      fit: BoxFit.cover,
+                      excludeFromSemantics: true,
+                      errorBuilder: (_, error, stack) =>
+                          const SizedBox.shrink(),
+                    ),
                   ),
                 ),
-        ),
-        if (pixels != null)
-          Positioned.fill(
-            child: ClipOval(
-              child: Image.memory(
-                pixels,
-                fit: BoxFit.cover,
-                semanticLabel: 'Ảnh đại diện $name',
-                errorBuilder: (_, error, stack) => const SizedBox.shrink(),
-              ),
-            ),
-          )
-        else if (!group &&
-            const {
-              'avatar_01',
-              'avatar_02',
-              'avatar_03',
-              'avatar_04',
-            }.contains(widget.avatar))
-          Positioned.fill(
-            child: ClipOval(
-              child: Image.asset(
-                'lib/features/auth_contacts/assets/avatars/${widget.avatar}.png',
-                fit: BoxFit.cover,
-                semanticLabel: 'Ảnh đại diện $name',
-                errorBuilder: (_, error, stack) => const SizedBox.shrink(),
-              ),
-            ),
+            ],
           ),
+        ),
         if (online)
           Positioned(
             right: 0,
@@ -229,8 +287,13 @@ class _ChatAvatarState extends State<ChatAvatar> {
                 width: 12,
                 height: 12,
                 decoration: BoxDecoration(
-                  color: Colors.green,
-                  border: Border.all(color: colors.surface, width: 2),
+                  color: isDark
+                      ? const Color(0xFF4ADE80)
+                      : const Color(0xFF16A34A),
+                  border: Border.all(
+                    color: colors.surfaceContainerLowest,
+                    width: 2,
+                  ),
                   shape: BoxShape.circle,
                 ),
               ),
@@ -252,21 +315,43 @@ class StatePanel extends StatelessWidget {
   final IconData icon;
   final Widget? action;
   @override
-  Widget build(BuildContext context) => Center(
-    child: SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 36, color: Theme.of(context).colorScheme.primary),
-          const SizedBox(height: 14),
-          Text(text, textAlign: TextAlign.center),
-          if (action != null)
-            Padding(padding: const EdgeInsets.only(top: 12), child: action),
-        ],
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 340),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 52,
+                height: 52,
+                decoration: BoxDecoration(
+                  color: colors.primaryContainer,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                alignment: Alignment.center,
+                child: Icon(icon, size: 24, color: colors.primary),
+              ),
+              const SizedBox(height: 14),
+              Text(
+                text,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+              if (action != null)
+                Padding(padding: const EdgeInsets.only(top: 14), child: action),
+            ],
+          ),
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class ChatArgs {
@@ -275,4 +360,28 @@ class ChatArgs {
   const ChatArgs.existing(this.summary) : peerUid = null, roomId = null;
   final String? peerUid, roomId;
   final ChatSummary? summary;
+}
+
+class ChatWallpaperImage extends StatelessWidget {
+  const ChatWallpaperImage(this.bytes, {super.key, this.scrimOpacity = 0.76});
+  final Uint8List bytes;
+  final double scrimOpacity;
+
+  @override
+  Widget build(BuildContext context) {
+    final surface = Theme.of(context).colorScheme.surface;
+    return ColoredBox(
+      color: surface,
+      child: ExcludeSemantics(
+        child: Image.memory(
+          bytes,
+          fit: BoxFit.cover,
+          cacheWidth: 960,
+          color: surface.withValues(alpha: scrimOpacity),
+          colorBlendMode: BlendMode.srcOver,
+          errorBuilder: (_, _, _) => const SizedBox.shrink(),
+        ),
+      ),
+    );
+  }
 }

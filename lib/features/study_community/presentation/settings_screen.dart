@@ -6,6 +6,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../core/update/app_updater.dart';
 import '../../../core/update/update_dialog.dart';
+import '../../../core/widgets/app_surfaces.dart';
 import '../../auth_contacts/auth_contacts.dart' as auth;
 import '../../auth_contacts/presentation/widgets.dart' show StudentAvatar;
 import '../data/home_banner_store.dart';
@@ -126,50 +127,77 @@ class _SettingsScreenState extends State<SettingsScreen> {
       return;
     }
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     await showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
       builder: (sheetContext) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: Image.memory(
-                  current,
-                  width: double.infinity,
-                  height: 100,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, _, _) => const SizedBox.shrink(),
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                child: Text(
+                  'Ảnh nền trang chủ',
+                  style: theme.textTheme.titleLarge,
                 ),
               ),
-            ),
-            ListTile(
-              leading: const Icon(PhosphorIconsRegular.images),
-              title: const Text('Chọn ảnh nền mới'),
-              onTap: () {
-                Navigator.of(sheetContext).pop();
-                _pickBanner();
-              },
-            ),
-            ListTile(
-              leading: Icon(
-                PhosphorIconsRegular.trash,
-                color: theme.colorScheme.error,
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: Container(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: colors.outlineVariant),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: Image.memory(
+                    current,
+                    width: double.infinity,
+                    height: 112,
+                    fit: BoxFit.cover,
+                    semanticLabel: 'Xem trước ảnh nền trang chủ',
+                    errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                  ),
+                ),
               ),
-              title: Text(
-                'Xóa ảnh nền',
-                style: TextStyle(color: theme.colorScheme.error),
+              ListTile(
+                leading: const AppIconBadge(
+                  icon: PhosphorIconsRegular.images,
+                  size: 36,
+                  iconSize: 18,
+                ),
+                title: const Text('Chọn ảnh nền mới'),
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  _pickBanner();
+                },
               ),
-              onTap: () async {
-                Navigator.of(sheetContext).pop();
-                await HomeBannerStore.instance.save(widget.currentUserId, null);
-                _message('Đã xóa ảnh nền.');
-              },
-            ),
-          ],
+              ListTile(
+                leading: AppIconBadge(
+                  icon: PhosphorIconsRegular.trash,
+                  size: 36,
+                  iconSize: 18,
+                  backgroundColor: colors.errorContainer.withValues(alpha: 0.5),
+                  foregroundColor: colors.error,
+                ),
+                title: Text(
+                  'Xóa ảnh nền',
+                  style: TextStyle(color: colors.error),
+                ),
+                onTap: () async {
+                  Navigator.of(sheetContext).pop();
+                  await HomeBannerStore.instance.save(
+                    widget.currentUserId,
+                    null,
+                  );
+                  _message('Đã xóa ảnh nền.');
+                },
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -255,6 +283,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (_busy || _confirming) return;
     setState(() => _confirming = true);
     try {
+      final colors = Theme.of(context).colorScheme;
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
@@ -266,6 +295,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
               child: const Text('Hủy'),
             ),
             FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: colors.error,
+                foregroundColor: colors.onError,
+              ),
               onPressed: () => Navigator.pop(context, true),
               child: const Text('Xác nhận đăng xuất'),
             ),
@@ -293,22 +326,53 @@ class _SettingsScreenState extends State<SettingsScreen> {
   };
 
   Future<void> _chooseTheme() async {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final selected = await showModalBottomSheet<ThemeMode>(
       context: context,
       showDragHandle: true,
       builder: (context) => SafeArea(
         child: SingleChildScrollView(
+          padding: const EdgeInsets.only(bottom: 12),
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                child: Text(
+                  'Chọn chế độ giao diện',
+                  style: theme.textTheme.titleLarge,
+                ),
+              ),
               for (final entry in _themeOptions.entries)
-                ListTile(
-                  leading: Icon(entry.value.$2),
-                  title: Text(entry.value.$1),
-                  trailing: entry.key == widget.themeController.themeMode
-                      ? const Icon(PhosphorIconsRegular.check)
-                      : null,
-                  onTap: () => Navigator.of(context).pop(entry.key),
+                Semantics(
+                  selected: entry.key == widget.themeController.themeMode,
+                  inMutuallyExclusiveGroup: true,
+                  child: ListTile(
+                    leading: AppIconBadge(
+                      icon: entry.value.$2,
+                      size: 36,
+                      iconSize: 18,
+                      backgroundColor:
+                          entry.key == widget.themeController.themeMode
+                          ? colors.primaryContainer
+                          : colors.surfaceContainer,
+                      foregroundColor:
+                          entry.key == widget.themeController.themeMode
+                          ? colors.primary
+                          : colors.onSurfaceVariant,
+                    ),
+                    title: Text(entry.value.$1),
+                    trailing: entry.key == widget.themeController.themeMode
+                        ? Icon(
+                            PhosphorIconsBold.check,
+                            color: colors.primary,
+                            size: 18,
+                          )
+                        : null,
+                    onTap: () => Navigator.of(context).pop(entry.key),
+                  ),
                 ),
             ],
           ),
@@ -325,6 +389,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final cardBg = theme.brightness == Brightness.dark
+        ? colors.surfaceContainerLow
+        : colors.surfaceContainerLowest;
     final api = widget.contactsApi;
     final systemProfile =
         widget.currentUserProfile ??
@@ -340,7 +408,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             final disabled =
                 _busy || _confirming || widget.themeController.isSaving;
             return ListView(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
               children: [
                 if (widget.personal) ...[
                   StreamBuilder(
@@ -352,48 +420,84 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           systemProfile?.displayName ??
                           api?.currentUser?.displayName ??
                           'Sinh viên';
+                      final className = profile?.className.trim() ?? '';
                       return Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Material(
-                            color: theme.colorScheme.primaryContainer,
-                            borderRadius: BorderRadius.circular(14),
-                            child: ListTile(
-                              contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 8,
-                              ),
-                              leading: api == null
-                                  ? MemberAvatar(
-                                      avatarId:
-                                          systemProfile?.avatarId ??
-                                          UserProfile.defaultAvatarId,
-                                      displayName: name,
-                                      uid: widget.currentUserId,
-                                      radius: 24,
-                                    )
-                                  : StudentAvatar(
-                                      avatarId:
-                                          profile?.avatarId ??
-                                          UserProfile.defaultAvatarId,
-                                      api: api,
-                                      uid: widget.currentUserId,
-                                      radius: 24,
+                            color: cardBg,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                              side: BorderSide(color: colors.outlineVariant),
+                            ),
+                            clipBehavior: Clip.antiAlias,
+                            child: InkWell(
+                              onTap: disabled || widget.onOpenProfile == null
+                                  ? null
+                                  : _openProfile,
+                              child: Padding(
+                                padding: const EdgeInsets.all(14),
+                                child: Row(
+                                  children: [
+                                    if (api == null)
+                                      MemberAvatar(
+                                        avatarId:
+                                            systemProfile?.avatarId ??
+                                            UserProfile.defaultAvatarId,
+                                        displayName: name,
+                                        uid: widget.currentUserId,
+                                        radius: 26,
+                                      )
+                                    else
+                                      StudentAvatar(
+                                        avatarId:
+                                            profile?.avatarId ??
+                                            UserProfile.defaultAvatarId,
+                                        api: api,
+                                        uid: widget.currentUserId,
+                                        radius: 26,
+                                      ),
+                                    const SizedBox(width: 14),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            name,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: theme.textTheme.titleLarge
+                                                ?.copyWith(fontSize: 18),
+                                          ),
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            className.isEmpty
+                                                ? 'Sinh viên'
+                                                : className,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: theme.textTheme.bodySmall,
+                                          ),
+                                        ],
+                                      ),
                                     ),
-                              title: Text(
-                                name,
-                                style: theme.textTheme.titleLarge,
+                                    if (widget.onOpenProfile != null)
+                                      Icon(
+                                        PhosphorIconsRegular.caretRight,
+                                        size: 16,
+                                        color: colors.onSurfaceVariant,
+                                      ),
+                                  ],
+                                ),
                               ),
-                              subtitle: const Text('Sinh viên'),
                             ),
                           ),
-                          const SizedBox(height: 16),
-                          Text(
-                            'Tài khoản và hồ sơ',
-                            style: theme.textTheme.titleMedium,
-                          ),
-                          const SizedBox(height: 8),
-                          _SettingsGroup(
+                          const SizedBox(height: 20),
+                          const AppSectionHeader(title: 'Tài khoản và hồ sơ'),
+                          AppGroupedCard(
+                            dividerIndent: 58,
+                            backgroundColor: cardBg,
                             children: [
                               _SettingsTile(
                                 PhosphorIconsRegular.user,
@@ -445,14 +549,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       );
                     },
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 20),
                 ],
-                Text(
-                  'Giao diện và ứng dụng',
-                  style: theme.textTheme.titleMedium,
-                ),
-                const SizedBox(height: 8),
-                _SettingsGroup(
+                const AppSectionHeader(title: 'Giao diện và ứng dụng'),
+                AppGroupedCard(
+                  dividerIndent: 58,
+                  backgroundColor: cardBg,
                   children: [
                     _SettingsTile(
                       PhosphorIconsRegular.palette,
@@ -491,13 +593,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ],
                 ),
                 if (widget.personal && widget.onSignOut != null) ...[
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 20),
                   OutlinedButton.icon(
                     style: OutlinedButton.styleFrom(
-                      foregroundColor: theme.colorScheme.error,
+                      foregroundColor: colors.error,
+                      side: BorderSide(
+                        color: colors.error.withValues(alpha: 0.35),
+                      ),
                     ),
                     onPressed: disabled ? null : _signOut,
-                    icon: const Icon(PhosphorIconsRegular.signOut),
+                    icon: const Icon(PhosphorIconsRegular.signOut, size: 19),
                     label: const Text('Đăng xuất'),
                   ),
                 ],
@@ -510,27 +615,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 }
 
-class _SettingsGroup extends StatelessWidget {
-  const _SettingsGroup({required this.children});
-
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) => Material(
-    color: Theme.of(context).colorScheme.surfaceContainerLowest,
-    borderRadius: BorderRadius.circular(14),
-    clipBehavior: Clip.antiAlias,
-    child: Column(
-      children: [
-        for (final (index, tile) in children.indexed) ...[
-          if (index > 0) const Divider(indent: 52),
-          tile,
-        ],
-      ],
-    ),
-  );
-}
-
 class _SettingsTile extends StatelessWidget {
   const _SettingsTile(this.icon, this.label, {this.subtitle, this.onTap});
 
@@ -540,12 +624,24 @@ class _SettingsTile extends StatelessWidget {
   final VoidCallback? onTap;
 
   @override
-  Widget build(BuildContext context) => ListTile(
-    leading: Icon(icon, color: Theme.of(context).colorScheme.primary),
-    title: Text(label),
-    subtitle: subtitle == null ? null : Text(subtitle!),
-    trailing: const Icon(PhosphorIconsRegular.caretRight, size: 16),
-    enabled: onTap != null,
-    onTap: onTap,
-  );
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 3),
+      leading: AppIconBadge(icon: icon, size: 34, iconSize: 18, radius: 9),
+      title: Text(
+        label,
+        style: theme.textTheme.titleSmall?.copyWith(fontSize: 15),
+      ),
+      subtitle: subtitle == null ? null : Text(subtitle!),
+      trailing: Icon(
+        PhosphorIconsRegular.caretRight,
+        size: 16,
+        color: colors.onSurfaceVariant,
+      ),
+      enabled: onTap != null,
+      onTap: onTap,
+    );
+  }
 }

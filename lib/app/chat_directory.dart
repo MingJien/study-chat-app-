@@ -6,6 +6,7 @@ import 'package:rxdart/rxdart.dart';
 import 'contacts.dart';
 import 'profile_editor.dart';
 
+import '../core/widgets/app_surfaces.dart';
 import '../features/realtime_chat/data/chat_repository.dart';
 import '../features/realtime_chat/domain/chat.dart';
 import '../features/realtime_chat/presentation/chat_widgets.dart';
@@ -21,12 +22,14 @@ Future<String?> askText(
     context: context,
     builder: (c) => AlertDialog(
       title: Text(title),
-      content: TextFormField(
-        initialValue: initial,
-        autofocus: true,
-        maxLength: limit,
-        onChanged: (v) => text = v.trim(),
-        onFieldSubmitted: (v) => Navigator.pop(c, v.trim()),
+      content: SingleChildScrollView(
+        child: TextFormField(
+          initialValue: initial,
+          autofocus: true,
+          maxLength: limit,
+          onChanged: (v) => text = v.trim(),
+          onFieldSubmitted: (v) => Navigator.pop(c, v.trim()),
+        ),
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(c), child: const Text('Hủy')),
@@ -170,20 +173,23 @@ class _ChatDirectoryState extends State<ChatDirectory> {
             ),
           ),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
+          padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
           child: TextField(
             decoration: InputDecoration(
               labelText: widget.rooms ? 'Tìm phòng học' : 'Tìm sinh viên',
-              prefixIcon: const Icon(PhosphorIconsRegular.magnifyingGlass),
+              prefixIcon: const Icon(
+                PhosphorIconsRegular.magnifyingGlass,
+                size: 19,
+              ),
             ),
             onChanged: (v) => setState(() => search = v.trim().toLowerCase()),
           ),
         ),
         Expanded(
           child: !widget.rooms && search.isEmpty
-              ? const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                  child: Text('Nhập tên hoặc lớp để tìm bạn học.'),
+              ? const StatePanel(
+                  'Nhập tên hoặc lớp để tìm bạn học.',
+                  icon: PhosphorIconsRegular.magnifyingGlass,
                 )
               : StreamBuilder(
                   stream: source,
@@ -222,45 +228,83 @@ class _ChatDirectoryState extends State<ChatDirectory> {
                         stream: _contacts,
                         builder: (_, cSnap) {
                           final contactMap = fields(cSnap.data);
-                          return ListView.builder(
-                            itemCount: list.length,
-                            itemBuilder: (_, i) {
-                              final id = list[i].key, d = fields(list[i].value);
-                              final name = d['displayName'] as String? ?? id;
-                              final isFriend = contactMap[id] == 'friends';
-                              return ListTile(
-                                leading: ChatAvatar(
-                                  name,
-                                  repo: repo,
-                                  uid: id,
-                                  avatar: d['avatarId'] as String? ?? '',
-                                ),
-                                title: Text(name),
-                                subtitle: Text(
-                                  d['className'] as String? ?? 'Sinh viên',
-                                ),
-                                trailing: isFriend
-                                    ? IconButton(
-                                        tooltip: 'Nhắn tin với $name',
-                                        icon: const Icon(
-                                          PhosphorIconsRegular.chatCircle,
-                                        ),
-                                        onPressed: () => Navigator.pushNamed(
-                                          context,
-                                          '/chat',
-                                          arguments: ChatArgs.direct(id),
-                                        ),
-                                      )
-                                    : const Icon(
-                                        PhosphorIconsRegular.caretRight,
-                                      ),
-                                onTap: () => Navigator.pushNamed(
-                                  context,
-                                  '/profile',
-                                  arguments: id,
-                                ),
-                              );
-                            },
+                          return ListView(
+                            padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                            keyboardDismissBehavior:
+                                ScrollViewKeyboardDismissBehavior.onDrag,
+                            children: [
+                              AppGroupedCard(
+                                dividerIndent: 68,
+                                children: [
+                                  for (final item in list)
+                                    Builder(
+                                      builder: (context) {
+                                        final id = item.key;
+                                        final d = fields(item.value);
+                                        final name =
+                                            d['displayName'] as String? ?? id;
+                                        final isFriend =
+                                            contactMap[id] == 'friends';
+                                        return ListTile(
+                                          contentPadding:
+                                              const EdgeInsets.symmetric(
+                                                horizontal: 14,
+                                                vertical: 4,
+                                              ),
+                                          leading: ChatAvatar(
+                                            name,
+                                            repo: repo,
+                                            uid: id,
+                                            avatar:
+                                                d['avatarId'] as String? ?? '',
+                                            radius: 21,
+                                          ),
+                                          title: Text(
+                                            name,
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                          subtitle: Text(
+                                            d['className'] as String? ??
+                                                'Sinh viên',
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                          trailing: isFriend
+                                              ? IconButton(
+                                                  tooltip: 'Nhắn tin với $name',
+                                                  icon: Icon(
+                                                    PhosphorIconsRegular
+                                                        .chatCircle,
+                                                    color: Theme.of(
+                                                      context,
+                                                    ).colorScheme.primary,
+                                                    size: 20,
+                                                  ),
+                                                  onPressed: () =>
+                                                      Navigator.pushNamed(
+                                                        context,
+                                                        '/chat',
+                                                        arguments:
+                                                            ChatArgs.direct(id),
+                                                      ),
+                                                )
+                                              : const Icon(
+                                                  PhosphorIconsRegular
+                                                      .caretRight,
+                                                  size: 16,
+                                                ),
+                                          onTap: () => Navigator.pushNamed(
+                                            context,
+                                            '/profile',
+                                            arguments: id,
+                                          ),
+                                        );
+                                      },
+                                    ),
+                                ],
+                              ),
+                            ],
                           );
                         },
                       );

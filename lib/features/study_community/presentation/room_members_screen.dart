@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
+import '../../../core/widgets/app_surfaces.dart';
 import '../data/room_repository.dart';
 import '../domain/study_room_models.dart';
 import 'member_avatar.dart';
@@ -94,6 +95,11 @@ class _RoomMembersScreenState extends State<RoomMembersScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final cardBg = theme.brightness == Brightness.dark
+        ? colors.surfaceContainerLow
+        : colors.surfaceContainerLowest;
+
     return Scaffold(
       appBar: AppBar(title: const Text('Thành viên phòng')),
       body: SafeArea(
@@ -119,79 +125,95 @@ class _RoomMembersScreenState extends State<RoomMembersScreen> {
               return const Center(child: Text('Chưa có thành viên nào.'));
             }
 
-            return ListView.builder(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
-              itemCount: members.length + 1,
-              itemBuilder: (context, index) {
-                if (index == 0) {
-                  return Container(
-                    margin: const EdgeInsets.only(bottom: 12),
-                    padding: const EdgeInsets.all(16),
-                    decoration: studyCommunityCardDecoration(theme),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                room.roomName,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.titleLarge?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                ),
+            return ListView(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: studyCommunityCardDecoration(
+                    theme,
+                    backgroundColor: cardBg,
+                  ),
+                  child: Row(
+                    children: [
+                      const AppIconBadge(
+                        icon: PhosphorIconsRegular.usersThree,
+                        size: 40,
+                        iconSize: 20,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              room.roomName,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.titleMedium,
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '${members.length} thành viên',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: colors.onSurfaceVariant,
                               ),
-                              const SizedBox(height: 4),
-                              Text(
-                                '${members.length} thành viên',
-                                style: theme.textTheme.bodyMedium?.copyWith(
-                                  color: theme.colorScheme.onSurfaceVariant,
-                                ),
-                              ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
-                      ],
-                    ),
-                  );
-                }
-
-                final member = members[index - 1];
-                final isSelf = member.uid == widget.currentUserId;
-                final isOwner =
-                    member.role == RoomRole.owner || member.uid == room.ownerId;
-                final displayName = widget.repository.displayNameOf(member.uid);
-                final avatarId = widget.repository.avatarIdOf(member.uid);
-
-                final canMessage =
-                    !isSelf &&
-                    (widget.loadFriendUids == null ||
-                        (_friendUids?.contains(member.uid) ?? false));
-
-                return _MemberCard(
-                  uid: member.uid,
-                  displayName: displayName,
-                  avatarId: avatarId,
-                  isSelf: isSelf,
-                  isOwner: isOwner,
-                  busy: _busy,
-                  onOpenProfile: () => _openProfile(member.uid),
-                  onOpenDirectMessage: canMessage
-                      ? () => _openDirectMessage(member.uid)
-                      : null,
-                );
-              },
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+                AppGroupedCard(
+                  dividerIndent: 68,
+                  backgroundColor: cardBg,
+                  children: [
+                    for (final member in members)
+                      _buildMemberRow(context, room, member),
+                  ],
+                ),
+              ],
             );
           },
         ),
       ),
     );
   }
+
+  Widget _buildMemberRow(
+    BuildContext context,
+    StudyRoom room,
+    RoomMember member,
+  ) {
+    final isSelf = member.uid == widget.currentUserId;
+    final isOwner =
+        member.role == RoomRole.owner || member.uid == room.ownerId;
+    final displayName = widget.repository.displayNameOf(member.uid);
+    final avatarId = widget.repository.avatarIdOf(member.uid);
+    final canMessage =
+        !isSelf &&
+        (widget.loadFriendUids == null ||
+            (_friendUids?.contains(member.uid) ?? false));
+
+    return _MemberRow(
+      uid: member.uid,
+      displayName: displayName,
+      avatarId: avatarId,
+      isSelf: isSelf,
+      isOwner: isOwner,
+      busy: _busy,
+      onOpenProfile: () => _openProfile(member.uid),
+      onOpenDirectMessage: canMessage
+          ? () => _openDirectMessage(member.uid)
+          : null,
+    );
+  }
 }
 
-class _MemberCard extends StatelessWidget {
-  const _MemberCard({
+class _MemberRow extends StatelessWidget {
+  const _MemberRow({
     required this.uid,
     required this.displayName,
     required this.avatarId,
@@ -214,26 +236,47 @@ class _MemberCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final roleLabel = isOwner ? 'Chủ phòng' : 'Thành viên';
 
-    return Container(
-      margin: const EdgeInsets.symmetric(vertical: 6),
-      decoration: studyCommunityCardDecoration(theme, highlighted: isOwner),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: busy ? null : onOpenProfile,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
+    final hasDmButton = !isSelf && onOpenDirectMessage != null;
+    final dmButton = hasDmButton
+        ? OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size(48, 40),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              tapTargetSize: MaterialTapTargetSize.padded,
+            ),
+            onPressed: busy ? null : onOpenDirectMessage,
+            icon: const Icon(PhosphorIconsRegular.chatCircle, size: 16),
+            label: const Text('Nhắn tin'),
+          )
+        : null;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final stackDmBelow =
+            hasDmButton &&
+            (constraints.maxWidth < 310 &&
+                MediaQuery.textScalerOf(context).scale(14) > 18);
+
+        final memberTile = MergeSemantics(
+          child: InkWell(
+            onTap: busy ? null : onOpenProfile,
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                14,
+                11,
+                (hasDmButton && !stackDmBelow) ? 8 : 14,
+                stackDmBelow ? 8 : 11,
+              ),
+              child: Row(
                 children: [
                   MemberAvatar(
                     avatarId: avatarId,
                     displayName: displayName,
                     uid: uid,
+                    radius: 21,
                   ),
                   const SizedBox(width: 12),
                   Expanded(
@@ -244,43 +287,56 @@ class _MemberCard extends StatelessWidget {
                           isSelf ? '$displayName (Bạn)' : displayName,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w700,
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontSize: 15,
                           ),
                         ),
-                        const SizedBox(height: 6),
-                        StudyStatusPill(label: roleLabel, highlighted: isOwner),
+                        const SizedBox(height: 4),
+                        StudyStatusPill(
+                          label: roleLabel,
+                          highlighted: isOwner,
+                        ),
                       ],
                     ),
                   ),
-                  if (!isSelf && onOpenDirectMessage == null)
+                  if (!isSelf && !hasDmButton) ...[
+                    const SizedBox(width: 6),
                     Icon(
-                      Icons.chevron_right_rounded,
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                ],
-              ),
-              if (!isSelf && onOpenDirectMessage != null) ...[
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    OutlinedButton.icon(
-                      onPressed: busy ? null : onOpenDirectMessage,
-                      icon: const Icon(
-                        PhosphorIconsRegular.chatCircle,
-                        size: 18,
-                      ),
-                      label: const Text('Nhắn tin'),
+                      PhosphorIconsRegular.caretRight,
+                      size: 16,
+                      color: colors.onSurfaceVariant,
                     ),
                   ],
-                ),
-              ],
-            ],
+                ],
+              ),
+            ),
           ),
-        ),
-      ),
+        );
+
+        if (stackDmBelow) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              memberTile,
+              Padding(
+                padding: const EdgeInsets.fromLTRB(68, 0, 14, 11),
+                child: dmButton,
+              ),
+            ],
+          );
+        }
+
+        return Row(
+          children: [
+            Expanded(child: memberTile),
+            if (dmButton != null)
+              Padding(
+                padding: const EdgeInsets.only(right: 14),
+                child: dmButton,
+              ),
+          ],
+        );
+      },
     );
   }
 }

@@ -252,7 +252,7 @@ class ChatRepository implements ChatApi {
               .forget(uid, conversationId)
               .then<ChatPageData>(
                 (_) => throw const ChatFailure(
-                  'Bạn chưa tham gia hoặc đã rời phòng.',
+                  'Nhóm đã giải tán hoặc bạn không còn là thành viên.',
                 ),
               ),
         );
@@ -500,6 +500,15 @@ class ChatRepository implements ChatApi {
             .toList()
           ..sort(ChatMessage.compare);
     return ChatPageData(rows, cached: false, mayHaveOlder: rows.length == 30);
+  }
+
+  Future<void> followQuestion(String cid, String mid, bool follow) async {
+    _check(network: true);
+    final path = 'questionFollows/$uid/$cid/$mid';
+    await rest.request(uid, 'PATCH', '', {
+      'interactions/$cid/$mid/followers/$uid': follow ? true : null,
+      (follow ? '$path/active' : path): follow ? true : null,
+    });
   }
 
   Future<List<ChatMessage>> studyQuestions(
