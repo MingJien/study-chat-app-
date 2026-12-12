@@ -558,106 +558,134 @@ class _ProfileReady extends StatefulWidget {
 }
 
 class _ProfileReadyState extends State<_ProfileReady> {
-  late Future<StudentProfile> _ready;
+  late Future<StudentProfile?> _ready;
   bool _showCache = false;
+  bool _enterOffline = false;
   @override
   void initState() {
     super.initState();
     _ready = _prepare();
   }
 
-  Future<StudentProfile> _prepare() =>
-      widget.api.ensureOwnProfile().timeout(const Duration(seconds: 12));
+  Future<StudentProfile?> _prepare() async {
+    try {
+      return await widget.api.ensureOwnProfile().timeout(
+        const Duration(seconds: 4),
+      );
+    } on TimeoutException {
+      if (widget.api.currentUser != null) return null;
+      rethrow;
+    } on AuthContactsException catch (error) {
+      if (widget.api.currentUser != null &&
+          const {'offline', 'network', 'unavailable'}.contains(error.code)) {
+        return null;
+      }
+      rethrow;
+    }
+  }
+
   @override
-  Widget build(BuildContext context) => FutureBuilder<StudentProfile>(
-    future: _ready,
-    builder: (context, snapshot) {
-      if (_showCache) {
-        return Column(
-          children: [
-            SafeArea(
-              bottom: false,
-              child: Material(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 8,
-                  ),
-                  child: Row(
-                    children: [
-                      const Expanded(child: Text('Hồ sơ chưa đồng bộ')),
-                      TextButton(
-                        onPressed: () => setState(() {
-                          _showCache = false;
-                          _ready = _prepare();
-                        }),
-                        child: const Text('Thử lại'),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            Expanded(
-              child: ContactsScreen(
-                api: widget.api,
-                onOpenProfile: (_) => showModuleMessage(
-                  context,
-                  'Kết nối và đồng bộ hồ sơ để xem thêm thông tin.',
-                ),
-                onSearch: () => showModuleMessage(
-                  context,
-                  'Cần kết nối để tìm sinh viên mới.',
-                ),
-              ),
-            ),
-          ],
-        );
-      }
-      if (snapshot.hasData) return widget.childBuilder(context);
-      if (!snapshot.hasError) {
-        return const Scaffold(body: Center(child: CircularProgressIndicator()));
-      }
-      // Keep the valid Firebase session offline; cached contacts stay accessible.
-      return Scaffold(
-        body: ModuleBody(
-          child: ListView(
+  Widget build(BuildContext context) {
+    if (_enterOffline) return widget.childBuilder(context);
+    return FutureBuilder<StudentProfile?>(
+      future: _ready,
+      builder: (context, snapshot) {
+        if (_showCache) {
+          return Column(
             children: [
-              const SectionLabel(
-                'Hoàn tất hồ sơ',
-                'Tài khoản đã đăng nhập. Hồ sơ chưa thể đồng bộ.',
-              ),
-              StateMessage(
-                icon: PhosphorIconsRegular.cloudSlash,
-                title: 'Cần kết nối để đồng bộ',
-                message: errorText(snapshot.error),
-                action: FilledButton(
-                  onPressed: () => setState(() => _ready = _prepare()),
-                  child: const Text('Thử lại'),
+              SafeArea(
+                bottom: false,
+                child: Material(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 8,
+                    ),
+                    child: Row(
+                      children: [
+                        const Expanded(child: Text('Hồ sơ chưa đồng bộ')),
+                        TextButton(
+                          onPressed: () => setState(() {
+                            _showCache = false;
+                            _ready = _prepare();
+                          }),
+                          child: const Text('Thử lại'),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
-              OutlinedButton(
-                onPressed: () => setState(() => _showCache = true),
-                child: const Text('Xem danh bạ đã lưu'),
-              ),
-              TextButton(
-                onPressed: () async {
-                  try {
-                    await widget.api.signOut();
-                  } catch (error) {
-                    if (context.mounted) {
-                      showModuleMessage(context, errorText(error));
-                    }
-                  }
-                },
-                child: const Text('Đăng xuất'),
+              Expanded(
+                child: ContactsScreen(
+                  api: widget.api,
+                  onOpenProfile: (_) => showModuleMessage(
+                    context,
+                    'Kết nối và đồng bộ hồ sơ để xem thêm thông tin.',
+                  ),
+                  onSearch: () => showModuleMessage(
+                    context,
+                    'Cần kết nối để tìm sinh viên mới.',
+                  ),
+                ),
               ),
             ],
+          );
+        }
+        if (snapshot.connectionState == ConnectionState.done &&
+            !snapshot.hasError) {
+          return widget.childBuilder(context);
+        }
+        if (!snapshot.hasError) {
+          return const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
+          );
+        }
+        // Keep the valid Firebase session offline; cached contacts stay accessible.
+        return Scaffold(
+          body: ModuleBody(
+            child: ListView(
+              children: [
+                const SectionLabel(
+                  'Hoàn tất hồ sơ',
+                  'Tài khoản đã đăng nhập. Hồ sơ chưa thể đồng bộ.',
+                ),
+                StateMessage(
+                  icon: PhosphorIconsRegular.cloudSlash,
+                  title: 'Cần kết nối để đồng bộ',
+                  message: errorText(snapshot.error),
+                  action: FilledButton(
+                    onPressed: () => setState(() => _ready = _prepare()),
+                    child: const Text('Thử lại'),
+                  ),
+                ),
+                OutlinedButton(
+                  onPressed: () => setState(() => _enterOffline = true),
+                  child: const Text('Vào ứng dụng (ngoại tuyến)'),
+                ),
+                OutlinedButton(
+                  onPressed: () => setState(() => _showCache = true),
+                  child: const Text('Xem danh bạ đã lưu'),
+                ),
+                TextButton(
+                  onPressed: () async {
+                    try {
+                      await widget.api.signOut();
+                    } catch (error) {
+                      if (context.mounted) {
+                        showModuleMessage(context, errorText(error));
+                      }
+                    }
+                  },
+                  child: const Text('Đăng xuất'),
+                ),
+              ],
+            ),
           ),
-        ),
-      );
-    },
-  );
+        );
+      },
+    );
+  }
 }
 
 class _AuthHeroCurveClipper extends CustomClipper<Path> {

@@ -188,8 +188,18 @@ class _GroupBoardState extends State<GroupBoard> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
+    backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
     appBar: AppBar(
-      title: Text(group ? 'Bảng tin nhóm' : 'Bảng tin hội thoại'),
+      backgroundColor: Theme.of(context).colorScheme.surfaceContainerLow,
+      shape: Border(
+        bottom: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
+      ),
+      toolbarHeight: 64,
+      title: Text(
+        group ? 'Bảng tin nhóm' : 'Bảng tin hội thoại',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
       actions: [
         PopupMenuButton<String>(
           tooltip: 'Thêm vào bảng tin',
@@ -210,38 +220,29 @@ class _GroupBoardState extends State<GroupBoard> {
           child: Column(
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
-                child: ShaderMask(
-                  shaderCallback: (bounds) => const LinearGradient(
-                    begin: Alignment.centerLeft,
-                    end: Alignment.centerRight,
-                    colors: [Colors.white, Colors.white, Colors.transparent],
-                    stops: [0.0, 0.93, 1.0],
-                  ).createShader(bounds),
-                  blendMode: BlendMode.dstIn,
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.only(right: 12),
-                    child: Row(
-                      children: [
-                        for (final (key, label) in [
-                          ('all', 'Tất cả'),
-                          ('pins', 'Tin ghim'),
-                          ('notes', 'Ghi chú'),
-                          ('polls', 'Bình chọn'),
-                          ('reminders', 'Nhắc hẹn'),
-                        ])
-                          Padding(
-                            padding: const EdgeInsets.only(right: 6),
-                            child: ChoiceChip(
-                              label: Text(label),
-                              selected: tab == key,
-                              onSelected: (_) => setState(() => tab = key),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
+                padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+                child: Wrap(
+                  spacing: 6,
+                  children: [
+                    for (final (key, label) in const [
+                      ('all', 'Tất cả'),
+                      ('pins', 'Tin ghim'),
+                      ('notes', 'Ghi chú'),
+                      ('polls', 'Bình chọn'),
+                      ('reminders', 'Nhắc hẹn'),
+                    ])
+                      ChoiceChip(
+                        label: Text(label),
+                        showCheckmark: false,
+                        shape: const StadiumBorder(),
+                        side: BorderSide.none,
+                        backgroundColor: Theme.of(context)
+                            .colorScheme
+                            .surfaceContainerLow,
+                        selected: tab == key,
+                        onSelected: (_) => setState(() => tab = key),
+                      ),
+                  ],
                 ),
               ),
               Expanded(

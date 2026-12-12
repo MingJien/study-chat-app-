@@ -281,8 +281,12 @@ class _AppShellState extends State<AppShell> {
   }
 
   Widget _buildLiveChatsTab(ChatRepository chatRepo) {
+    final colors = Theme.of(context).colorScheme;
     return Scaffold(
+      backgroundColor: colors.surfaceContainer,
       appBar: AppBar(
+        backgroundColor: colors.surfaceContainer,
+        toolbarHeight: 64,
         title: const Text('Tin nhắn'),
         actions: [
           _buildFriendRequestsAction(chatRepo),

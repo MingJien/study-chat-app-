@@ -42,6 +42,31 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('AppShell keeps mobile navigation at wide preview widths', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1366, 768);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(const StudyChatApp());
+    await tester.pumpAndSettle();
+
+    expect(find.byType(NavigationRail), findsNothing);
+    expect(find.byType(AppShellDestinationItem), findsNWidgets(5));
+    final chatsTab = find.byType(AppShellDestinationItem).at(2);
+    await tester.tap(chatsTab);
+    await tester.pumpAndSettle();
+    expect(tester.widget<AppShellDestinationItem>(chatsTab).selected, isTrue);
+    expect(find.text('Hội thoại'), findsOneWidget);
+
+    tester.view.physicalSize = const Size(390, 720);
+    await tester.pumpAndSettle();
+    expect(tester.widget<AppShellDestinationItem>(chatsTab).selected, isTrue);
+    expect(find.text('Hội thoại'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'AppTheme light/dark tokens and AppShell capsule bar work cleanly on narrow screens',
     (tester) async {

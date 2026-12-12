@@ -34,6 +34,25 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final searchOutline = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(28),
+      borderSide: BorderSide(color: colors.outlineVariant),
+    );
+    ChoiceChip filterChip(String label, bool selected, VoidCallback select) =>
+        ChoiceChip(
+          label: Text(label),
+          labelStyle: TextStyle(
+            color: selected ? colors.onPrimary : colors.onSurfaceVariant,
+            fontWeight: FontWeight.w600,
+          ),
+          selected: selected,
+          showCheckmark: false,
+          selectedColor: colors.primary,
+          backgroundColor: colors.surfaceContainerLow,
+          side: BorderSide.none,
+          shape: const StadiumBorder(),
+          onSelected: (_) => setState(select),
+        );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -43,9 +62,17 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
             children: [
               Expanded(
                 child: TextField(
-                  decoration: const InputDecoration(
-                    prefixIcon: Icon(PhosphorIconsRegular.magnifyingGlass),
+                  decoration: InputDecoration(
+                    prefixIcon: const Icon(
+                      PhosphorIconsRegular.magnifyingGlass,
+                      size: 19,
+                    ),
                     hintText: 'Tìm hội thoại',
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+                    enabledBorder: searchOutline,
+                    focusedBorder: searchOutline.copyWith(
+                      borderSide: BorderSide(color: colors.primary, width: 1.5),
+                    ),
                   ),
                   onChanged: (v) =>
                       setState(() => keyword = v.trim().toLowerCase()),
@@ -60,9 +87,10 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
             ],
           ),
         ),
-        Padding(
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
-          child: Wrap(
+          child: Row(
             spacing: 8,
             children: [
               for (final (value, name) in [
@@ -70,35 +98,21 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                 (ChatType.direct, 'Chat riêng'),
                 (ChatType.group, 'Nhóm'),
               ])
-                ChoiceChip(
-                  label: Text(name),
-                  selected: !archived && !pinned && filter == value,
-                  onSelected: (_) => setState(() {
-                    filter = value;
-                    archived = false;
-                    pinned = false;
-                  }),
-                ),
-              ChoiceChip(
-                label: const Text('Đã ghim'),
-                avatar: const Icon(PhosphorIconsRegular.pushPin, size: 16),
-                selected: pinned,
-                onSelected: (_) => setState(() {
-                  pinned = true;
+                filterChip(name, !archived && !pinned && filter == value, () {
+                  filter = value;
                   archived = false;
-                  filter = null;
-                }),
-              ),
-              ChoiceChip(
-                label: const Text('Lưu trữ'),
-                avatar: const Icon(PhosphorIconsRegular.archive, size: 16),
-                selected: archived,
-                onSelected: (_) => setState(() {
-                  archived = true;
                   pinned = false;
-                  filter = null;
                 }),
-              ),
+              filterChip('Đã ghim', pinned, () {
+                pinned = true;
+                archived = false;
+                filter = null;
+              }),
+              filterChip('Lưu trữ', archived, () {
+                archived = true;
+                pinned = false;
+                filter = null;
+              }),
             ],
           ),
         ),
@@ -154,6 +168,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                   final r = items[i];
                   return ConversationCardSurface(
                     child: ListTile(
+                      contentPadding: const EdgeInsets.only(left: 12, right: 2),
                       leading: ChatAvatar(
                         r.title,
                         group: r.type == ChatType.group,
@@ -162,6 +177,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                         repo: widget.repo,
                         uid: r.peerUid,
                         roomId: r.id,
+                        radius: 19,
                       ),
                       title: Row(
                         children: [
@@ -189,6 +205,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                         _previewLastMessage(r.last),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: colors.onSurfaceVariant),
                       ),
                       trailing: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -204,6 +221,10 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                             ),
                           PopupMenuButton<String>(
                             tooltip: 'Quản lý hội thoại',
+                            icon: const Icon(
+                              PhosphorIconsRegular.dotsThreeVertical,
+                              size: 18,
+                            ),
                             onSelected: (action) async {
                               try {
                                 if (action == 'clear') {

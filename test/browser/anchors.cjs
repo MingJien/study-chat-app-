@@ -8,7 +8,7 @@ const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAEElEQVR
 async function readPoint(room) {
   const signIn = await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=demo-key', {
     method:'POST', headers:{'content-type':'application/json'},
-    body:JSON.stringify({email:'chi@demo.example.test', password:'StudyChat-local-demo', returnSecureToken:true}),
+    body:JSON.stringify({email:'chi@demo.example.test', password:'StudyChat-local-demo1', returnSecureToken:true}),
   }).then(r => r.json());
   async function read(path) {
     const url = new URL('/'+path+'.json', 'http://127.0.0.1:9000');

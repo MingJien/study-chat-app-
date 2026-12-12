@@ -690,16 +690,24 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
               ),
               const SizedBox(height: 12),
             ],
-            Wrap(
-              spacing: 16,
-              runSpacing: 12,
-              children: ProfileValidation.avatarIds
-                  .map(
-                    (id) => Semantics(
+            OrientationBuilder(
+              builder: (context, orientation) {
+                final columns = orientation == Orientation.landscape ? 6 : 4;
+                return GridView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  itemCount: ProfileValidation.avatarIds.length,
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: columns,
+                    mainAxisSpacing: 12,
+                    crossAxisSpacing: 12,
+                  ),
+                  itemBuilder: (context, index) {
+                    final id = ProfileValidation.avatarIds[index];
+                    return Semantics(
                       selected: _avatar == id,
                       button: true,
-                      label:
-                          'Chọn ảnh đại diện ${ProfileValidation.avatarIds.indexOf(id) + 1}',
+                      label: 'Chọn ảnh đại diện ${index + 1}',
                       child: InkWell(
                         borderRadius: BorderRadius.circular(40),
                         onTap: _busy || _pickingPhoto
@@ -710,23 +718,29 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                                   _photoChange = const AvatarPhotoChange(null);
                                 }
                               }),
-                        child: Container(
-                          padding: const EdgeInsets.all(4),
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              width: 3,
-                              color: _avatar == id
-                                  ? Theme.of(context).colorScheme.primary
-                                  : Colors.transparent,
+                        child: Center(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Container(
+                              padding: const EdgeInsets.all(4),
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  width: 3,
+                                  color: _avatar == id
+                                      ? Theme.of(context).colorScheme.primary
+                                      : Colors.transparent,
+                                ),
+                              ),
+                              child: StudentAvatar(avatarId: id, radius: 28),
                             ),
                           ),
-                          child: StudentAvatar(avatarId: id, radius: 28),
                         ),
                       ),
-                    ),
-                  )
-                  .toList(),
+                    );
+                  },
+                );
+              },
             ),
             const SizedBox(height: 24),
             TextFormField(
@@ -904,9 +918,31 @@ class _ContactPreferencePanelState extends State<ContactPreferencePanel> {
             ),
           ),
           if (value.note.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              child: Text(value.note),
+            Container(
+              margin: const EdgeInsets.only(top: 12, bottom: 4),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.surfaceContainerLow,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: Theme.of(context).colorScheme.outlineVariant
+                      .withValues(alpha: 0.6),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Ghi chú riêng',
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(value.note),
+                ],
+              ),
             ),
           TextButton.icon(
             onPressed: _saving ? null : () => _edit(value.note),

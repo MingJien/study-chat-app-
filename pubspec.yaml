@@ -1,7 +1,7 @@
 name: study_chat_app
 description: Ung dung nhan tin va phong thao luan hoc tap cua nhom 3 thanh vien.
 publish_to: none
-version: 1.0.6+7
+version: 1.0.7+8
 
 environment:
   sdk: ^3.13.5
@@ -19,6 +19,7 @@ dependencies:
   sqflite_common_ffi_web: ^1.2.2
   file_picker: ^13.4.1
   path: 1.9.1
+  path_provider: ^2.1.6
   qr_flutter: 4.1.0
   mobile_scanner: 7.5.0
   image_picker: 1.2.4

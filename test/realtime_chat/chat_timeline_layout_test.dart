@@ -86,6 +86,56 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   testWidgets(
+    'short focused conversation fills viewport without centering message',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 700);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final repo = _ChatRepo([
+        ChatMessage(
+          'only',
+          'uid_peer',
+          'onl này hr',
+          DateTime.now().millisecondsSinceEpoch,
+        ),
+      ]);
+      addTearDown(repo.close);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ChatScreen(
+            repo,
+            const ChatSummary(
+              id: 'dm_uid_me|uid_peer',
+              title: 'Bạn học',
+              peerUid: 'uid_peer',
+            ),
+            speechInput: _NoSpeech(),
+            initialMessageId: 'only',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final timeline = find.descendant(
+        of: find.byType(ChatScreen),
+        matching: find.byType(SingleChildScrollView),
+      );
+      expect(timeline, findsOneWidget);
+      final viewport = tester.getRect(timeline);
+      expect(viewport.left, closeTo(0, 1));
+      expect(viewport.width, closeTo(360, 1));
+      expect(viewport.height, greaterThan(350));
+      final row = tester.getRect(timelineRow('only'));
+      expect(row.left, closeTo(16, 2));
+      expect(row.width, closeTo(328, 2));
+      expect(tester.getRect(find.text('onl này hr')).left, lessThan(80));
+      expect(tester.getRect(find.text('Về cuối chat')).right, greaterThan(250));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
     'unread-focused chat keeps received rows at left and sent rows at right',
     (tester) async {
       tester.view.physicalSize = const Size(360, 700);

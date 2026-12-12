@@ -355,6 +355,9 @@ class _ChatScreenState extends State<ChatScreen> {
       child: Scaffold(
         appBar: AppBar(
           titleSpacing: 0,
+          toolbarHeight: 64,
+          backgroundColor: colors.surfaceContainerLow,
+          shape: Border(bottom: BorderSide(color: colors.outlineVariant)),
           actions: searching
               ? []
               : [
@@ -368,7 +371,7 @@ class _ChatScreenState extends State<ChatScreen> {
                         ? 'Bảng tin nhóm'
                         : 'Bảng tin hội thoại',
                     icon: const Icon(PhosphorIconsRegular.squaresFour),
-                    onPressed: () => openGroupBoard(),
+                    onPressed: openGroupBoard,
                   ),
                   IconButton(
                     tooltip: 'Công cụ hội thoại',
@@ -387,6 +390,7 @@ class _ChatScreenState extends State<ChatScreen> {
                       repo: repo,
                       uid: chat.peerUid,
                       roomId: chat.id,
+                      radius: 20,
                     ),
                     const SizedBox(width: 10),
                     Expanded(
@@ -519,9 +523,7 @@ class _ChatScreenState extends State<ChatScreen> {
                             ),
                             child: ListTile(
                               dense: true,
-                              leading: const Icon(
-                                PhosphorIconsRegular.listBullets,
-                              ),
+                              leading: const Icon(PhosphorIconsRegular.sparkle),
                               title: const Text('Tóm tắt đoạn chat'),
                               subtitle: Text(
                                 unreadCount > 0
@@ -564,9 +566,7 @@ class _ChatScreenState extends State<ChatScreen> {
                               final text = fields(snap.data)['content'];
                               return text is String
                                   ? Material(
-                                      color: colors.primaryContainer.withValues(
-                                        alpha: 0.28,
-                                      ),
+                                      color: colors.tertiaryContainer,
                                       shape: Border(
                                         bottom: BorderSide(
                                           color: colors.outlineVariant,
@@ -576,12 +576,15 @@ class _ChatScreenState extends State<ChatScreen> {
                                         dense: true,
                                         leading: Icon(
                                           PhosphorIconsRegular.pushPin,
-                                          color: colors.primary,
+                                          color: colors.onTertiaryContainer,
                                         ),
                                         title: Text(
                                           text,
                                           maxLines: 3,
                                           overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            color: colors.onTertiaryContainer,
+                                          ),
                                         ),
                                       ),
                                     )
@@ -667,6 +670,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                               olderCursor != null),
                                     );
                                     return Stack(
+                                      fit: StackFit.expand,
                                       children: [
                                         GestureDetector(
                                           behavior: HitTestBehavior.translucent,
@@ -805,12 +809,8 @@ class _ChatScreenState extends State<ChatScreen> {
                                                             vertical: 4,
                                                           ),
                                                       decoration: BoxDecoration(
-                                                        color: Theme.of(context)
-                                                            .colorScheme
-                                                            .surfaceContainerHigh
-                                                            .withValues(
-                                                              alpha: 0.65,
-                                                            ),
+                                                        color: colors
+                                                            .surfaceContainerHigh,
                                                         borderRadius:
                                                             BorderRadius.circular(
                                                               8,
@@ -1405,17 +1405,21 @@ class _ChatScreenState extends State<ChatScreen> {
                         else ...[
                           if (speechListening || speechProcessing)
                             speechStatusBar(colors),
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
+                          Container(
+                            padding: const EdgeInsets.fromLTRB(10, 8, 12, 10),
+                            decoration: BoxDecoration(
+                              color: colors.surfaceContainerLow,
+                              border: Border(
+                                top: BorderSide(color: colors.outlineVariant),
+                              ),
+                            ),
                             child: Row(
                               crossAxisAlignment: CrossAxisAlignment.center,
                               children: [
                                 PopupMenuButton<String>(
                                   enabled: enabled,
                                   tooltip: 'Thêm vào tin nhắn',
-                                  icon: const Icon(
-                                    PhosphorIconsRegular.plusCircle,
-                                  ),
+                                  icon: const Icon(PhosphorIconsRegular.plus),
                                   onSelected: (v) =>
                                       perform(() => composeTool(v)),
                                   itemBuilder: (_) => [
@@ -1464,6 +1468,10 @@ class _ChatScreenState extends State<ChatScreen> {
                                   valueListenable: input,
                                   builder: (_, value, _) => IconButton.filled(
                                     tooltip: 'Gửi tin nhắn',
+                                    style: IconButton.styleFrom(
+                                      backgroundColor: colors.primary,
+                                      foregroundColor: colors.onPrimary,
+                                    ),
                                     onPressed:
                                         enabled && value.text.trim().isNotEmpty
                                         ? send
@@ -1476,8 +1484,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                             ),
                                           )
                                         : const Icon(
-                                            PhosphorIconsRegular
-                                                .paperPlaneRight,
+                                            PhosphorIconsFill.paperPlaneRight,
                                           ),
                                   ),
                                 ),
@@ -1537,11 +1544,21 @@ class MessageBubble extends StatelessWidget {
   final String searchTerm;
   final ChatRepository? repo;
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) =>
+        _buildBubble(context, (constraints.maxWidth * 0.78).clamp(0.0, 540.0)),
+  );
+
+  Widget _buildBubble(BuildContext context, double maxBubbleWidth) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
-    final maxBubbleWidth = MediaQuery.sizeOf(context).width * 0.78;
+    final outgoing = own && !message.recalled && !highlighted;
+    final foreground = outgoing
+        ? (isDark ? colors.onPrimaryContainer : colors.onPrimary)
+        : highlighted
+        ? colors.onTertiaryContainer
+        : null;
     final baseStyle = message.recalled
         ? theme.textTheme.bodyMedium?.copyWith(
             fontStyle: FontStyle.italic,
@@ -1549,7 +1566,7 @@ class MessageBubble extends StatelessWidget {
           )
         : message.kind == 'sticker'
         ? theme.textTheme.headlineMedium
-        : theme.textTheme.bodyLarge?.copyWith(height: 1.38);
+        : theme.textTheme.bodyLarge?.copyWith(height: 1.38, color: foreground);
 
     final radius = own
         ? BorderRadius.only(
@@ -1575,7 +1592,9 @@ class MessageBubble extends StatelessWidget {
               : message.recalled
               ? colors.surfaceContainerLow
               : own
-              ? colors.primaryContainer.withValues(alpha: isDark ? 0.85 : 0.72)
+              ? (isDark
+                    ? colors.primaryContainer
+                    : Color.alphaBlend(const Color(0x26000000), colors.primary))
               : (isDark
                     ? colors.surfaceContainerLow
                     : colors.surfaceContainerLowest),
@@ -1620,7 +1639,9 @@ class MessageBubble extends StatelessWidget {
                     hm,
                     style: theme.textTheme.labelSmall?.copyWith(
                       fontSize: 11,
-                      color: colors.onSurfaceVariant,
+                      color:
+                          foreground?.withValues(alpha: 0.82) ??
+                          colors.onSurfaceVariant,
                     ),
                   );
                 },
