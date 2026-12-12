@@ -27,7 +27,7 @@ async function run(){
     }
     await click(a,'Thêm vào tin nhắn');await click(a,'Đặt câu hỏi học tập');
     await fill(a,'Nhập tin nhắn…',question);await click(a,'Gửi tin nhắn');
-    await click(c,'Thắc mắc');
+    await click(c,'Mình cũng thắc mắc');
     await messageVisible(a,'1 bạn cũng thắc mắc');
     await back(c);
     await actionOnLast(b,'Trả lời',question);

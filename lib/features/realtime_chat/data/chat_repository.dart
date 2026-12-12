@@ -502,6 +502,15 @@ class ChatRepository implements ChatApi {
     return ChatPageData(rows, cached: false, mayHaveOlder: rows.length == 30);
   }
 
+  Future<void> followQuestion(String cid, String mid, bool follow) async {
+    _check(network: true);
+    final path = 'questionFollows/$uid/$cid/$mid';
+    await rest.request(uid, 'PATCH', '', {
+      'interactions/$cid/$mid/followers/$uid': follow ? true : null,
+      (follow ? '$path/active' : path): follow ? true : null,
+    });
+  }
+
   Future<List<ChatMessage>> studyQuestions(
     String cid,
     Map<String, dynamic> prefs,

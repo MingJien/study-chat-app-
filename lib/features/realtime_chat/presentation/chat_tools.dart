@@ -461,7 +461,9 @@ extension _ChatTools on _ChatScreenState {
       }
       return;
     }
-    final cached = await repo.getCachedMessages(chat.id);
+    final cached = repo.online
+        ? const <ChatMessage>[]
+        : await repo.getCachedMessages(chat.id);
     final marked = fields(prefs['marked']);
     final saved = key == 'pins' || key == 'marked';
     bool isSaved(String id) => key == 'marked'
@@ -490,8 +492,17 @@ extension _ChatTools on _ChatScreenState {
     if (!mounted) return;
     final answers = <String, String>{};
     if (key == 'study' || key == 'review') {
+      final interactions = repo.online
+          ? fields(
+              await repo.rest.request(
+                repo.uid,
+                'GET',
+                'interactions/${chat.id}',
+              ),
+            )
+          : meta;
       for (final m in found.where((r) => r.kind == 'question')) {
-        final id = fields(meta[m.id])['answer'];
+        final id = fields(interactions[m.id])['answer'];
         if (id is! String) continue;
         var a = cached.where((r) => r.id == id).firstOrNull;
         if (repo.online) {
@@ -517,7 +528,8 @@ extension _ChatTools on _ChatScreenState {
           builder: (c) => AlertDialog(
             title: const Text('Thẻ tự ôn'),
             content: const Text(
-              'Tạo câu hỏi, trả lời câu đó rồi chọn Chốt làm đáp án trên tin trả lời để có thẻ ôn.',
+              'Chưa có câu nào được chốt đáp án trong cuộc trò chuyện này. '
+              'Trả lời trực tiếp một câu hỏi, sau đó người đặt câu bấm dấu ba chấm trên tin trả lời và chọn “Chốt làm đáp án cho câu hỏi”.',
             ),
             actions: [
               TextButton(

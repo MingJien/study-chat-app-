@@ -36,7 +36,7 @@ class FollowedQuestionsPage extends StatelessWidget {
             .toList();
         if (rows.isEmpty) {
           return const StatePanel(
-            'Chọn “Thắc mắc” dưới một câu hỏi để theo dõi lời giải.',
+            'Bấm “Mình cũng thắc mắc” dưới câu hỏi của bạn học. Câu đó sẽ hiện ở đây, kể cả khi đang chờ lời giải.',
           );
         }
         return ListView(

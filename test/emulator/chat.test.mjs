@@ -3,7 +3,8 @@ import { test } from 'node:test';
 import { randomUUID } from 'node:crypto';
 import { withRoomIndexes } from './room_index_fixtures.mjs';
 
-const base = 'http://127.0.0.1:9000';
+const base = 'http://' + (process.env.FIREBASE_DATABASE_EMULATOR_HOST || '127.0.0.1:9000');
+const authHost = process.env.FIREBASE_AUTH_EMULATOR_HOST || '127.0.0.1:9099';
 const namespace = 'demo-classroom-tv2-default-rtdb';
 const stamp = { '.sv': 'timestamp' };
 const unique = randomUUID();
@@ -29,7 +30,7 @@ async function denied(response) {
   assert.ok([401,403].includes((await response).status), 'Expected permission denial');
 }
 async function student(name) {
-  const res=await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signUp?key=demo-key',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:name+'-'+unique+'@example.test',password:randomUUID(),returnSecureToken:true})});
+  const res=await fetch('http://'+authHost+'/identitytoolkit.googleapis.com/v1/accounts:signUp?key=demo-key',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:name+'-'+unique+'@example.test',password:randomUUID(),returnSecureToken:true})});
   const user=await ok(res);
   await ok(request(user,'PUT','profiles/'+user.localId,{uid:user.localId,displayName:name}));
   return user;
@@ -231,6 +232,33 @@ test('TV2 · Firebase Auth, RTDB và quyền theo hội thoại',async t=>{
     await ok(request(a,'PUT',read,{time:original.createdAt,id:'point'}));
     await denied(request(a,'PUT',read,{time:earlier.createdAt,id:source}));
     await denied(request(b,'GET',read));
+  });
+  await t.test('Direct anchored questions can be followed and reviewed after an answer is accepted', async () => {
+    const messages = 'messages/' + id + '/';
+    const interactions = 'interactions/' + id + '/';
+    const question = 'study-direct';
+    const reply = 'study-answer';
+    const following = 'questionFollows/' + b.localId + '/' + id + '/' + question;
+    const counter = interactions + question + '/followers/' + b.localId;
+    const anchor = {type:'text',a:0,b:5};
+    await ok(request(a,'PUT',messages+'study-source',msg(a,'Stack và queue')));
+    await ok(request(a,'PATCH','',{
+      [messages+question]:{...msg(a,'Stack là gì?'),kind:'question',replyTo:'study-source',anchor},
+      [interactions+'study-source/anchors/'+question]:anchor,
+    }));
+    await ok(request(b,'PATCH','',{[counter]:true,[following+'/active']:true}));
+    assert.equal((await ok(request(b,'GET',following))).active,true);
+    await denied(request(c,'GET',following));
+    await ok(request(b,'PUT',messages+reply,{...msg(b,'Vào sau, ra trước.'),replyTo:question}));
+    await denied(request(b,'PUT',interactions+question+'/answer',reply));
+    await ok(request(a,'PUT',interactions+question+'/answer',reply));
+    const rows = await ok(request(b,'GET','messages/'+id,undefined,{orderBy:'"kind"',equalTo:'"question"',limitToLast:'100'}));
+    assert.equal(rows[question].replyTo,'study-source');
+    assert.equal(await ok(request(b,'GET',interactions+question+'/answer')),reply);
+    await ok(request(b,'PUT',following+'/seen',reply));
+    await ok(request(b,'PUT',following+'/reviewAt',Date.now()+86400000));
+    await ok(request(b,'PATCH','',{[counter]:null,[following]:null}));
+    assert.equal(await ok(request(b,'GET',following)),null);
   });
   await t.test('Question follows · count, private schedule, permissions and leaving a room',async()=>{
     const path='messages/'+room+'/';

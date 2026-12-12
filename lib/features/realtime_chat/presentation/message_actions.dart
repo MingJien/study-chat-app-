@@ -455,7 +455,11 @@ extension _MessageTools on _ChatScreenState {
                 'Chốt làm đáp án cho câu hỏi',
               ),
             if (message.senderId == repo.uid)
-              ('recall', PhosphorIconsRegular.arrowCounterClockwise, 'Thu hồi với mọi người'),
+              (
+                'recall',
+                PhosphorIconsRegular.arrowCounterClockwise,
+                'Thu hồi với mọi người',
+              ),
           ],
           ('hide', PhosphorIconsRegular.trash, 'Xóa ở phía tôi'),
         ])
@@ -521,6 +525,7 @@ extension _MessageTools on _ChatScreenState {
           'interactions/${chat.id}/${parent!.id}/answer',
           message.id,
         );
+        if (mounted) messageFeedback('Đã chốt đáp án. Có thể mở Thẻ tự ôn.');
       case 'recall':
         if (await choose('Thu hồi tin này cho tất cả thành viên?', [
                   ('yes', 'Thu hồi'),

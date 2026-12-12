@@ -675,23 +675,12 @@ class _MarkedQuestionState extends State<_MarkedQuestion> {
                         child: const Text('Trả lời câu hỏi'),
                       ),
                       if (item.senderId != widget.repo.uid)
-                        TextButton(
-                          onPressed: () async {
-                            try {
-                              await widget.repo.followQuestion(
-                                widget.cid,
-                                item.id,
-                                !following,
-                              );
-                            } catch (e) {
-                              if (context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(content: Text(readableError(e))),
-                                );
-                              }
-                            }
-                          },
-                          child: Text(following ? 'Đang theo dõi' : 'Thắc mắc'),
+                        _FollowQuestionButton(
+                          repo: widget.repo,
+                          cid: widget.cid,
+                          mid: item.id,
+                          following: following,
+                          enabled: widget.repo.online,
                         ),
                     ],
                   ),
@@ -702,5 +691,87 @@ class _MarkedQuestionState extends State<_MarkedQuestion> {
         },
       );
     },
+  );
+}
+
+class _FollowQuestionButton extends StatefulWidget {
+  const _FollowQuestionButton({
+    super.key,
+    required this.repo,
+    required this.cid,
+    required this.mid,
+    required this.following,
+    required this.enabled,
+  });
+
+  final ChatRepository repo;
+  final String cid, mid;
+  final bool following, enabled;
+
+  @override
+  State<_FollowQuestionButton> createState() => _FollowQuestionButtonState();
+}
+
+class _FollowQuestionButtonState extends State<_FollowQuestionButton> {
+  bool _saving = false;
+  bool? _saved;
+  bool get _following => _saved ?? widget.following;
+
+  @override
+  void didUpdateWidget(covariant _FollowQuestionButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.following != widget.following) _saved = null;
+  }
+
+  Future<void> _toggle() async {
+    final next = !_following;
+    setState(() => _saving = true);
+    try {
+      await widget.repo.followQuestion(widget.cid, widget.mid, next);
+      if (!mounted) return;
+      setState(() => _saved = widget.following == next ? null : next);
+      final messenger = ScaffoldMessenger.of(context);
+      messenger.hideCurrentSnackBar();
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            next ? 'Đã theo dõi câu hỏi' : 'Đã bỏ theo dõi câu hỏi',
+          ),
+          action: next
+              ? SnackBarAction(
+                  label: 'Xem câu theo dõi',
+                  onPressed: () {
+                    if (mounted) {
+                      FollowedQuestionsPage.open(
+                        context,
+                        widget.repo,
+                        cid: widget.cid,
+                      );
+                    }
+                  },
+                )
+              : null,
+        ),
+      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(readableError(error))));
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => TextButton.icon(
+    onPressed: widget.enabled && !_saving ? _toggle : null,
+    icon: _saving
+        ? const SizedBox.square(
+            dimension: 16,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          )
+        : Icon(_following ? Icons.bookmark_added : Icons.pan_tool_alt_outlined),
+    label: Text(_following ? 'Đang theo dõi' : 'Mình cũng thắc mắc'),
   );
 }

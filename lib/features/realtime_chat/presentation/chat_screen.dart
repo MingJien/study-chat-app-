@@ -851,7 +851,11 @@ class _ChatScreenState extends State<ChatScreen> {
                                                 ? CrossAxisAlignment.end
                                                 : CrossAxisAlignment.start,
                                             children: [
-                                              if (m.kind == 'question')
+                                              if (m.kind == 'question' &&
+                                                  (answered ||
+                                                      chat.type ==
+                                                          ChatType.group ||
+                                                      m.anchor?.type != 'text'))
                                                 Padding(
                                                   padding: subIndent,
                                                   child: _MessageCaption(
@@ -984,29 +988,13 @@ class _ChatScreenState extends State<ChatScreen> {
                                                             .center,
                                                     children: [
                                                       if (!own)
-                                                        TextButton.icon(
-                                                          onPressed: enabled
-                                                              ? () => perform(
-                                                                  () => repo
-                                                                      .followQuestion(
-                                                                        chat.id,
-                                                                        m.id,
-                                                                        !following,
-                                                                      ),
-                                                                )
-                                                              : null,
-                                                          icon: Icon(
-                                                            following
-                                                                ? Icons
-                                                                      .bookmark_added
-                                                                : Icons
-                                                                      .pan_tool_alt_outlined,
-                                                          ),
-                                                          label: Text(
-                                                            following
-                                                                ? 'Đang theo dõi'
-                                                                : 'Thắc mắc',
-                                                          ),
+                                                        _FollowQuestionButton(
+                                                          key: ValueKey(m.id),
+                                                          repo: repo,
+                                                          cid: chat.id,
+                                                          mid: m.id,
+                                                          following: following,
+                                                          enabled: enabled,
                                                         ),
                                                       if (followers.isNotEmpty)
                                                         Text(

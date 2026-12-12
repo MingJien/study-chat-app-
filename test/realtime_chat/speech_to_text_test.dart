@@ -4,17 +4,34 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:study_chat_app/features/realtime_chat/data/chat_repository.dart';
+import 'package:study_chat_app/features/realtime_chat/data/chat_rest.dart';
 import 'package:study_chat_app/features/realtime_chat/domain/chat.dart';
 import 'package:study_chat_app/features/realtime_chat/domain/speech_input.dart';
 import 'package:study_chat_app/features/realtime_chat/presentation/chat_screen.dart';
 
 class _FakeChatRepository implements ChatRepository {
-  _FakeChatRepository({this.messages = const [], this.values = const {}});
+  _FakeChatRepository({
+    this.messages = const [],
+    this.values = const {},
+    this.studyData = const {},
+  });
 
   final List<ChatMessage> messages;
   final Map<String, Object?> values;
   final sentMessages =
       <({String conversationId, String content, String? id})>[];
+  final Map<String, Object?> studyData;
+
+  @override
+  ChatRest get rest => _StudyRest(studyData);
+
+  @override
+  Future<List<ChatMessage>> studyQuestions(
+    String cid,
+    Map<String, dynamic> prefs,
+  ) async => messages.where((m) => m.kind == 'question').toList();
+
+  final followWrites = <(String, String, bool)>[];
   final _connection = StreamController<bool>.broadcast();
   var _nextId = 1;
 
@@ -75,6 +92,11 @@ class _FakeChatRepository implements ChatRepository {
   }
 
   @override
+  Future<void> followQuestion(String cid, String mid, bool follow) async {
+    followWrites.add((cid, mid, follow));
+  }
+
+  @override
   Future<void> markRead(String conversationId, ChatReadPoint point) async {}
 
   @override
@@ -87,6 +109,23 @@ class _FakeChatRepository implements ChatRepository {
   Future<void> close() async {
     await _connection.close();
   }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _StudyRest implements ChatRest {
+  const _StudyRest(this.data);
+
+  final Map<String, Object?> data;
+
+  @override
+  Future<Object?> request(
+    String uid,
+    String method,
+    String path, [
+    Object? body,
+  ]) async => data[path];
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -275,6 +314,98 @@ void main() {
     expect(find.text('Tin mới'), findsNothing);
     expect(find.textContaining('tin chưa đọc'), findsNothing);
   });
+
+  testWidgets(
+    'quoted question in direct chat has a working follow button without the open caption',
+    (tester) async {
+      final repo = _FakeChatRepository(
+        messages: const [
+          ChatMessage('source', 'uid_me', 'Stack và queue', 1),
+          ChatMessage(
+            'question',
+            'uid_peer',
+            'Stack là gì?',
+            2,
+            kind: 'question',
+            replyTo: 'source',
+            anchor: QuestionAnchor.text(0, 5),
+          ),
+        ],
+      );
+      addTearDown(repo.close);
+      await tester.pumpWidget(
+        _buildChatTestApp(repo, _FakeSpeechInputGateway()),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Câu hỏi đang mở'), findsNothing);
+      final follow = find.text('Mình cũng thắc mắc');
+      expect(follow, findsOneWidget);
+      await tester.ensureVisible(follow);
+      await tester.tap(follow);
+      await tester.pumpAndSettle();
+      expect(repo.followWrites, [(_summary.id, 'question', true)]);
+      expect(find.text('Đã theo dõi câu hỏi'), findsOneWidget);
+      expect(find.text('Xem câu theo dõi'), findsOneWidget);
+
+      ScaffoldMessenger.of(tester.element(find.byType(ChatScreen)))
+          .removeCurrentSnackBar();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Đang theo dõi'));
+      await tester.pumpAndSettle();
+      expect(repo.followWrites.last, (_summary.id, 'question', false));
+      expect(follow, findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'review cards use the latest accepted answer and can be flipped',
+    (tester) async {
+      final repo = _FakeChatRepository(
+        messages: const [
+          ChatMessage(
+            'q',
+            'uid_me',
+            'Stack dùng nguyên tắc gì?',
+            1,
+            kind: 'question',
+          ),
+        ],
+        studyData: {
+          'interactions/${_summary.id}': {
+            'q': {'answer': 'a'},
+          },
+          'messages/${_summary.id}/a': {
+            'senderId': 'uid_peer',
+            'content': 'Vào sau, ra trước.',
+            'createdAt': 2,
+            'replyTo': 'q',
+          },
+        },
+      );
+      addTearDown(repo.close);
+      await tester.pumpWidget(
+        _buildChatTestApp(repo, _FakeSpeechInputGateway()),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Công cụ hội thoại'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Thẻ tự ôn'),
+        140,
+        scrollable: find.byType(Scrollable).last,
+      );
+      await tester.tap(find.text('Thẻ tự ôn'));
+      await tester.pumpAndSettle();
+      expect(find.text('Lật xem đáp án'), findsOneWidget);
+      await tester.tap(find.text('Lật xem đáp án'));
+      await tester.pumpAndSettle();
+      expect(find.text('Vào sau, ra trước.'), findsOneWidget);
+      await tester.tap(find.text('Đã nhớ'));
+      await tester.pumpAndSettle();
+      expect(find.text('Hoàn thành lượt ôn'), findsOneWidget);
+    },
+  );
 
   group('Speech input domain helpers', () {
     test(
