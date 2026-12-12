@@ -338,9 +338,15 @@ Widget pendingAdmissionActions({
 );
 
 class JoinRoomPage extends StatefulWidget {
-  const JoinRoomPage(this.repo, this.cid, {super.key});
+  const JoinRoomPage(
+    this.repo,
+    this.cid, {
+    super.key,
+    this.openChatIfJoined = false,
+  });
   final ChatRepository repo;
   final String cid;
+  final bool openChatIfJoined;
 
   @override
   State<JoinRoomPage> createState() => _JoinRoomPageState();
@@ -357,6 +363,16 @@ class _JoinRoomPageState extends State<JoinRoomPage> {
         (member, request, invitation) => [member, request, invitation],
       );
   bool joining = false;
+  bool _openingChat = false;
+
+  void _openChat() {
+    if (!mounted || ModalRoute.isCurrentOf(context) != true) return;
+    Navigator.pushReplacementNamed<void, void>(
+      context,
+      '/chat',
+      arguments: ChatArgs.room(widget.cid),
+    );
+  }
 
   @override
   void didUpdateWidget(covariant JoinRoomPage oldWidget) {
@@ -398,6 +414,18 @@ class _JoinRoomPageState extends State<JoinRoomPage> {
           return const Center(child: CircularProgressIndicator());
         }
         final joined = state.data![0] != null;
+        if (joined &&
+            widget.openChatIfJoined &&
+            ModalRoute.isCurrentOf(context) == true) {
+          if (!_openingChat) {
+            _openingChat = true;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              _openingChat = false;
+              _openChat();
+            });
+          }
+          return const Center(child: CircularProgressIndicator());
+        }
         final pending = state.data![1] != null;
         final invitation = fields(state.data![2]);
         final invited = invitation.isNotEmpty;
@@ -462,13 +490,7 @@ class _JoinRoomPageState extends State<JoinRoomPage> {
                   const SizedBox(height: 12),
                   if (joined)
                     FilledButton(
-                      onPressed: joining
-                          ? null
-                          : () => Navigator.pushReplacementNamed(
-                              context,
-                              '/chat',
-                              arguments: ChatArgs.room(widget.cid),
-                            ),
+                      onPressed: joining ? null : _openChat,
                       child: const Text('Mở hội thoại'),
                     )
                   else if (pending && !ownerInvite)

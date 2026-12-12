@@ -155,3 +155,37 @@ abstract final class ProfileQrCodec {
     return uri.pathSegments.single;
   }
 }
+
+abstract final class ProfileShareLink {
+  static String encode(String uid, Uri base, String configured) {
+    final web = _isWeb(base) ? base : Uri.tryParse(configured);
+    if (web != null && _isWeb(web)) {
+      return web
+          .replace(queryParameters: {'invite': uid}, fragment: '')
+          .toString();
+    }
+    return ProfileQrCodec.encode(uid);
+  }
+
+  static bool _isWeb(Uri uri) =>
+      (uri.scheme == 'https' || uri.scheme == 'http') &&
+      uri.host.isNotEmpty &&
+      uri.userInfo.isEmpty;
+
+  static String? decode(Uri uri) {
+    if (uri.scheme == 'classroomchat') {
+      try {
+        return ProfileQrCodec.decode(uri.toString());
+      } on AuthContactsException {
+        return null;
+      }
+    }
+    if (!_isWeb(uri) || uri.queryParameters.containsKey('joinRoom')) {
+      return null;
+    }
+    final uid = uri.queryParametersAll['invite'];
+    return uid?.length == 1 && ProfileQrCodec.validUid(uid!.single)
+        ? uid.single
+        : null;
+  }
+}

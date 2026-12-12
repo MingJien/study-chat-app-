@@ -18,6 +18,7 @@ import '../features/realtime_chat/data/chat_repository.dart';
 import '../features/realtime_chat/data/chat_rest.dart';
 import '../features/realtime_chat/domain/chat.dart';
 import '../features/realtime_chat/domain/chat_reminder.dart';
+import '../features/realtime_chat/presentation/chat_links.dart';
 import '../features/realtime_chat/presentation/chat_widgets.dart';
 import '../features/study_community/study_community.dart';
 import 'app_router.dart';
@@ -380,8 +381,22 @@ class _FirebaseAuthenticatedSessionState
     if (!mounted) return;
     try {
       final value = await _roomLinks.invokeMethod<String>('takeInvite');
-      final cid = value == null ? null : roomInviteId(value);
-      if (cid != null) _openPush(cid, true);
+      if (value == null || !mounted) return;
+      const site = String.fromEnvironment('STUDY_CHAT_WEB_URL');
+      final cid = chatRoomLink(value, Uri.base, site);
+      if (cid != null) {
+        _openPush(cid, true);
+        return;
+      }
+      final uid = chatProfileLink(value, Uri.base, site);
+      if (uid != null) {
+        unawaited(
+          _navigator.currentState?.pushNamed<void>(
+            AppRoutes.profile,
+            arguments: ProfileRouteArgs(uid: uid),
+          ),
+        );
+      }
     } on MissingPluginException {
       // Alternate Android hosts can omit the room-link channel.
     }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:flutter/services.dart';
 
+import '../features/auth_contacts/domain/enhancements.dart';
 import '../features/realtime_chat/data/chat_repository.dart';
 import '../features/realtime_chat/domain/chat.dart';
 import '../features/realtime_chat/presentation/chat_widgets.dart';
@@ -13,19 +14,21 @@ String? inviteUid(String text) {
     r'(?:^|\s)Mã Study Chat:\s*([a-zA-Z0-9_-]{1,128})(?=\s|$)',
   ).firstMatch(value)?.group(1);
   final uri = Uri.tryParse(value);
-  final uid =
-      pastedCode ??
-      (uri?.hasScheme == true ? uri!.queryParameters['invite'] : value);
-  if (uid == null) return null;
+  if (pastedCode == null && uri?.hasScheme == true) {
+    return ProfileShareLink.decode(uri!);
+  }
+  final uid = pastedCode ?? value;
   return RegExp(r'^[a-zA-Z0-9_-]{1,128}$').hasMatch(uid) ? uid : null;
 }
 
 Future<void> showInvite(BuildContext context, String uid) {
   final base = Uri.base;
   final local = const ['localhost', '127.0.0.1', '::1'].contains(base.host);
-  final link = !local && ['http', 'https'].contains(base.scheme)
-      ? base.replace(queryParameters: {'invite': uid}, fragment: '').toString()
-      : null;
+  final link = ProfileShareLink.encode(
+    uid,
+    base,
+    const String.fromEnvironment('STUDY_CHAT_WEB_URL'),
+  );
   return showDialog<void>(
     context: context,
     builder: (dialog) => AlertDialog(
@@ -39,10 +42,8 @@ Future<void> showInvite(BuildContext context, String uid) {
               'Sao chép lời mời rồi dán vào Zalo, Messenger hoặc email để gửi cho bạn bè.',
             ),
             const SizedBox(height: 8),
-            Text(
-              link == null
-                  ? 'Người nhận dán lời mời tại Bạn học → Tìm bạn → Mở mã hoặc liên kết mời.'
-                  : 'Người nhận có thể mở hồ sơ từ liên kết hoặc dán lời mời trong Study Chat.',
+            const Text(
+              'Người nhận có thể mở hồ sơ từ liên kết hoặc dán lời mời trong Study Chat.',
             ),
             if (local) ...[
               const SizedBox(height: 8),
@@ -63,7 +64,7 @@ Future<void> showInvite(BuildContext context, String uid) {
           onPressed: () => _copyInvitation(
             dialog,
             'Kết bạn với mình trên Study Chat nhé!\nMã Study Chat: $uid\n'
-            '${link != null ? 'Mở hồ sơ của mình: $link\n' : ''}'
+            'Mở hồ sơ của mình: $link\n'
             'Trong Study Chat, vào Bạn học → Tìm bạn → Mở mã hoặc liên kết mời và dán tin nhắn này.',
           ),
           icon: const Icon(PhosphorIconsRegular.copy),
