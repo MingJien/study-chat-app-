@@ -48,7 +48,10 @@ String? selectPreferredSpeechLocale(
 }) {
   String? firstVietnamese;
   for (final locale in locales) {
-    final normalized = locale.localeId.trim().replaceAll('-', '_').toLowerCase();
+    final normalized = locale.localeId
+        .trim()
+        .replaceAll('-', '_')
+        .toLowerCase();
     if (normalized.isEmpty) continue;
     if (normalized == 'vi_vn') {
       return locale.localeId;

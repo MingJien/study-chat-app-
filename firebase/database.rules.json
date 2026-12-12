@@ -347,7 +347,7 @@
             ".validate": "newData.val() == now"
           },
           "kind": {
-            ".validate": "newData.val() == 'joined' || newData.val() == 'left' || newData.val() == 'invited' || newData.val() == 'role' || newData.val() == 'leader' || newData.val() == 'vote' || newData.val() == 'closed' || newData.val() == 'unfriend' || newData.val() == 'renamed' || newData.val() == 'removed' || newData.val() == 'pinned' || newData.val() == 'unpinned'"
+            ".validate": "(newData.val() == 'joined' || newData.val() == 'left' || newData.val() == 'invited' || newData.val() == 'role' || newData.val() == 'leader' || newData.val() == 'vote' || newData.val() == 'closed' || newData.val() == 'unfriend' || newData.val() == 'renamed' || newData.val() == 'removed' || newData.val() == 'pinned' || newData.val() == 'unpinned') && (newData.val() != 'role' && newData.val() != 'leader' || root.child('rooms').child($cid).child('ownerId').val() == auth.uid)"
           },
           "$other": {
             ".validate": false

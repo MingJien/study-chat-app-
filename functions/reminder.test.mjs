@@ -1,6 +1,20 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { nextReminderAt } from './reminder.mjs';
+import { nextReminderAt, reminderQueueKey } from './reminder.mjs';
+
+test('reminder queue keys are deterministic and avoid ambiguous path collisions', () => {
+  const sources = [
+    'roomReminders/room_a/b_c',
+    'roomReminders/room_a_b/c',
+    'directReminders/room_a/b_c',
+    'chatReminders/alice/room_a/b_c',
+    'chatReminders/bob/room_a/b_c',
+  ];
+  const keys = sources.map(reminderQueueKey);
+  assert.equal(new Set(keys).size, sources.length);
+  assert.equal(reminderQueueKey(sources[0]), keys[0]);
+  assert.ok(keys.every((key) => /^[a-f0-9]{64}$/.test(key)));
+});
 
 const at = Date.parse('2026-01-31T02:00:00Z');
 const reminder = { at, offset: 420, days: 0 };

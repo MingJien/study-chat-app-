@@ -30,6 +30,25 @@ class ControlledRepository extends RoomRepository {
   }
 }
 
+Future<void> _scrollDetailTo(
+  WidgetTester tester,
+  Finder finder, {
+  double delta = 200,
+}) async {
+  final scrollable = find
+      .descendant(
+        of: find.descendant(
+          of: find.byType(RoomDetailScreen),
+          matching: find.byType(ListView),
+        ),
+        matching: find.byType(Scrollable),
+      )
+      .first;
+  await tester.scrollUntilVisible(finder, delta, scrollable: scrollable);
+  await tester.ensureVisible(finder);
+  await tester.pump();
+}
+
 void main() {
   late ControlledRepository repository;
   late StudyRoom room;
@@ -147,17 +166,24 @@ void main() {
       await tester.pumpAndSettle();
       expect(opens, 1);
 
+      await _scrollDetailTo(tester, find.text('Rời phòng'));
       await tester.tap(find.text('Rời phòng'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Hủy'));
       await tester.pumpAndSettle();
       expect(repository.leaves, 0);
+      await _scrollDetailTo(tester, find.text('Rời phòng'));
       await tester.tap(find.text('Rời phòng'));
       await tester.pumpAndSettle();
       repository.pending = Completer<void>();
       await tester.tap(find.text('Xác nhận rời phòng'));
       await tester.pump();
       expect(find.text('Đang xử lý...'), findsOneWidget);
+      await _scrollDetailTo(
+        tester,
+        find.widgetWithText(FilledButton, 'Vào thảo luận'),
+        delta: -200,
+      );
       expect(
         tester
             .widget<FilledButton>(
@@ -170,8 +196,10 @@ void main() {
       repository.pending = null;
       await tester.pumpAndSettle();
       expect(repository.leaves, 1);
+      await _scrollDetailTo(tester, find.text('1 thành viên'), delta: -200);
       expect(find.text('1 thành viên'), findsOneWidget);
       expect(find.text('Vào thảo luận'), findsNothing);
+      await _scrollDetailTo(tester, find.text('Tham gia phòng'));
       expect(find.text('Tham gia phòng'), findsOneWidget);
       expect(opens, 1);
     },
@@ -208,6 +236,7 @@ void main() {
     expect(find.text('Đã tham gia'), findsOneWidget);
     await tester.tap(find.text('Mobile'));
     await tester.pumpAndSettle();
+    await _scrollDetailTo(tester, find.text('Rời phòng'));
     await tester.tap(find.text('Rời phòng'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Xác nhận rời phòng'));
@@ -234,6 +263,7 @@ void main() {
       await repository.joinRoom(room.roomId, currentUserId: 'member');
       await tester.pumpWidget(detail(uid: 'owner'));
       await tester.pumpAndSettle();
+      await _scrollDetailTo(tester, find.text('Yêu cầu chờ duyệt'));
       expect(find.text('Yêu cầu chờ duyệt'), findsOneWidget);
       await tester.ensureVisible(find.text('Duyệt'));
       await tester.pumpAndSettle();
@@ -312,6 +342,8 @@ void main() {
     await tester.tap(find.text('Tham gia phòng'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Vui lòng thử lại'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
     expect(find.text('1 thành viên'), findsOneWidget);
     repository.failJoin = false;
     await tester.tap(find.text('Tham gia phòng'));
@@ -324,18 +356,24 @@ void main() {
     );
     await tester.pumpAndSettle();
     repository.failLeave = true;
+    await _scrollDetailTo(tester, find.text('Rời phòng'));
     await tester.tap(find.text('Rời phòng'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Xác nhận rời phòng'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Vui lòng thử lại'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    await _scrollDetailTo(tester, find.text('2 thành viên'), delta: -200);
     expect(find.text('2 thành viên'), findsOneWidget);
     expect(find.text('Vào thảo luận'), findsOneWidget);
     repository.failLeave = false;
+    await _scrollDetailTo(tester, find.text('Rời phòng'));
     await tester.tap(find.text('Rời phòng'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Xác nhận rời phòng'));
     await tester.pumpAndSettle();
+    await _scrollDetailTo(tester, find.text('1 thành viên'), delta: -200);
     expect(find.text('1 thành viên'), findsOneWidget);
   });
 

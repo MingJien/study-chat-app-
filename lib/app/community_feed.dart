@@ -33,7 +33,8 @@ class _FeedPhotoState extends State<FeedPhoto> {
         height: 180,
         cacheWidth: 540,
         fit: BoxFit.contain,
-        errorBuilder: (_, e, stack) => const Icon(PhosphorIconsRegular.imageBroken),
+        errorBuilder: (_, e, stack) =>
+            const Icon(PhosphorIconsRegular.imageBroken),
       );
     }
     return TextButton.icon(

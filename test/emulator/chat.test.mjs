@@ -87,6 +87,8 @@ test('TV2 · Firebase Auth, RTDB và quyền theo hội thoại',async t=>{
     await denied(request(c, 'GET', activity, undefined, recent));
     await denied(request(b, 'PUT', activity + '/spoof', event('pinned')));
     await denied(request(a, 'PUT', activity + '/pin', event('unpinned')));
+    await denied(request(a, 'PUT', activity + '/fake-leader', event('leader')));
+    await denied(request(b, 'PUT', activity + '/fake-role', { author: b.localId, kind: 'role', createdAt: stamp }));
     await ok(request(a, 'PUT', shared + '/pinned', false));
     await ok(request(a, 'PUT', personal + '/pinned', true));
     const note = `roomNotes/${id}/note`;
@@ -335,8 +337,15 @@ test('TV2 · Firebase Auth, RTDB và quyền theo hội thoại',async t=>{
     await ok(indexedRequest(a,'PUT','roomInvitations/'+cid+'/'+b.localId,{inviterId:a.localId,createdAt:stamp}));
     await ok(indexedRequest(b,'PATCH','',{[membership(b)]:{uid:b.localId,role:'member'},['roomInvitations/'+cid+'/'+b.localId]:null}));
     assert.equal(Object.keys(await ok(request(b,'GET','roomMembers/'+cid))).length,2);
+    const activity = 'chatActivity/' + cid;
+    const ownerEvent = (kind) => ({ author: a.localId, kind, createdAt: stamp });
+    await denied(request(b, 'PUT', activity + '/fake-leader', { author: b.localId, kind: 'leader', createdAt: stamp }));
+    await denied(request(b, 'PUT', activity + '/fake-role', { author: b.localId, kind: 'role', createdAt: stamp }));
+    await ok(indexedRequest(a, 'PATCH', '', {
+      [membership(b) + '/role']: 'deputy',
+      [activity + '/owner-role']: ownerEvent('role'),
+    }));
     await denied(indexedRequest(b,'PUT',membership(b)+'/role','deputy'));
-    await ok(request(a,'PUT',membership(b)+'/role','deputy'));
     const note='roomNotes/'+cid+'/n1';
     await ok(request(b,'PUT',note,{text:'Mang laptop',author:b.localId,createdAt:stamp}));
     await denied(request(c,'GET',note));
@@ -367,7 +376,12 @@ test('TV2 · Firebase Auth, RTDB và quyền theo hội thoại',async t=>{
     await denied(indexedRequest(a,'DELETE',membership(a)));
     const owner='rooms/'+cid+'/ownerId';
     await denied(request(a,'PUT',owner,b.localId));
-    await ok(indexedRequest(a,'PATCH','',{[owner]:b.localId,[membership(a)+'/role']:'member',[membership(b)+'/role']:'owner'}));
+    await ok(indexedRequest(a,'PATCH','',{
+      [owner]: b.localId,
+      [membership(a)+'/role']: 'member',
+      [membership(b)+'/role']: 'owner',
+      [activity+'/owner-leader']: ownerEvent('leader'),
+    }));
     await denied(request(c,'GET',owner));
     assert.equal(await ok(request(b,'GET',owner)),b.localId);
     await denied(indexedRequest(a,'PUT',membership(a)+'/role','deputy'));

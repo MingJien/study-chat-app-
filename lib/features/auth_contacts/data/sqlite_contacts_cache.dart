@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart';
 
 import '../domain/contracts.dart';
@@ -16,10 +18,22 @@ class SqliteContactsCache
   Future<Database>? _opening;
 
   Future<Database> _database() => _opening ??= _open();
+
+  Future<String> _resolveDbPath() async {
+    if (_path != null) return _path;
+    if (!kIsWeb) {
+      try {
+        final dir = await getApplicationDocumentsDirectory();
+        return p.join(dir.path, 'auth_contacts_v1.db');
+      } catch (_) {
+        // Fallback when platform channels are unavailable (e.g. unit tests).
+      }
+    }
+    return p.join(await _factory.getDatabasesPath(), 'auth_contacts_v1.db');
+  }
+
   Future<Database> _open() async {
-    final path =
-        _path ??
-        p.join(await _factory.getDatabasesPath(), 'auth_contacts_v1.db');
+    final path = await _resolveDbPath();
     return _factory.openDatabase(
       path,
       options: OpenDatabaseOptions(
@@ -135,14 +149,25 @@ class SqliteContactsCache
         whereArgs: [ownerUid, contactUid],
       );
       final old = existing.isEmpty ? <String, Object?>{} : existing.single;
-      await txn.insert('contact_preferences', {
-        'owner_uid': ownerUid,
-        'contact_uid': contactUid,
-        'favorite': favorite == null
-            ? (old['favorite'] ?? 0)
-            : (favorite ? 1 : 0),
-        'note': note ?? old['note'] ?? '',
-      }, conflictAlgorithm: ConflictAlgorithm.replace);
+      final nextFavorite = favorite == null
+          ? (old['favorite'] ?? 0)
+          : (favorite ? 1 : 0);
+      final nextNote = note ?? old['note'] ?? '';
+      if (existing.isEmpty) {
+        await txn.insert('contact_preferences', {
+          'owner_uid': ownerUid,
+          'contact_uid': contactUid,
+          'favorite': nextFavorite,
+          'note': nextNote,
+        });
+      } else {
+        await txn.update(
+          'contact_preferences',
+          {'favorite': nextFavorite, 'note': nextNote},
+          where: 'owner_uid = ? AND contact_uid = ?',
+          whereArgs: [ownerUid, contactUid],
+        );
+      }
     });
   }
 

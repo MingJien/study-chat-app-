@@ -70,6 +70,74 @@ void main() {
       expect(fallbackGroup?.roomId, 'room_study_1');
     });
 
+    test(
+      'notification message ID survives direct, cached, and group routing',
+      () {
+        const cachedSummary = ChatSummary(
+          id: 'dm_uid_a|uid_me',
+          title: 'Bạn A',
+          peerUid: 'uid_a',
+        );
+        final cached = resolveChatArgsForTv2(
+          const ChatRouteArgs.existing(
+            conversationId: 'dm_uid_a|uid_me',
+            type: ChatRouteType.direct,
+            messageId: 'msg_123',
+          ),
+          currentUserId: 'uid_me',
+          knownSummaries: const {'dm_uid_a|uid_me': cachedSummary},
+        );
+        expect(cached?.messageId, 'msg_123');
+        expect(cached?.summary, same(cachedSummary));
+        final direct = resolveChatArgsForTv2(
+          const ChatRouteArgs.existing(
+            conversationId: 'dm_uid_a|uid_me',
+            type: ChatRouteType.direct,
+            messageId: 'msg_123',
+          ),
+          currentUserId: 'uid_me',
+        );
+        expect(direct?.messageId, 'msg_123');
+        expect(direct?.peerUid, 'uid_a');
+        final group = resolveChatArgsForTv2(
+          const ChatRouteArgs.existing(
+            conversationId: 'room_1',
+            type: ChatRouteType.group,
+            messageId: 'msg_123',
+          ),
+          currentUserId: 'uid_me',
+        );
+        expect(group?.messageId, 'msg_123');
+        expect(group?.roomId, 'room_1');
+        const roomSummary = ChatSummary(id: 'room_1', title: 'Phòng học');
+        final knownGroup = resolveChatArgsForTv2(
+          const ChatRouteArgs.existing(
+            conversationId: 'room_1',
+            type: ChatRouteType.group,
+            messageId: 'msg_123',
+          ),
+          currentUserId: 'uid_me',
+          knownSummaries: const {'room_1': roomSummary},
+        );
+        expect(knownGroup?.messageId, 'msg_123');
+        expect(knownGroup?.summary, same(roomSummary));
+        expect(
+          resolveChatArgsForTv2(
+            const ChatRouteArgs.direct(peerUid: 'uid_a', messageId: 'msg_123'),
+            currentUserId: 'uid_me',
+          )?.messageId,
+          'msg_123',
+        );
+        expect(
+          resolveChatArgsForTv2(
+            const ChatArgs.room('room_1', messageId: 'msg_123'),
+            currentUserId: 'uid_me',
+          )?.messageId,
+          'msg_123',
+        );
+      },
+    );
+
     test('resolveProfileUid accepts ProfileRouteArgs and raw String UID', () {
       expect(
         resolveProfileUid(

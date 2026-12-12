@@ -1,3 +1,9 @@
+import { createHash } from 'node:crypto';
+
+export function reminderQueueKey(source) {
+  return createHash('sha256').update(source, 'utf8').digest('hex');
+}
+
 const dayMs = 24 * 60 * 60 * 1000;
 
 export function nextReminderAt(reminder, now) {

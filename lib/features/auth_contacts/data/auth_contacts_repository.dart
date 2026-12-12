@@ -551,11 +551,58 @@ class AuthContactsRepository
   }
 
   @override
-  Stream<StudentProfile?> watchUserProfile(String uid) => _sessionStream(
-    () => uid == _owner().uid
+  Stream<StudentProfile?> watchUserProfile(String uid) => _sessionStream(() {
+    final user = _owner();
+    final remoteSource = uid == user.uid
         ? _store.watchProfile(uid)
-        : _store.watchPublicProfile(uid),
-  );
+        : _store.watchPublicProfile(uid);
+    if (_online) return remoteSource;
+    late StreamSubscription<StudentProfile?> remote;
+    var receivedRemote = false;
+    return Stream<StudentProfile?>.multi((controller) {
+      remote = remoteSource.listen(
+        (value) {
+          receivedRemote = true;
+          if (!controller.isClosed) controller.add(value);
+        },
+        onError: (Object error, StackTrace stack) {
+          if (!controller.isClosed) controller.addError(error, stack);
+        },
+        onDone: () {
+          if (!controller.isClosed) unawaited(controller.close());
+        },
+      );
+      unawaited(() async {
+        try {
+          StudentProfile? fallback;
+          if (uid == user.uid) {
+            final name = user.displayName?.trim();
+            fallback = StudentProfile(
+              uid: user.uid,
+              email: user.email,
+              displayName: (name != null && name.isNotEmpty)
+                  ? name
+                  : 'Sinh viên',
+            );
+          } else {
+            final cached = await _cache.read(user.uid);
+            for (final contact in cached) {
+              if (contact.profile.uid == uid) {
+                fallback = contact.profile;
+                break;
+              }
+            }
+          }
+          if (!receivedRemote && !controller.isClosed && fallback != null) {
+            controller.add(fallback);
+          }
+        } catch (_) {
+          // Ignore cache fallback errors; remote stream stays active.
+        }
+      }());
+      controller.onCancel = () => remote.cancel();
+    });
+  });
 
   @override
   Future<void> updateOwnProfile(ProfileDraft draft) async {

@@ -3,6 +3,9 @@ name: Fix TV2
 on:
   push:
     branches: [fix-tv2]
+  pull_request:
+    branches: [main, develop]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -25,6 +28,7 @@ jobs:
         with:
           node-version: '22'
       - run: flutter pub get --enforce-lockfile
+      - run: dart format --output=none --set-exit-if-changed lib test
       - run: flutter analyze --no-pub
       - run: flutter test --no-pub
       - run: npm ci --prefix functions

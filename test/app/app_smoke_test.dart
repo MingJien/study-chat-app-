@@ -76,6 +76,33 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('Conversations stay open when resizing the mobile preview', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1366, 768);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(const StudyChatApp());
+    await tester.pumpAndSettle();
+
+    expect(find.byType(NavigationRail), findsNothing);
+    expect(find.byType(AppShellDestinationItem), findsNWidgets(3));
+    await tester.tap(find.text('Tin nhắn'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AppShellDestinationItem), findsNothing);
+    expect(find.text('Hội thoại'), findsOneWidget);
+
+    tester.view.physicalSize = const Size(390, 720);
+    await tester.pumpAndSettle();
+    expect(find.text('Hội thoại'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.byType(HomeScreen), findsOneWidget);
+    expect(find.byType(AppShellDestinationItem), findsNWidgets(3));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'AppTheme light/dark tokens and AppShell capsule bar work cleanly on narrow screens',
     (tester) async {

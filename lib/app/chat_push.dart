@@ -15,7 +15,7 @@ class ChatPush {
 
   final FirebaseDatabase db;
   final String uid;
-  final void Function(String, bool) onOpen;
+  final void Function(String, bool, {String? messageId}) onOpen;
   final _prefs = SharedPreferencesAsync();
   FirebaseMessaging get _messaging => FirebaseMessaging.instance;
   StreamSubscription<String>? _tokenChanges;
@@ -28,7 +28,16 @@ class ChatPush {
     final roomInvite = message.data['kind'] == 'invitation';
     if (_stopped || message.data['uid'] != uid || cid is! String) return;
     if (!cid.startsWith('room_') && !cid.startsWith('dm_')) return;
-    onOpen(cid, roomInvite);
+    final candidate = message.data['messageId'];
+    final messageId =
+        message.data['kind'] == 'message' &&
+            candidate is String &&
+            candidate.isNotEmpty &&
+            candidate.length <= 200 &&
+            !RegExp(r'[.#$/\[\]\x00-\x1F\x7F]').hasMatch(candidate)
+        ? candidate
+        : null;
+    onOpen(cid, roomInvite, messageId: messageId);
   }
 
   Future<void> start() async {

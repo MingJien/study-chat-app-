@@ -178,23 +178,40 @@ void main() {
       await tester.pumpAndSettle();
       expect(mail.requestedEmail, 'alice@test.edu');
       expect(find.text('Kiểm tra email của bạn'), findsOneWidget);
-      expect(find.byType(TextField), findsOneWidget);
-      final cooldown = find.textContaining('Gửi lại sau');
+      final screenScrollable = find
+          .descendant(
+            of: find.descendant(
+              of: find.byType(ForgotPasswordScreen),
+              matching: find.byType(ListView),
+            ),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      final cooldownLabel = find.textContaining('Gửi lại sau');
       await tester.scrollUntilVisible(
-        cooldown,
-        120,
-        scrollable: find
-            .descendant(
-              of: find.byType(ListView),
-              matching: find.byType(Scrollable),
-            )
-            .first,
+        cooldownLabel,
+        200,
+        scrollable: screenScrollable,
       );
-      final button = find.ancestor(
-        of: cooldown,
-        matching: find.byType(FilledButton),
+      await tester.ensureVisible(cooldownLabel);
+      await tester.pump();
+      expect(cooldownLabel, findsOneWidget);
+      final cooldownButton = tester.widget<FilledButton>(
+        find.ancestor(of: cooldownLabel, matching: find.byType(FilledButton)),
       );
-      expect(tester.widget<FilledButton>(button).onPressed, isNull);
+      expect(cooldownButton.onPressed, isNull);
+      mail.requestedEmail = null;
+      await tester.tap(cooldownLabel);
+      await tester.pump();
+      expect(mail.requestedEmail, isNull);
+      await tester.scrollUntilVisible(
+        find.byType(TextField),
+        -200,
+        scrollable: screenScrollable,
+      );
+      await tester.ensureVisible(find.byType(TextField));
+      await tester.pump();
+      expect(find.byType(TextField), findsOneWidget);
     },
   );
   widgetCase('Change password validates confirmation then updates', (

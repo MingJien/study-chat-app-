@@ -13,7 +13,8 @@ Future<String> writeStreamToApkFile({
   }
 
   final sep = Platform.pathSeparator;
-  final finalPath = '$directoryPath${directoryPath.endsWith(sep) ? '' : sep}update.apk';
+  final finalPath =
+      '$directoryPath${directoryPath.endsWith(sep) ? '' : sep}update.apk';
   final partFile = File('$finalPath.part');
   final finalFile = File(finalPath);
 

@@ -175,13 +175,15 @@ class _MessageActions extends StatefulWidget {
     required this.onReact,
     required this.myReaction,
     required this.menu,
+    this.onSelectText,
+    this.textSelectionActive = false,
     this.selection,
   });
 
   final Widget child, menu;
-  final bool own, alignStart, expanded, enabled, recalled;
+  final bool own, alignStart, expanded, enabled, recalled, textSelectionActive;
   final VoidCallback onReply, onForward;
-  final VoidCallback? onToggleExpanded, onDismissExpanded;
+  final VoidCallback? onToggleExpanded, onDismissExpanded, onSelectText;
   final ValueChanged<String> onReact;
   final String? myReaction;
   final Widget? selection;
@@ -217,7 +219,10 @@ class _MessageActionsState extends State<_MessageActions> {
   void didUpdateWidget(covariant _MessageActions oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (overlay.isShowing &&
-        (!widget.enabled || widget.recalled || widget.selection != null)) {
+        (!widget.enabled ||
+            widget.recalled ||
+            widget.selection != null ||
+            widget.textSelectionActive)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) hideReactions();
       });
@@ -323,7 +328,7 @@ class _MessageActionsState extends State<_MessageActions> {
         ],
       );
     }
-    if (!widget.enabled) return widget.child;
+    if (!widget.enabled && widget.onSelectText == null) return widget.child;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final anchorRight = widget.alignStart || !widget.own;
@@ -368,7 +373,7 @@ class _MessageActionsState extends State<_MessageActions> {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (!widget.recalled) ...[
+              if (widget.enabled && !widget.recalled) ...[
                 MouseRegion(
                   onEnter: (_) => showReactions(),
                   onExit: (_) => leaveReactions(),
@@ -397,7 +402,13 @@ class _MessageActionsState extends State<_MessageActions> {
                   icon: const Icon(PhosphorIconsRegular.shareFat),
                 ),
               ],
-              widget.menu,
+              if (!widget.recalled && widget.onSelectText != null)
+                compactAction(
+                  tooltip: 'Chọn đoạn chữ',
+                  onPressed: widget.onSelectText!,
+                  icon: const Icon(PhosphorIconsRegular.cursorText),
+                ),
+              if (widget.enabled) widget.menu,
             ],
           ),
         ),
@@ -406,7 +417,7 @@ class _MessageActionsState extends State<_MessageActions> {
 
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
-      onLongPress: widget.onToggleExpanded,
+      onLongPress: widget.textSelectionActive ? null : widget.onToggleExpanded,
       child: MouseRegion(
         onEnter: (_) => setState(() => hovered = true),
         onExit: (_) {
@@ -417,7 +428,7 @@ class _MessageActionsState extends State<_MessageActions> {
           clipBehavior: Clip.none,
           children: [
             widget.child,
-            if (showActions)
+            if (showActions && !widget.textSelectionActive)
               Positioned(
                 top: widget.alignStart ? -4 : -12,
                 right: widget.alignStart ? 8 : (anchorRight ? 12 : null),
@@ -493,7 +504,9 @@ extension _MessageTools on _ChatScreenState {
         ('copy', PhosphorIconsRegular.copy, 'Copy tin nhắn', false),
         (
           'pin',
-          pinned ? PhosphorIconsRegular.pushPinSlash : PhosphorIconsRegular.pushPin,
+          pinned
+              ? PhosphorIconsRegular.pushPinSlash
+              : PhosphorIconsRegular.pushPin,
           pinned ? 'Bỏ ghim tin' : 'Ghim tin nhắn',
           false,
         ),
@@ -533,26 +546,25 @@ extension _MessageTools on _ChatScreenState {
       ('hide', PhosphorIconsRegular.trash, 'Xóa ở phía tôi', true),
     ];
 
-    PopupMenuItem<String> buildItem(
-      (String, IconData, String, bool) item,
-    ) => PopupMenuItem(
-      value: item.$1,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            item.$2,
-            size: 18,
-            color: item.$4 ? colors.error : colors.onSurfaceVariant,
+    PopupMenuItem<String> buildItem((String, IconData, String, bool) item) =>
+        PopupMenuItem(
+          value: item.$1,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                item.$2,
+                size: 18,
+                color: item.$4 ? colors.error : colors.onSurfaceVariant,
+              ),
+              const SizedBox(width: 10),
+              Text(
+                item.$3,
+                style: item.$4 ? TextStyle(color: colors.error) : null,
+              ),
+            ],
           ),
-          const SizedBox(width: 10),
-          Text(
-            item.$3,
-            style: item.$4 ? TextStyle(color: colors.error) : null,
-          ),
-        ],
-      ),
-    );
+        );
 
     return PopupMenuButton<String>(
       tooltip: 'Tùy chọn tin nhắn',
@@ -578,7 +590,8 @@ extension _MessageTools on _ChatScreenState {
           ),
         ),
         for (final entry in items) buildItem(entry),
-        if (items.isNotEmpty && destructive.isNotEmpty) const PopupMenuDivider(),
+        if (items.isNotEmpty && destructive.isNotEmpty)
+          const PopupMenuDivider(),
         for (final entry in destructive) buildItem(entry),
       ],
     );
@@ -591,8 +604,11 @@ extension _MessageTools on _ChatScreenState {
     bool marked,
     ChatMessage? parent,
   ) async {
-    if (activeActionMessage != null) {
-      refresh(() => activeActionMessage = null);
+    if (activeActionMessage != null || activeTextSelectionMessage != null) {
+      refresh(() {
+        activeActionMessage = null;
+        activeTextSelectionMessage = null;
+      });
     }
     final path = 'interactions/${chat.id}/${message.id}';
     switch (action) {
@@ -745,8 +761,11 @@ extension _MessageTools on _ChatScreenState {
                         : ListView.separated(
                             padding: const EdgeInsets.symmetric(vertical: 6),
                             itemCount: targets.length,
-                            separatorBuilder: (_, _) =>
-                                Divider(height: 1, indent: 64, color: colors.outlineVariant),
+                            separatorBuilder: (_, _) => Divider(
+                              height: 1,
+                              indent: 64,
+                              color: colors.outlineVariant,
+                            ),
                             itemBuilder: (_, i) {
                               final target = targets[i];
                               return CheckboxListTile(

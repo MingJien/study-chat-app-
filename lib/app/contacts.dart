@@ -4,6 +4,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../core/widgets/app_surfaces.dart';
 import '../core/widgets/section_filters.dart';
+import '../features/auth_contacts/domain/enhancements.dart';
 import '../features/realtime_chat/data/chat_repository.dart';
 import '../features/realtime_chat/domain/chat.dart';
 import '../features/realtime_chat/presentation/chat_widgets.dart';
@@ -17,7 +18,7 @@ String? inviteUid(String text) {
   final uri = Uri.tryParse(value);
   final uid =
       pastedCode ??
-      (uri?.hasScheme == true ? uri!.queryParameters['invite'] : value);
+      (uri?.hasScheme == true ? ProfileShareLink.decode(uri!) : value);
   if (uid == null) return null;
   return RegExp(r'^[a-zA-Z0-9_-]{1,128}$').hasMatch(uid) ? uid : null;
 }
@@ -387,55 +388,55 @@ class _ContactsPageState extends State<ContactsPage> {
               child: Wrap(
                 spacing: 8,
                 runSpacing: 8,
-              children: [
-                OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(48, 40),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
+                children: [
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(48, 40),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      backgroundColor: cardBg,
                     ),
-                    backgroundColor: cardBg,
-                  ),
-                  icon: Icon(
-                    PhosphorIconsRegular.userPlus,
-                    size: 17,
-                    color: colors.primary,
-                  ),
-                  label: const Text('Mời kết bạn'),
-                  onPressed: () => showInvite(context, widget.repo.uid),
-                ),
-                OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(48, 40),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
+                    icon: Icon(
+                      PhosphorIconsRegular.userPlus,
+                      size: 17,
+                      color: colors.primary,
                     ),
-                    backgroundColor: cardBg,
+                    label: const Text('Mời kết bạn'),
+                    onPressed: () => showInvite(context, widget.repo.uid),
                   ),
-                  icon: Icon(
-                    PhosphorIconsRegular.link,
-                    size: 17,
-                    color: colors.primary,
-                  ),
-                  label: const Text('Mở mã hoặc liên kết mời'),
-                  onPressed: () async {
-                    final id = await showDialog<String>(
-                      context: context,
-                      builder: (_) => _OpenInvitation(widget.repo),
-                    );
-                    if (id != null && context.mounted) {
-                      await Navigator.pushNamed(
-                        context,
-                        '/profile',
-                        arguments: id,
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(48, 40),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      backgroundColor: cardBg,
+                    ),
+                    icon: Icon(
+                      PhosphorIconsRegular.link,
+                      size: 17,
+                      color: colors.primary,
+                    ),
+                    label: const Text('Mở mã hoặc liên kết mời'),
+                    onPressed: () async {
+                      final id = await showDialog<String>(
+                        context: context,
+                        builder: (_) => _OpenInvitation(widget.repo),
                       );
-                    }
-                  },
-                ),
-              ],
-            ),
+                      if (id != null && context.mounted) {
+                        await Navigator.pushNamed(
+                          context,
+                          '/profile',
+                          arguments: id,
+                        );
+                      }
+                    },
+                  ),
+                ],
+              ),
             ),
           ),
         if (tab == 2)

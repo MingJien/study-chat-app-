@@ -47,8 +47,15 @@ part 'message_actions.dart';
 part 'chat_composer.dart';
 
 class ChatScreen extends StatefulWidget {
-  const ChatScreen(this.repo, this.chat, {super.key, this.speechInput});
+  const ChatScreen(
+    this.repo,
+    this.chat, {
+    super.key,
+    this.speechInput,
+    this.initialMessageId,
+  });
   final ChatRepository repo;
+  final String? initialMessageId;
   final ChatSummary chat;
   final SpeechInputGateway? speechInput;
   @override
@@ -84,7 +91,10 @@ class _ChatScreenState extends State<ChatScreen> {
   Timer? searchDelay;
   int searchRevision = 0, focusRevision = 0, matchIndex = 0;
   bool searching = false, searchLoading = false;
-  String? searchError, focusedMessage, activeActionMessage;
+  String? searchError,
+      focusedMessage,
+      activeActionMessage,
+      activeTextSelectionMessage;
   final focusRow = GlobalKey();
   List<ChatMessage> matches = [], liveMessages = [];
   List<ChatMessage>? history;
@@ -96,7 +106,7 @@ class _ChatScreenState extends State<ChatScreen> {
   final selectedMessages = <String, ChatMessage>{};
   ChatReadPoint? catchUpStart, lastRead, requestedRead;
   bool wasAway = true, showCatchUp = false;
-  bool openedLive = false, locatingUnread = false;
+  bool openedLive = false, locatingUnread = false, initialTargetHandled = false;
   bool _routeIsCurrent = true;
   ChatMessage? unreadEntry;
   int unreadCount = 0;
@@ -207,8 +217,30 @@ class _ChatScreenState extends State<ChatScreen> {
     if (scroll.hasClients) scroll.jumpTo(scroll.position.minScrollExtent);
   }
 
-  void arrived(List<ChatMessage> rows) {
+  void arrived(List<ChatMessage> rows, {required bool cached}) {
     final next = rows.lastOrNull?.id;
+    final initialId = widget.initialMessageId;
+    if (initialId != null && !initialTargetHandled) {
+      if (!locatingUnread) return;
+      if (cached && !rows.any((row) => row.id == initialId && !row.recalled)) {
+        locatingUnread = false;
+        return;
+      }
+      initialTargetHandled = true;
+      final fallback = unreadEntry;
+      unreadEntry = null;
+      lastId = next;
+      final revision = focusRevision;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        if (revision == focusRevision) {
+          unawaited(openInitialTarget(initialId, fallback, revision));
+        } else {
+          locatingUnread = false;
+        }
+      });
+      return;
+    }
     if (unreadEntry case final target?) {
       unreadEntry = null;
       lastId = next;
@@ -326,9 +358,7 @@ class _ChatScreenState extends State<ChatScreen> {
     final headerBg = isDark
         ? colors.surfaceContainerLow
         : colors.surfaceContainerLowest;
-    final canvasBg = isDark
-        ? const Color(0xFF0E1412)
-        : const Color(0xFFF3F6F4);
+    final canvasBg = isDark ? const Color(0xFF0E1412) : const Color(0xFFF3F6F4);
     currentPrefs = prefs;
     final scaffold = Scaffold(
       backgroundColor: wallpaper == null ? canvasBg : Colors.transparent,
@@ -671,7 +701,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                 )
                               : Builder(
                                   builder: (_) {
-                                    arrived(liveMessages);
+                                    arrived(liveMessages, cached: cached);
                                     final focused = focusedMessage != null;
                                     final eventRows =
                                         <int, List<ChatTimelineActivity>>{};
@@ -702,6 +732,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                               olderCursor != null),
                                     );
                                     return Stack(
+                                      fit: StackFit.expand,
                                       children: [
                                         GestureDetector(
                                           behavior: HitTestBehavior.translucent,
@@ -717,6 +748,10 @@ class _ChatScreenState extends State<ChatScreen> {
                                             i,
                                           ) {
                                             final m = timeline[i];
+                                            final canSelectText =
+                                                !m.recalled &&
+                                                m.kind != 'image' &&
+                                                m.kind != 'file';
                                             final own = m.senderId == repo.uid;
                                             final stream = profiles.putIfAbsent(
                                               m.senderId,
@@ -901,18 +936,12 @@ class _ChatScreenState extends State<ChatScreen> {
                                                                         final source =
                                                                             target ??
                                                                             snapshot.data;
-                                                                        return source ==
-                                                                                    null ||
+                                                                        return source == null ||
                                                                                 source.recalled
                                                                             ? const SizedBox.shrink()
                                                                             : Padding(
-                                                                                padding: const EdgeInsets.only(
-                                                                                  right: 6,
-                                                                                ),
-                                                                                child: replyMention(
-                                                                                  source,
-                                                                                  color: outgoingBubble ? quoteBar : colors.primary,
-                                                                                ),
+                                                                                padding: const EdgeInsets.only(right: 6),
+                                                                                child: replyMention(source, color: outgoingBubble ? quoteBar : colors.primary),
                                                                               );
                                                                       },
                                                                     ),
@@ -979,9 +1008,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                                 info['pinned'] == true &&
                                                 !m.recalled;
                                             final isMarkedMsg =
-                                                fields(
-                                                      prefs['marked'],
-                                                    )[m.id] ==
+                                                fields(prefs['marked'])[m.id] ==
                                                     true &&
                                                 !m.recalled;
                                             final showQuestionCap =
@@ -1041,8 +1068,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                                             PhosphorIconsFill
                                                                 .star,
                                                             'Đã đánh dấu',
-                                                            semanticsLabel:
-                                                                'Đã đánh dấu riêng',
+                                                            semanticsLabel: 'Đã đánh dấu riêng',
                                                             color: isDark
                                                                 ? colors
                                                                       .tertiary
@@ -1068,9 +1094,8 @@ class _ChatScreenState extends State<ChatScreen> {
                                                           !m.recalled &&
                                                           m.kind == 'file'
                                                       ? () => perform(
-                                                          () => openAttachment(
-                                                            m,
-                                                          ),
+                                                          () =>
+                                                              openAttachment(m),
                                                         )
                                                       : null,
                                                   highlighted:
@@ -1081,6 +1106,21 @@ class _ChatScreenState extends State<ChatScreen> {
                                                       ? searchInput.text.trim()
                                                       : '',
                                                   marks: marks.values,
+                                                  textSelectionEnabled:
+                                                      !selecting &&
+                                                      canSelectText &&
+                                                      activeTextSelectionMessage ==
+                                                          m.id,
+                                                  onExitTextSelection: () {
+                                                    if (activeTextSelectionMessage ==
+                                                        m.id) {
+                                                      setState(
+                                                        () =>
+                                                            activeTextSelectionMessage =
+                                                                null,
+                                                      );
+                                                    }
+                                                  },
                                                   onAsk:
                                                       enabled &&
                                                           !m.recalled &&
@@ -1299,13 +1339,31 @@ class _ChatScreenState extends State<ChatScreen> {
                                                 alignStart: false,
                                                 expanded:
                                                     activeActionMessage == m.id,
+                                                textSelectionActive:
+                                                    activeTextSelectionMessage ==
+                                                    m.id,
                                                 onToggleExpanded: () => setState(
-                                                  () => activeActionMessage =
-                                                      activeActionMessage ==
-                                                          m.id
-                                                      ? null
-                                                      : m.id,
+                                                  () {
+                                                    activeTextSelectionMessage =
+                                                        null;
+                                                    activeActionMessage =
+                                                        activeActionMessage ==
+                                                            m.id
+                                                        ? null
+                                                        : m.id;
+                                                  },
                                                 ),
+                                                onSelectText: canSelectText
+                                                    ? () {
+                                                        inputFocus.unfocus();
+                                                        setState(() {
+                                                          activeActionMessage =
+                                                              null;
+                                                          activeTextSelectionMessage =
+                                                              m.id;
+                                                        });
+                                                      }
+                                                    : null,
                                                 onDismissExpanded: () {
                                                   if (activeActionMessage ==
                                                       m.id) {
@@ -1386,15 +1444,18 @@ class _ChatScreenState extends State<ChatScreen> {
                                                 : const <
                                                     ChatTimelineActivity
                                                   >[];
-                                            Widget withEvents(Widget child) =>
-                                                Column(
-                                                  key: ValueKey(m.id),
-                                                  children: [
-                                                    ...before.map(activityTile),
-                                                    child,
-                                                    ...after.map(activityTile),
-                                                  ],
-                                                );
+                                            Widget withEvents(
+                                              Widget child,
+                                            ) => Column(
+                                              key: ValueKey(m.id),
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.stretch,
+                                              children: [
+                                                ...before.map(activityTile),
+                                                child,
+                                                ...after.map(activityTile),
+                                              ],
+                                            );
                                             if (!showDateDivider) {
                                               return before.isEmpty &&
                                                       after.isEmpty
@@ -1421,48 +1482,52 @@ class _ChatScreenState extends State<ChatScreen> {
                                               Column(
                                                 key: ValueKey('day_${m.id}'),
                                                 mainAxisSize: MainAxisSize.min,
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.stretch,
                                                 children: [
-                                                  Padding(
-                                                    padding:
-                                                        const EdgeInsets.symmetric(
-                                                          vertical: 10,
-                                                        ),
-                                                    child: Container(
+                                                  Center(
+                                                    child: Padding(
                                                       padding:
                                                           const EdgeInsets.symmetric(
-                                                            horizontal: 11,
-                                                            vertical: 4,
+                                                            vertical: 10,
                                                           ),
-                                                      decoration: BoxDecoration(
-                                                        color: headerBg
-                                                            .withValues(
-                                                              alpha: 0.92,
+                                                      child: Container(
+                                                        padding:
+                                                            const EdgeInsets.symmetric(
+                                                              horizontal: 11,
+                                                              vertical: 4,
                                                             ),
-                                                        borderRadius:
-                                                            BorderRadius.circular(
-                                                              999,
-                                                            ),
-                                                        border: Border.all(
-                                                          color: colors
-                                                              .outlineVariant
+                                                        decoration: BoxDecoration(
+                                                          color: headerBg
                                                               .withValues(
-                                                                alpha: 0.75,
+                                                                alpha: 0.92,
+                                                              ),
+                                                          borderRadius:
+                                                              BorderRadius.circular(
+                                                                999,
+                                                              ),
+                                                          border: Border.all(
+                                                            color: colors
+                                                                .outlineVariant
+                                                                .withValues(
+                                                                  alpha: 0.75,
+                                                                ),
+                                                          ),
+                                                        ),
+                                                        child: Text(
+                                                          dayLabel,
+                                                          style: theme
+                                                              .textTheme
+                                                              .labelSmall
+                                                              ?.copyWith(
+                                                                fontSize: 11.5,
+                                                                color: colors
+                                                                    .onSurfaceVariant,
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .w600,
                                                               ),
                                                         ),
-                                                      ),
-                                                      child: Text(
-                                                        dayLabel,
-                                                        style: theme
-                                                            .textTheme
-                                                            .labelSmall
-                                                            ?.copyWith(
-                                                              fontSize: 11.5,
-                                                              color: colors
-                                                                  .onSurfaceVariant,
-                                                              fontWeight:
-                                                                  FontWeight
-                                                                      .w600,
-                                                            ),
                                                       ),
                                                     ),
                                                   ),
@@ -1745,10 +1810,19 @@ class _ChatScreenState extends State<ChatScreen> {
       ),
     );
     final photo = wallpaper;
-    if (photo == null) return scaffold;
-    return Stack(
-      fit: StackFit.expand,
-      children: [ChatWallpaperImage(photo), scaffold],
+    return PopScope(
+      canPop: activeTextSelectionMessage == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && activeTextSelectionMessage != null) {
+          setState(() => activeTextSelectionMessage = null);
+        }
+      },
+      child: photo == null
+          ? scaffold
+          : Stack(
+              fit: StackFit.expand,
+              children: [ChatWallpaperImage(photo), scaffold],
+            ),
     );
   }
 }
@@ -1771,6 +1845,8 @@ class MessageBubble extends StatelessWidget {
     this.onOpenAttachment,
     this.nickname,
     this.onAsk,
+    this.textSelectionEnabled = false,
+    this.onExitTextSelection,
     this.marks = const [],
     this.highlighted = false,
     this.searchTerm = '',
@@ -1786,6 +1862,8 @@ class MessageBubble extends StatelessWidget {
   final String? nickname;
   final VoidCallback onProfile;
   final ValueChanged<QuestionAnchor>? onAsk;
+  final bool textSelectionEnabled;
+  final VoidCallback? onExitTextSelection;
   final Iterable<QuestionAnchor> marks;
   final bool highlighted;
   final String searchTerm;
@@ -1828,7 +1906,7 @@ class MessageBubble extends StatelessWidget {
         ? theme.textTheme.titleMedium?.copyWith(
             fontSize: 15.5,
             fontWeight: FontWeight.w600,
-            color: colors.onPrimaryContainer,
+            color: colors.onSurface,
           )
         : theme.textTheme.bodyLarge?.copyWith(
             fontSize: 15,
@@ -1952,8 +2030,6 @@ class MessageBubble extends StatelessWidget {
         ? colors.tertiaryContainer
         : message.recalled
         ? (isDark ? colors.surfaceContainer : colors.surfaceContainerLowest)
-        : isSticker
-        ? colors.primaryContainer.withValues(alpha: isDark ? 0.55 : 0.72)
         : outgoing
         ? (isDark ? colors.primaryContainer : colors.primary)
         : (isDark ? colors.surfaceContainerLow : colors.surfaceContainerLowest);
@@ -1962,8 +2038,6 @@ class MessageBubble extends StatelessWidget {
         ? null
         : textHighlight
         ? Border.all(color: colors.tertiary, width: 1.5)
-        : isSticker
-        ? Border.all(color: colors.primary.withValues(alpha: 0.22))
         : outgoing
         ? (isDark
               ? Border.all(color: colors.primary.withValues(alpha: 0.22))
@@ -2035,7 +2109,9 @@ class MessageBubble extends StatelessWidget {
                       marks: message.recalled ? const [] : marks,
                       searchTerm: searchTerm,
                       onAsk: onAsk,
-                      askOnSelection: true,
+                      selectable: textSelectionEnabled && !message.recalled,
+                      selectAllOnEntry: true,
+                      onExitSelection: onExitTextSelection,
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -2052,7 +2128,9 @@ class MessageBubble extends StatelessWidget {
                 marks: message.recalled ? const [] : marks,
                 searchTerm: searchTerm,
                 onAsk: onAsk,
-                askOnSelection: true,
+                selectable: textSelectionEnabled && !message.recalled,
+                selectAllOnEntry: true,
+                onExitSelection: onExitTextSelection,
               ),
               if (showTime) ...[const SizedBox(height: 3), timeWidget],
             ],

@@ -30,6 +30,25 @@ class _ControlledNoticeRepository extends RoomRepository {
   }
 }
 
+Future<void> _scrollDetailTo(
+  WidgetTester tester,
+  Finder finder, {
+  double delta = 200,
+}) async {
+  final scrollable = find
+      .descendant(
+        of: find.descendant(
+          of: find.byType(RoomDetailScreen),
+          matching: find.byType(ListView),
+        ),
+        matching: find.byType(Scrollable),
+      )
+      .first;
+  await tester.scrollUntilVisible(finder, delta, scrollable: scrollable);
+  await tester.ensureVisible(finder);
+  await tester.pump();
+}
+
 void main() {
   late RoomRepository repository;
   late StudyRoom room;
@@ -199,6 +218,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      await _scrollDetailTo(tester, find.text('Ghim thông báo'));
       expect(find.text('Ghim thông báo'), findsOneWidget);
       expect(find.byType(PinnedNoticeBanner), findsNothing);
 
@@ -221,6 +241,11 @@ void main() {
       await tester.tap(find.widgetWithText(FilledButton, 'Lưu'));
       await tester.pumpAndSettle();
 
+      await _scrollDetailTo(
+        tester,
+        find.byType(PinnedNoticeBanner),
+        delta: -200,
+      );
       expect(find.byType(PinnedNoticeBanner), findsOneWidget);
       expect(find.text('Nộp bài trước thứ Sáu'), findsOneWidget);
       expect(find.text('Cập nhật bởi Chủ phòng A'), findsOneWidget);
@@ -248,6 +273,7 @@ void main() {
       await tester.tap(find.text('Xác nhận bỏ ghim'));
       await tester.pumpAndSettle();
       expect(find.byType(PinnedNoticeBanner), findsNothing);
+      await _scrollDetailTo(tester, find.text('Ghim thông báo'));
       expect(find.text('Ghim thông báo'), findsOneWidget);
     },
   );
@@ -384,6 +410,7 @@ void main() {
       await tester.pumpAndSettle();
 
       controlled.failNoticeWrite = true;
+      await _scrollDetailTo(tester, find.text('Ghim thông báo'));
       await tester.tap(find.text('Ghim thông báo'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextFormField), 'Nội dung lỗi');
@@ -397,12 +424,18 @@ void main() {
       expect(controlled.pinnedNoticeOf(controlledRoom.roomId), isNull);
 
       controlled.failNoticeWrite = false;
+      await _scrollDetailTo(tester, find.text('Ghim thông báo'));
       await tester.tap(find.text('Ghim thông báo'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextFormField), 'Nội dung thành công');
       await tester.tap(find.widgetWithText(FilledButton, 'Lưu'));
       await tester.pumpAndSettle();
 
+      await _scrollDetailTo(
+        tester,
+        find.text('Nội dung thành công'),
+        delta: -200,
+      );
       expect(find.text('Nội dung thành công'), findsOneWidget);
     },
   );
