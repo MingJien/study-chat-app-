@@ -165,6 +165,7 @@ class AppRouter {
       onSignOut: _signOut,
       authContacts: authContacts,
       initialIndex: initialIndex,
+      initialContactsTab: args is int ? args : 0,
     );
 
     if (routeName == '/join-room' &&
@@ -196,6 +197,7 @@ class AppRouter {
       AppRoutes.settings => MaterialPageRoute<void>(
         settings: settings,
         builder: (context) => SettingsScreen(
+          personal: false,
           themeController: themeController,
           currentUserId: uid,
           currentUserProfile: repository.profileOf(uid),
@@ -246,7 +248,7 @@ class AppRouter {
                   child: ProfileScreen(
                     api: api,
                     uid: peer,
-                    onSignOut: _signOut,
+                    showAccountActions: false,
                     onMessage: peer == uid
                         ? null
                         : (target) async {
@@ -379,6 +381,7 @@ class AppRouter {
       AppRoutes.settings => MaterialPageRoute<void>(
         settings: settings,
         builder: (context) => SettingsScreen(
+          personal: false,
           themeController: themeController,
           currentUserId: uid,
           currentUserProfile: repository.profileOf(uid),

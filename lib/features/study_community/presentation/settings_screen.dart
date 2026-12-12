@@ -6,12 +6,13 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../core/update/app_updater.dart';
 import '../../../core/update/update_dialog.dart';
+import '../../auth_contacts/auth_contacts.dart' as auth;
+import '../../auth_contacts/presentation/widgets.dart' show StudentAvatar;
 import '../data/home_banner_store.dart';
 import '../data/room_repository.dart';
 import '../data/theme_controller.dart';
 import '../domain/study_room_models.dart';
 import 'member_avatar.dart';
-import 'study_community_decorations.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({
@@ -24,6 +25,8 @@ class SettingsScreen extends StatefulWidget {
     this.onSignOut,
     this.pickBannerPhoto,
     this.updater,
+    this.contactsApi,
+    this.personal = true,
   });
 
   final ThemeController themeController;
@@ -34,6 +37,8 @@ class SettingsScreen extends StatefulWidget {
   final Future<void> Function()? onSignOut;
   final Future<Uint8List?> Function()? pickBannerPhoto;
   final AppUpdater? updater;
+  final auth.AuthContactsApi? contactsApi;
+  final bool personal;
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -45,6 +50,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _pickingBanner = false;
   bool _checkingUpdate = false;
   AppUpdater? _ownedUpdater;
+  Stream<auth.StudentProfile?>? _profile;
+
+  void _watchProfile() {
+    _profile = widget.personal
+        ? widget.contactsApi?.watchUserProfile(widget.currentUserId)
+        : null;
+  }
 
   @override
   void dispose() {
@@ -91,13 +103,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   void initState() {
     super.initState();
+    _watchProfile();
     HomeBannerStore.instance.load(widget.currentUserId);
   }
 
   @override
   void didUpdateWidget(covariant SettingsScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.currentUserId != widget.currentUserId) {
+    if (oldWidget.currentUserId != widget.currentUserId ||
+        oldWidget.contactsApi != widget.contactsApi ||
+        oldWidget.personal != widget.personal) {
+      _watchProfile();
       HomeBannerStore.instance.load(widget.currentUserId);
     }
   }
@@ -117,6 +133,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: Image.memory(
+                  current,
+                  width: double.infinity,
+                  height: 100,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                ),
+              ),
+            ),
             ListTile(
               leading: const Icon(PhosphorIconsRegular.images),
               title: const Text('Chọn ảnh nền mới'),
@@ -257,305 +286,221 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  static const _themeOptions = {
+    ThemeMode.system: ('Theo hệ thống', PhosphorIconsRegular.circleHalf),
+    ThemeMode.light: ('Chế độ sáng', PhosphorIconsRegular.sun),
+    ThemeMode.dark: ('Chế độ tối', PhosphorIconsRegular.moon),
+  };
+
+  Future<void> _chooseTheme() async {
+    final selected = await showModalBottomSheet<ThemeMode>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final entry in _themeOptions.entries)
+                ListTile(
+                  leading: Icon(entry.value.$2),
+                  title: Text(entry.value.$1),
+                  trailing: entry.key == widget.themeController.themeMode
+                      ? const Icon(PhosphorIconsRegular.check)
+                      : null,
+                  onTap: () => Navigator.of(context).pop(entry.key),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (selected != null && mounted) await _selectTheme(selected);
+  }
+
+  void _open(Widget page) {
+    Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => page));
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final profile =
+    final api = widget.contactsApi;
+    final systemProfile =
         widget.currentUserProfile ??
         widget.repository?.profileOf(widget.currentUserId);
-    final displayName =
-        profile?.displayName ??
-        widget.repository?.displayNameOf(widget.currentUserId) ??
-        'Người dùng ẩn danh';
-    final avatarId = profile?.avatarId ?? UserProfile.defaultAvatarId;
-
     return Scaffold(
-      appBar: AppBar(title: const Text('Cài đặt')),
+      appBar: AppBar(title: Text(widget.personal ? 'Cá nhân' : 'Cài đặt')),
       body: SafeArea(
+        top: false,
         child: ListenableBuilder(
           listenable: widget.themeController,
-          builder: (context, child) {
-            final currentMode = widget.themeController.themeMode;
+          builder: (context, _) {
+            final mode = widget.themeController.themeMode;
             final disabled =
                 _busy || _confirming || widget.themeController.isSaving;
-
             return ListView(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
               children: [
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: studyCommunityCardDecoration(
-                    theme,
-                    highlighted: true,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
+                if (widget.personal) ...[
+                  StreamBuilder(
+                    stream: _profile,
+                    builder: (context, snapshot) {
+                      final profile = snapshot.data;
+                      final name =
+                          profile?.displayName ??
+                          systemProfile?.displayName ??
+                          api?.currentUser?.displayName ??
+                          'Sinh viên';
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          MemberAvatar(
-                            avatarId: avatarId,
-                            displayName: displayName,
-                            uid: widget.currentUserId,
-                            radius: 22,
-                            useAssetImage: true,
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  displayName,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.titleMedium?.copyWith(
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 2,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: theme.colorScheme.secondaryContainer,
-                                    borderRadius: BorderRadius.circular(999),
-                                  ),
-                                  child: Text(
-                                    'Tài khoản sinh viên',
-                                    style: theme.textTheme.labelSmall?.copyWith(
-                                      color: theme
-                                          .colorScheme
-                                          .onSecondaryContainer,
-                                      fontWeight: FontWeight.w600,
+                          Material(
+                            color: theme.colorScheme.primaryContainer,
+                            borderRadius: BorderRadius.circular(14),
+                            child: ListTile(
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 8,
+                              ),
+                              leading: api == null
+                                  ? MemberAvatar(
+                                      avatarId:
+                                          systemProfile?.avatarId ??
+                                          UserProfile.defaultAvatarId,
+                                      displayName: name,
+                                      uid: widget.currentUserId,
+                                      radius: 24,
+                                    )
+                                  : StudentAvatar(
+                                      avatarId:
+                                          profile?.avatarId ??
+                                          UserProfile.defaultAvatarId,
+                                      api: api,
+                                      uid: widget.currentUserId,
+                                      radius: 24,
                                     ),
-                                  ),
-                                ),
-                              ],
+                              title: Text(
+                                name,
+                                style: theme.textTheme.titleLarge,
+                              ),
+                              subtitle: const Text('Sinh viên'),
                             ),
                           ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          minimumSize: const Size(44, 40),
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        ),
-                        onPressed: disabled ? null : _openProfile,
-                        icon: const Icon(PhosphorIconsRegular.user, size: 18),
-                        label: const Text('Xem hồ sơ'),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  'Giao diện ứng dụng',
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Container(
-                  decoration: studyCommunityCardDecoration(theme),
-                  clipBehavior: Clip.antiAlias,
-                  child: Column(
-                    children: [
-                      _ThemeOptionRow(
-                        mode: ThemeMode.system,
-                        icon: PhosphorIconsRegular.circleHalf,
-                        label: 'Theo hệ thống',
-                        subtitle: 'Tự động theo cài đặt thiết bị',
-                        selected: currentMode == ThemeMode.system,
-                        disabled: disabled,
-                        onTap: () => _selectTheme(ThemeMode.system),
-                      ),
-                      const Divider(height: 1),
-                      _ThemeOptionRow(
-                        mode: ThemeMode.light,
-                        icon: PhosphorIconsRegular.sun,
-                        label: 'Chế độ sáng',
-                        subtitle: 'Nền sáng, dễ đọc ban ngày',
-                        selected: currentMode == ThemeMode.light,
-                        disabled: disabled,
-                        onTap: () => _selectTheme(ThemeMode.light),
-                      ),
-                      const Divider(height: 1),
-                      _ThemeOptionRow(
-                        mode: ThemeMode.dark,
-                        icon: PhosphorIconsRegular.moon,
-                        label: 'Chế độ tối',
-                        subtitle: 'Dịu mắt khi học buổi tối',
-                        selected: currentMode == ThemeMode.dark,
-                        disabled: disabled,
-                        onTap: () => _selectTheme(ThemeMode.dark),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 12),
-                ListenableBuilder(
-                  listenable: HomeBannerStore.instance,
-                  builder: (context, child) {
-                    final bannerBytes = HomeBannerStore.instance.peek(
-                      widget.currentUserId,
-                    );
-                    final hasBanner = bannerBytes != null;
-                    final bannerDisabled = disabled || _pickingBanner;
-                    return Container(
-                      decoration: studyCommunityCardDecoration(theme),
-                      clipBehavior: Clip.antiAlias,
-                      child: InkWell(
-                        onTap: bannerDisabled ? null : _openBannerMenu,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 12,
+                          const SizedBox(height: 16),
+                          Text(
+                            'Tài khoản và hồ sơ',
+                            style: theme.textTheme.titleMedium,
                           ),
-                          child: Row(
+                          const SizedBox(height: 8),
+                          _SettingsGroup(
                             children: [
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(10),
-                                child: SizedBox(
-                                  width: 44,
-                                  height: 44,
-                                  child: hasBanner
-                                      ? Image.memory(
-                                          bannerBytes,
-                                          fit: BoxFit.cover,
-                                          gaplessPlayback: true,
-                                        )
-                                      : ColoredBox(
-                                          color: theme
-                                              .colorScheme
-                                              .surfaceContainerHigh,
-                                          child: Icon(
-                                            PhosphorIconsRegular.image,
-                                            size: 20,
-                                            color: theme
-                                                .colorScheme
-                                                .onSurfaceVariant,
+                              _SettingsTile(
+                                PhosphorIconsRegular.user,
+                                'Hồ sơ sinh viên',
+                                onTap: disabled || widget.onOpenProfile == null
+                                    ? null
+                                    : _openProfile,
+                              ),
+                              if (api != null) ...[
+                                _SettingsTile(
+                                  PhosphorIconsRegular.pencilSimple,
+                                  'Chỉnh sửa hồ sơ',
+                                  onTap: profile == null
+                                      ? null
+                                      : () => _open(
+                                          auth.EditProfileScreen(
+                                            api: api,
+                                            profile: profile,
                                           ),
                                         ),
                                 ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      'Ảnh nền trang chủ',
-                                      style: theme.textTheme.titleSmall
-                                          ?.copyWith(
-                                            fontWeight: FontWeight.w600,
+                                _SettingsTile(
+                                  PhosphorIconsRegular.qrCode,
+                                  'Mã QR của tôi',
+                                  onTap: profile == null
+                                      ? null
+                                      : () => _open(
+                                          auth.ProfileQrScreen(
+                                            profile: profile,
+                                            api: api,
                                           ),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      hasBanner
-                                          ? 'Đang dùng ảnh tùy chỉnh'
-                                          : 'Chưa đặt ảnh nền',
-                                      style: theme.textTheme.bodySmall
-                                          ?.copyWith(
-                                            color: theme
-                                                .colorScheme
-                                                .onSurfaceVariant,
-                                          ),
-                                    ),
-                                  ],
+                                        ),
                                 ),
-                              ),
-                              const SizedBox(width: 8),
-                              IconButton(
-                                tooltip: 'Đổi ảnh nền',
-                                onPressed: bannerDisabled
-                                    ? null
-                                    : _openBannerMenu,
-                                icon: const Icon(
-                                  PhosphorIconsRegular.camera,
-                                  size: 20,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    );
-                  },
-                ),
-                const SizedBox(height: 12),
-                OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: theme.colorScheme.error,
-                    side: BorderSide(
-                      color: theme.colorScheme.error.withValues(alpha: 0.45),
-                    ),
-                    minimumSize: const Size(44, 42),
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
-                  onPressed: disabled ? null : _signOut,
-                  icon: const Icon(PhosphorIconsRegular.signOut, size: 18),
-                  label: const Text('Đăng xuất'),
-                ),
-                const SizedBox(height: 12),
-                Card(
-                  margin: EdgeInsets.zero,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 12,
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          PhosphorIconsRegular.arrowCircleUp,
-                          size: 22,
-                          color: theme.colorScheme.primary,
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Cập nhật ứng dụng',
-                                style: theme.textTheme.titleSmall?.copyWith(
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                'Kiểm tra phiên bản mới từ GitHub Releases',
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: theme.colorScheme.onSurfaceVariant,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        FilledButton.tonal(
-                          onPressed: disabled || _checkingUpdate
-                              ? null
-                              : _checkForUpdates,
-                          child: _checkingUpdate
-                              ? const SizedBox(
-                                  width: 16,
-                                  height: 16,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
+                              ],
+                              if (api is auth.AuthContactsEnhancements &&
+                                  (api as auth.AuthContactsEnhancements)
+                                      .supportsAccountSecurity)
+                                _SettingsTile(
+                                  PhosphorIconsRegular.shieldCheck,
+                                  'An toàn tài khoản',
+                                  subtitle: 'Email và mật khẩu',
+                                  onTap: () => _open(
+                                    auth.AccountSecurityScreen(api: api!),
                                   ),
-                                )
-                              : const Text('Kiểm tra'),
-                        ),
-                      ],
-                    ),
+                                ),
+                            ],
+                          ),
+                        ],
+                      );
+                    },
                   ),
+                  const SizedBox(height: 16),
+                ],
+                Text(
+                  'Giao diện và ứng dụng',
+                  style: theme.textTheme.titleMedium,
                 ),
+                const SizedBox(height: 8),
+                _SettingsGroup(
+                  children: [
+                    _SettingsTile(
+                      PhosphorIconsRegular.palette,
+                      'Giao diện',
+                      subtitle: _themeOptions[mode]!.$1,
+                      onTap: disabled ? null : _chooseTheme,
+                    ),
+                    ListenableBuilder(
+                      listenable: HomeBannerStore.instance,
+                      builder: (context, _) {
+                        final bytes = HomeBannerStore.instance.peek(
+                          widget.currentUserId,
+                        );
+                        return _SettingsTile(
+                          PhosphorIconsRegular.image,
+                          'Ảnh nền trang chủ',
+                          subtitle: bytes == null
+                              ? 'Ảnh đã lưu cho bố cục cũ'
+                              : 'Xem và quản lý ảnh đã lưu',
+                          onTap: disabled || _pickingBanner
+                              ? null
+                              : _openBannerMenu,
+                        );
+                      },
+                    ),
+                    _SettingsTile(
+                      PhosphorIconsRegular.arrowCircleUp,
+                      'Cập nhật ứng dụng',
+                      subtitle: _checkingUpdate
+                          ? 'Đang kiểm tra…'
+                          : 'GitHub Releases',
+                      onTap: disabled || _checkingUpdate
+                          ? null
+                          : _checkForUpdates,
+                    ),
+                  ],
+                ),
+                if (widget.personal && widget.onSignOut != null) ...[
+                  const SizedBox(height: 16),
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: theme.colorScheme.error,
+                    ),
+                    onPressed: disabled ? null : _signOut,
+                    icon: const Icon(PhosphorIconsRegular.signOut),
+                    label: const Text('Đăng xuất'),
+                  ),
+                ],
               ],
             );
           },
@@ -565,79 +510,42 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 }
 
-class _ThemeOptionRow extends StatelessWidget {
-  const _ThemeOptionRow({
-    required this.mode,
-    required this.icon,
-    required this.label,
-    required this.subtitle,
-    required this.selected,
-    required this.disabled,
-    required this.onTap,
-  });
+class _SettingsGroup extends StatelessWidget {
+  const _SettingsGroup({required this.children});
 
-  final ThemeMode mode;
-  final IconData icon;
-  final String label;
-  final String subtitle;
-  final bool selected;
-  final bool disabled;
-  final VoidCallback onTap;
+  final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Semantics(
-      selected: selected,
-      button: true,
-      child: InkWell(
-        onTap: disabled ? null : onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          child: Row(
-            children: [
-              Icon(
-                icon,
-                size: 20,
-                color: selected
-                    ? theme.colorScheme.primary
-                    : theme.colorScheme.onSurfaceVariant,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      label,
-                      style: theme.textTheme.bodyLarge?.copyWith(
-                        fontWeight: selected
-                            ? FontWeight.w600
-                            : FontWeight.w400,
-                      ),
-                    ),
-                    Text(
-                      subtitle,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
-              Icon(
-                selected
-                    ? PhosphorIconsFill.radioButton
-                    : PhosphorIconsRegular.circle,
-                color: selected
-                    ? theme.colorScheme.primary
-                    : theme.colorScheme.onSurfaceVariant,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Material(
+    color: Theme.of(context).colorScheme.surfaceContainerLowest,
+    borderRadius: BorderRadius.circular(14),
+    clipBehavior: Clip.antiAlias,
+    child: Column(
+      children: [
+        for (final (index, tile) in children.indexed) ...[
+          if (index > 0) const Divider(indent: 52),
+          tile,
+        ],
+      ],
+    ),
+  );
+}
+
+class _SettingsTile extends StatelessWidget {
+  const _SettingsTile(this.icon, this.label, {this.subtitle, this.onTap});
+
+  final IconData icon;
+  final String label;
+  final String? subtitle;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+    leading: Icon(icon, color: Theme.of(context).colorScheme.primary),
+    title: Text(label),
+    subtitle: subtitle == null ? null : Text(subtitle!),
+    trailing: const Icon(PhosphorIconsRegular.caretRight, size: 16),
+    enabled: onTap != null,
+    onTap: onTap,
+  );
 }

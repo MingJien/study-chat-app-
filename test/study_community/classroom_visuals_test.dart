@@ -7,8 +7,8 @@ import 'package:study_chat_app/features/study_community/presentation/study_room_
 
 void main() {
   test('Light and Dark use quiet teal and charcoal classroom surfaces', () {
-    expect(AppTheme.light.colorScheme.primary, const Color(0xFF185E4F));
-    expect(AppTheme.light.colorScheme.surface, const Color(0xFFF7F8F7));
+    expect(AppTheme.light.colorScheme.primary, const Color(0xFF165B4B));
+    expect(AppTheme.light.colorScheme.surface, const Color(0xFFF8F9FA));
     expect(AppTheme.dark.colorScheme.primary, const Color(0xFF6DD6BD));
     expect(AppTheme.dark.colorScheme.surface, const Color(0xFF121817));
   });

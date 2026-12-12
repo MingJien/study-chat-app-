@@ -101,6 +101,8 @@ class RecentConversationSummary {
     required this.updatedAt,
     this.avatarId = UserProfile.defaultAvatarId,
     this.peerUid,
+    this.online = false,
+    this.unreadCount = 0,
   });
 
   final String conversationId;
@@ -110,6 +112,8 @@ class RecentConversationSummary {
   final DateTime updatedAt;
   final String avatarId;
   final String? peerUid;
+  final bool online;
+  final int unreadCount;
 }
 
 typedef OpenConversationSummary = Future<void> Function(

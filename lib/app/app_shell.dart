@@ -4,20 +4,21 @@ import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../core/navigation/app_route_args.dart';
+import '../core/widgets/section_filters.dart';
 import '../features/auth_contacts/auth_contacts.dart';
 import '../features/realtime_chat/presentation/conversations_placeholder.dart';
 import '../features/realtime_chat/presentation/followed_questions.dart';
 import '../features/realtime_chat/realtime_chat.dart';
 import '../features/study_community/study_community.dart';
 import 'app_session_controller.dart';
-import 'app_theme.dart';
 import 'contacts.dart';
+import 'home_search.dart';
 
 List<RecentConversationSummary> mapChatSummariesToRecentConversations(
   List<ChatSummary> summaries, {
-  int limit = 5,
+  int limit = 6,
 }) {
-  final visible = summaries.where((s) => !s.archived).toList()
+  final visible = summaries.where((s) => !s.archived && s.time > 0).toList()
     ..sort((a, b) => b.time.compareTo(a.time));
   return visible
       .take(limit)
@@ -35,6 +36,8 @@ List<RecentConversationSummary> mapChatSummariesToRecentConversations(
               ? UserProfile.defaultAvatarId
               : summary.avatar.trim(),
           peerUid: summary.peerUid,
+          online: summary.online,
+          unreadCount: summary.unreadCount,
         ),
       )
       .toList(growable: false);
@@ -51,6 +54,7 @@ class AppShell extends StatefulWidget {
     this.currentUserIdOverride,
     this.onSignOut,
     this.initialIndex = 0,
+    this.initialContactsTab = 0,
   });
 
   final RoomRepository repository;
@@ -60,7 +64,7 @@ class AppShell extends StatefulWidget {
   final AuthContactsApi? authContacts;
   final String? currentUserIdOverride;
   final Future<void> Function()? onSignOut;
-  final int initialIndex;
+  final int initialIndex, initialContactsTab;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -68,7 +72,20 @@ class AppShell extends StatefulWidget {
 
 class _AppShellState extends State<AppShell> {
   late int _selectedIndex;
-  int _contactsTabIndex = 0;
+  late int _contactsTabIndex;
+  bool get _standalone => widget.initialIndex == 1 || widget.initialIndex == 2;
+  void _openSection(String route) => Navigator.of(context).pushNamed(route);
+  void _openStudentSearch(AuthContactsApi api) {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => SearchStudentsScreen(
+          api: api,
+          onOpenProfile: (uid) => _openProfile(uid: uid),
+        ),
+      ),
+    );
+  }
+
   StreamSubscription<List<ChatSummary>>? _conversationsSub;
   Stream<Object?>? _contactRequestsStream;
   final Map<String, int> _seenTimes = {};
@@ -81,6 +98,7 @@ class _AppShellState extends State<AppShell> {
   void initState() {
     super.initState();
     _selectedIndex = widget.initialIndex.clamp(0, 4);
+    _contactsTabIndex = widget.initialContactsTab.clamp(0, 3);
     if (widget.repository.loadStatus == RoomsLoadStatus.idle) {
       widget.repository.loadRooms();
     }
@@ -88,6 +106,7 @@ class _AppShellState extends State<AppShell> {
     final chatRepo = widget.chatRepository;
     if (chatRepo != null) {
       _contactRequestsStream = chatRepo.value('contacts/${chatRepo.uid}');
+      if (_standalone || widget.initialIndex != 0) return;
       final joinRoom = roomInviteId(Uri.base.queryParameters['joinRoom'] ?? '');
       final invite = inviteUid(Uri.base.queryParameters['invite'] ?? '');
       if (joinRoom != null || (invite != null && invite != chatRepo.uid)) {
@@ -203,7 +222,7 @@ class _AppShellState extends State<AppShell> {
         .toSet();
   }
 
-  Widget _buildFriendRequestsAction(ChatRepository chatRepo) {
+  Widget _buildFriendRequestsAction() {
     return StreamBuilder<Object?>(
       stream: _contactRequestsStream,
       builder: (context, snapshot) {
@@ -219,14 +238,13 @@ class _AppShellState extends State<AppShell> {
             isLabelVisible: count > 0,
             child: const Icon(PhosphorIconsRegular.userPlus),
           ),
-          onPressed: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => Scaffold(
-                appBar: AppBar(title: const Text('Lời mời kết bạn')),
-                body: ContactsPage(chatRepo, initialTab: 2),
-              ),
-            ),
-          ),
+          onPressed: () {
+            if (!_standalone && _selectedIndex == 3) {
+              setState(() => _contactsTabIndex = 3);
+            } else {
+              Navigator.of(context).pushNamed(AppRoutes.contacts, arguments: 3);
+            }
+          },
         );
       },
     );
@@ -239,57 +257,48 @@ class _AppShellState extends State<AppShell> {
         final recent = mapChatSummariesToRecentConversations(
           snapshot.data ?? const [],
         );
-        return ListenableBuilder(
-          listenable: widget.repository,
-          builder: (context, _) {
-            final fallbackName =
-                chatRepo.auth.currentUser?.displayName?.trim() ?? '';
-            final profile =
-                widget.repository.profileOf(currentUserId) ??
-                (fallbackName.isEmpty
-                    ? null
-                    : UserProfile(
-                        uid: currentUserId,
-                        displayName: fallbackName,
-                      ));
-            return HomeScreen(
-              repository: widget.repository,
-              currentUserId: currentUserId,
-              currentUserProfile: profile,
-              recentConversations: recent,
-              onNavigateToRooms: () => setState(() => _selectedIndex = 1),
-              onNavigateToChats: () => setState(() => _selectedIndex = 2),
-              onNavigateToContacts: () => setState(() => _selectedIndex = 3),
-              onNavigateToProfile: () => setState(() => _selectedIndex = 4),
-              onNavigateToSettings: () =>
-                  Navigator.of(context).pushNamed(AppRoutes.settings),
-              scanAction: widget.authContacts == null
-                  ? null
-                  : ProfileQrScanButton(
-                      onFound: (uid) => _openProfile(uid: uid),
-                    ),
-              onOpenDiscussion: _openDiscussion,
-              onOpenProfile: _openProfile,
-              onOpenDirectMessage: _openDirectMessage,
-              onOpenConversation: _openConversation,
-              loadFriendUids: () => _loadFriendUids(chatRepo),
-            );
-          },
+        final api = widget.authContacts;
+        return HomeScreen(
+          repository: widget.repository,
+          currentUserId: currentUserId,
+          recentConversations: recent,
+          conversationsLoading: !snapshot.hasData && !snapshot.hasError,
+          conversationsError: snapshot.hasError,
+          onNavigateToRooms: () => _openSection(AppRoutes.rooms),
+          onNavigateToChats: () => _openSection(AppRoutes.chats),
+          onSearch: () => Navigator.of(context).push<void>(
+            MaterialPageRoute(
+              builder: (_) => HomeSearchScreen(
+                chat: chatRepo,
+                rooms: widget.repository,
+                contacts: api,
+                onOpenProfile: _openProfile,
+                onOpenRoom: (roomId) => Navigator.of(context).pushNamed(
+                  AppRoutes.roomDetail,
+                  arguments: RoomDetailRouteArgs(roomId: roomId),
+                ),
+              ),
+            ),
+          ),
+          scanAction: api == null
+              ? null
+              : ProfileQrScanButton(onFound: (uid) => _openProfile(uid: uid)),
+          onOpenDiscussion: _openDiscussion,
+          onOpenProfile: _openProfile,
+          onOpenDirectMessage: _openDirectMessage,
+          onOpenConversation: _openConversation,
+          loadFriendUids: () => _loadFriendUids(chatRepo),
         );
       },
     );
   }
 
   Widget _buildLiveChatsTab(ChatRepository chatRepo) {
-    final colors = Theme.of(context).colorScheme;
     return Scaffold(
-      backgroundColor: colors.surfaceContainer,
       appBar: AppBar(
-        backgroundColor: colors.surfaceContainer,
-        toolbarHeight: 64,
         title: const Text('Tin nhắn'),
         actions: [
-          _buildFriendRequestsAction(chatRepo),
+          _buildFriendRequestsAction(),
           StreamBuilder<List<FollowedQuestion>>(
             stream: chatRepo.followedQuestions,
             builder: (context, snapshot) {
@@ -318,7 +327,8 @@ class _AppShellState extends State<AppShell> {
       body: SafeArea(
         child: ConversationsScreen(
           chatRepo,
-          onNew: () => setState(() => _selectedIndex = 3),
+          onNew: () =>
+              Navigator.of(context).pushNamed(AppRoutes.contacts, arguments: 1),
         ),
       ),
     );
@@ -330,48 +340,33 @@ class _AppShellState extends State<AppShell> {
       return Scaffold(
         appBar: AppBar(
           title: const Text('Bạn học'),
-          actions: [_buildFriendRequestsAction(chatRepo)],
+          actions: [_buildFriendRequestsAction()],
         ),
-        body: SafeArea(child: ContactsPage(chatRepo)),
+        body: SafeArea(
+          child: ContactsPage(
+            chatRepo,
+            initialTab: (_contactsTabIndex - 1).clamp(0, 2),
+          ),
+        ),
       );
     }
     return Scaffold(
       appBar: AppBar(
         title: const Text('Bạn học'),
-        actions: [
-          if (_contactsTabIndex == 0)
-            IconButton(
-              tooltip: 'Tìm sinh viên',
-              icon: const Icon(PhosphorIconsRegular.magnifyingGlass),
-              onPressed: () => Navigator.of(context).push<void>(
-                MaterialPageRoute<void>(
-                  builder: (searchContext) => SearchStudentsScreen(
-                    api: api,
-                    onOpenProfile: (peer) => _openProfile(uid: peer),
-                  ),
-                ),
-              ),
-            ),
-          _buildFriendRequestsAction(chatRepo),
-        ],
+        actions: [_buildFriendRequestsAction()],
       ),
       body: SafeArea(
         child: Column(
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
-              child: SegmentedButton<int>(
-                showSelectedIcon: false,
-                segments: const [
-                  ButtonSegment(value: 0, label: Text('Danh bạ')),
-                  ButtonSegment(value: 1, label: Text('Tìm bạn')),
-                  ButtonSegment(value: 2, label: Text('Bạn bè')),
-                  ButtonSegment(value: 3, label: Text('Lời mời')),
-                ],
-                selected: {_contactsTabIndex},
-                onSelectionChanged: (selection) =>
-                    setState(() => _contactsTabIndex = selection.first),
-              ),
+            SectionFilters(
+              options: const {
+                0: 'Danh bạ',
+                1: 'Tìm bạn',
+                2: 'Bạn bè',
+                3: 'Lời mời',
+              },
+              selected: _contactsTabIndex,
+              onChanged: (index) => setState(() => _contactsTabIndex = index),
             ),
             Expanded(
               child: _contactsTabIndex == 0
@@ -379,19 +374,13 @@ class _AppShellState extends State<AppShell> {
                       api: api,
                       embedded: true,
                       onOpenProfile: (peer) => _openProfile(uid: peer),
-                      onSearch: () => Navigator.of(context).push<void>(
-                        MaterialPageRoute<void>(
-                          builder: (searchContext) => SearchStudentsScreen(
-                            api: api,
-                            onOpenProfile: (peer) => _openProfile(uid: peer),
-                          ),
-                        ),
-                      ),
+                      onSearch: () => _openStudentSearch(api),
                     )
                   : ContactsPage(
                       chatRepo,
                       initialTab: _contactsTabIndex - 1,
                       showTabs: false,
+                      onSearchStudents: () => _openStudentSearch(api),
                     ),
             ),
           ],
@@ -405,14 +394,6 @@ class _AppShellState extends State<AppShell> {
     ChatRepository chatRepo,
   ) {
     final api = widget.authContacts;
-    if (api != null) {
-      return ProfileScreen(
-        api: api,
-        uid: currentUserId,
-        onSignOut: _signOut,
-        onSettings: () => Navigator.of(context).pushNamed(AppRoutes.settings),
-      );
-    }
     return ListenableBuilder(
       listenable: widget.repository,
       builder: (context, _) {
@@ -430,25 +411,21 @@ class _AppShellState extends State<AppShell> {
           repository: widget.repository,
           onOpenProfile: _openProfile,
           onSignOut: _signOut,
+          contactsApi: api,
+          personal: true,
         );
       },
     );
   }
 
   Widget _buildPreviewAccountTab() {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Hồ sơ sinh viên'),
-        actions: [
-          IconButton(
-            tooltip: 'Cài đặt',
-            icon: const Icon(PhosphorIconsRegular.gear),
-            onPressed: () =>
-                Navigator.of(context).pushNamed(AppRoutes.settings),
-          ),
-        ],
-      ),
-      body: const AccountPlaceholder(),
+    return SettingsScreen(
+      themeController: widget.themeController,
+      currentUserId: _currentUserId,
+      repository: widget.repository,
+      onOpenProfile: _openProfile,
+      onSignOut: _signOut,
+      personal: true,
     );
   }
 
@@ -457,26 +434,8 @@ class _AppShellState extends State<AppShell> {
     final currentUserId = _currentUserId;
     final chatRepo = widget.chatRepository;
 
-    final pages = <Widget>[
-      if (chatRepo != null)
-        _buildLiveHome(currentUserId, chatRepo)
-      else
-        HomeScreen(
-          repository: widget.repository,
-          currentUserId: currentUserId,
-          currentUserProfile: widget.repository.profileOf(currentUserId),
-          onNavigateToRooms: () => setState(() => _selectedIndex = 1),
-          onNavigateToChats: () => setState(() => _selectedIndex = 2),
-          onNavigateToContacts: () => setState(() => _selectedIndex = 3),
-          onNavigateToProfile: () => setState(() => _selectedIndex = 4),
-          onNavigateToSettings: () =>
-              Navigator.of(context).pushNamed(AppRoutes.settings),
-          onOpenDiscussion: _openDiscussion,
-          onOpenProfile: _openProfile,
-          onOpenDirectMessage: _openDirectMessage,
-          onOpenConversation: _openConversation,
-        ),
-      RoomsScreen(
+    if (_selectedIndex == 1) {
+      return RoomsScreen(
         repository: widget.repository,
         currentUserId: currentUserId,
         onOpenDiscussion: _openDiscussion,
@@ -485,28 +444,43 @@ class _AppShellState extends State<AppShell> {
         loadFriendUids: chatRepo == null
             ? null
             : () => _loadFriendUids(chatRepo),
-      ),
-      if (chatRepo != null)
-        _buildLiveChatsTab(chatRepo)
-      else
-        Scaffold(
-          appBar: AppBar(title: const Text('Tin nhắn')),
-          body: const ConversationsPlaceholder(),
-        ),
-      if (chatRepo != null)
-        _buildLiveContactsTab(chatRepo)
-      else
-        Scaffold(
-          appBar: AppBar(title: const Text('Bạn học')),
-          body: const ContactsPlaceholder(),
-        ),
-      if (chatRepo != null)
-        _buildLiveProfileOrSettingsTab(currentUserId, chatRepo)
-      else
-        _buildPreviewAccountTab(),
-    ];
+      );
+    }
+    if (_selectedIndex == 2) {
+      return chatRepo != null
+          ? _buildLiveChatsTab(chatRepo)
+          : Scaffold(
+              appBar: AppBar(title: const Text('Tin nhắn')),
+              body: const ConversationsPlaceholder(),
+            );
+    }
 
-    Widget body = IndexedStack(index: _selectedIndex, children: pages);
+    const destinations = [0, 3, 4];
+    Widget body = IndexedStack(
+      index: destinations.indexOf(_selectedIndex),
+      children: [
+        if (chatRepo != null)
+          _buildLiveHome(currentUserId, chatRepo)
+        else
+          HomeScreen(
+            repository: widget.repository,
+            currentUserId: currentUserId,
+            onNavigateToRooms: () => _openSection(AppRoutes.rooms),
+            onNavigateToChats: () => _openSection(AppRoutes.chats),
+          ),
+        if (chatRepo != null)
+          _buildLiveContactsTab(chatRepo)
+        else
+          Scaffold(
+            appBar: AppBar(title: const Text('Bạn học')),
+            body: const ContactsPlaceholder(),
+          ),
+        if (chatRepo != null)
+          _buildLiveProfileOrSettingsTab(currentUserId, chatRepo)
+        else
+          _buildPreviewAccountTab(),
+      ],
+    );
 
     if (chatRepo != null) {
       final banner = _incomingBanner;
@@ -516,7 +490,12 @@ class _AppShellState extends State<AppShell> {
         children: [
           if (banner != null)
             Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+              padding: EdgeInsets.fromLTRB(
+                12,
+                MediaQuery.paddingOf(context).top + 8,
+                12,
+                0,
+              ),
               child: Material(
                 color: isDark
                     ? theme.colorScheme.primaryContainer
@@ -585,9 +564,9 @@ class _AppShellState extends State<AppShell> {
     return Scaffold(
       body: body,
       bottomNavigationBar: _FloatingCapsuleNavBar(
-        selectedIndex: _selectedIndex,
+        selectedIndex: destinations.indexOf(_selectedIndex),
         onSelected: (index) {
-          setState(() => _selectedIndex = index);
+          setState(() => _selectedIndex = destinations[index]);
         },
       ),
     );
@@ -622,16 +601,6 @@ class _FloatingCapsuleNavBar extends StatelessWidget {
       label: 'Trang chủ',
     ),
     _CapsuleNavSpec(
-      icon: PhosphorIconsRegular.graduationCap,
-      selectedIcon: PhosphorIconsFill.graduationCap,
-      label: 'Phòng học',
-    ),
-    _CapsuleNavSpec(
-      icon: PhosphorIconsRegular.chatCircle,
-      selectedIcon: PhosphorIconsFill.chatCircle,
-      label: 'Tin nhắn',
-    ),
-    _CapsuleNavSpec(
       icon: PhosphorIconsRegular.users,
       selectedIcon: PhosphorIconsFill.users,
       label: 'Bạn học',
@@ -639,50 +608,36 @@ class _FloatingCapsuleNavBar extends StatelessWidget {
     _CapsuleNavSpec(
       icon: PhosphorIconsRegular.user,
       selectedIcon: PhosphorIconsFill.user,
-      label: 'Hồ sơ',
+      label: 'Cá nhân',
     ),
   ];
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-
-    return SafeArea(
-      top: false,
-      minimum: const EdgeInsets.fromLTRB(12, 4, 12, 10),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: AppTheme.capsuleBarBackground(theme.brightness),
-          borderRadius: BorderRadius.circular(32),
-          border: Border.all(color: theme.colorScheme.outlineVariant),
-          boxShadow: isDark
-              ? null
-              : [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.06),
-                    blurRadius: 18,
-                    offset: const Offset(0, 6),
+    return Material(
+      color: theme.colorScheme.surfaceContainerLowest,
+      child: SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Divider(),
+            Row(
+              children: [
+                for (var i = 0; i < _destinations.length; i++)
+                  Expanded(
+                    child: AppShellDestinationItem(
+                      icon: _destinations[i].icon,
+                      selectedIcon: _destinations[i].selectedIcon,
+                      label: _destinations[i].label,
+                      selected: selectedIndex == i,
+                      onTap: () => onSelected(i),
+                    ),
                   ),
-                ],
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-          child: Row(
-            children: [
-              for (var i = 0; i < _destinations.length; i++)
-                Expanded(
-                  flex: selectedIndex == i ? 2 : 1,
-                  child: AppShellDestinationItem(
-                    icon: _destinations[i].icon,
-                    selectedIcon: _destinations[i].selectedIcon,
-                    label: _destinations[i].label,
-                    selected: selectedIndex == i,
-                    onTap: () => onSelected(i),
-                  ),
-                ),
-            ],
-          ),
+              ],
+            ),
+          ],
         ),
       ),
     );
@@ -709,8 +664,7 @@ class AppShellDestinationItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final activeBg = AppTheme.capsuleActiveBackground(theme.brightness);
-    final activeFg = AppTheme.capsuleActiveForeground(theme.brightness);
+    final activeFg = theme.colorScheme.primary;
     final inactiveFg = theme.colorScheme.onSurfaceVariant;
 
     return Semantics(
@@ -722,43 +676,26 @@ class AppShellDestinationItem extends StatelessWidget {
         child: InkWell(
           onTap: onTap,
           borderRadius: BorderRadius.circular(24),
-          child: AnimatedContainer(
-            duration: AppTheme.motionDuration,
-            curve: AppTheme.motionCurve,
-            constraints: const BoxConstraints(minHeight: 44),
-            padding: EdgeInsets.symmetric(
-              horizontal: selected ? 10 : 4,
-              vertical: 8,
-            ),
-            decoration: BoxDecoration(
-              color: selected ? activeBg : Colors.transparent,
-              borderRadius: BorderRadius.circular(24),
-            ),
-            child: Row(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Column(
               mainAxisSize: MainAxisSize.min,
-              mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Icon(
                   selected ? selectedIcon : icon,
-                  size: 20,
+                  size: 22,
                   color: selected ? activeFg : inactiveFg,
                 ),
-                if (selected) ...[
-                  const SizedBox(width: 6),
-                  Flexible(
-                    child: ExcludeSemantics(
-                      child: Text(
-                        label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          color: activeFg,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
+                const SizedBox(height: 4),
+                ExcludeSemantics(
+                  child: Text(
+                    label,
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: selected ? activeFg : inactiveFg,
+                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                     ),
                   ),
-                ],
+                ),
               ],
             ),
           ),

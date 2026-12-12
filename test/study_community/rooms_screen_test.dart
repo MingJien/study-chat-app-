@@ -107,7 +107,7 @@ void main() {
     expect(find.text('Flutter'), findsOneWidget);
     expect(find.text('Chủ phòng: Bạn (TV3)'), findsOneWidget);
     expect(find.text('Chủ phòng: Nguyễn An'), findsOneWidget);
-    expect(find.text('Chủ phòng: Trần Bình'), findsOneWidget);
+    expect(find.text('Chủ phòng: Trần Bình'), findsNothing);
     expect(find.text('Chủ phòng'), findsOneWidget);
     expect(find.text('Đã tham gia'), findsOneWidget);
   });
@@ -139,6 +139,8 @@ void main() {
     await tester.pumpWidget(appFor(repository));
     await tester.pumpAndSettle();
 
+    await tester.tap(find.text('Khám phá'));
+    await tester.pumpAndSettle();
     final search = find.byType(TextField);
     await tester.enterText(search, '  mObIlE  ');
     await tester.pump();
@@ -178,7 +180,7 @@ void main() {
     loadCompleter.complete();
     await tester.pumpAndSettle();
     expect(find.text('Chưa có phòng học'), findsOneWidget);
-    expect(find.widgetWithText(FilledButton, 'Tạo phòng'), findsOneWidget);
+    expect(find.byTooltip('Tạo phòng'), findsOneWidget);
   });
 
   testWidgets('shows a friendly error and retries loading', (tester) async {
@@ -208,6 +210,8 @@ void main() {
     expect(find.widgetWithText(OutlinedButton, 'Thử lại'), findsOneWidget);
 
     await tester.tap(find.text('Thử lại'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Khám phá'));
     await tester.pumpAndSettle();
     expect(find.text('Mobile'), findsOneWidget);
     expect(attempts, 2);
@@ -246,62 +250,59 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
+    await tester.tap(find.text('Khám phá'));
+    await tester.pumpAndSettle();
     expect(find.textContaining('Phòng học có tên rất dài'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
-  testWidgets(
-    'category filter chips filter Tất cả, Của tôi, and Chưa vào rooms',
-    (tester) async {
-      final repository = RoomRepository(
-        initialRooms: [
-          room(
-            id: 'room_joined',
-            name: 'Cơ sở dữ liệu',
-            subject: 'SQL',
-            ownerId: 'owner_an',
-          ),
-          room(
-            id: 'room_discover',
-            name: 'Thiết kế web',
-            subject: 'Frontend',
-            ownerId: 'owner_binh',
-          ),
-        ],
-        initialMembers: const {
-          'room_joined': [
-            RoomMember(uid: currentUserId, role: RoomRole.member),
-          ],
-        },
-        profiles: const {
-          'owner_an': UserProfile(uid: 'owner_an', displayName: 'Nguyễn An'),
-          'owner_binh': UserProfile(
-            uid: 'owner_binh',
-            displayName: 'Trần Bình',
-          ),
-        },
-      );
-      addTearDown(repository.dispose);
+  testWidgets('separates joined, owned, invited and discoverable rooms', (
+    tester,
+  ) async {
+    final repository = RoomRepository(
+      initialRooms: [
+        room(
+          id: 'room_joined',
+          name: 'Cơ sở dữ liệu',
+          subject: 'SQL',
+          ownerId: 'owner_an',
+        ),
+        room(
+          id: 'room_discover',
+          name: 'Thiết kế web',
+          subject: 'Frontend',
+          ownerId: 'owner_binh',
+        ),
+      ],
+      initialMembers: const {
+        'room_joined': [RoomMember(uid: currentUserId, role: RoomRole.member)],
+      },
+      profiles: const {
+        'owner_an': UserProfile(uid: 'owner_an', displayName: 'Nguyễn An'),
+        'owner_binh': UserProfile(uid: 'owner_binh', displayName: 'Trần Bình'),
+      },
+    );
+    addTearDown(repository.dispose);
 
-      await tester.pumpWidget(appFor(repository));
-      await tester.pumpAndSettle();
+    await tester.pumpWidget(appFor(repository));
+    await tester.pumpAndSettle();
 
-      expect(find.text('Cơ sở dữ liệu'), findsOneWidget);
-      expect(find.text('Thiết kế web'), findsOneWidget);
+    expect(find.text('Cơ sở dữ liệu'), findsOneWidget);
+    expect(find.text('Thiết kế web'), findsNothing);
 
-      await tester.tap(find.text('Của tôi'));
-      await tester.pumpAndSettle();
-      expect(find.text('Cơ sở dữ liệu'), findsOneWidget);
-      expect(find.text('Thiết kế web'), findsNothing);
+    await tester.tap(find.text('Của tôi'));
+    await tester.pumpAndSettle();
+    expect(find.text('Cơ sở dữ liệu'), findsNothing);
+    expect(find.text('Thiết kế web'), findsNothing);
 
-      await tester.tap(find.text('Lời mời'));
-      await tester.pumpAndSettle();
-      expect(find.text('Cơ sở dữ liệu'), findsNothing);
-      expect(find.text('Thiết kế web'), findsOneWidget);
+    await tester.tap(find.text('Lời mời'));
+    await tester.pumpAndSettle();
+    expect(find.text('Cơ sở dữ liệu'), findsNothing);
+    expect(find.text('Thiết kế web'), findsNothing);
 
-      await tester.tap(find.text('Tất cả'));
-      await tester.pumpAndSettle();
-      expect(find.text('Cơ sở dữ liệu'), findsOneWidget);
-      expect(find.text('Thiết kế web'), findsOneWidget);
-    },
-  );
+    await tester.tap(find.text('Khám phá'));
+    await tester.pumpAndSettle();
+    expect(find.text('Cơ sở dữ liệu'), findsNothing);
+    expect(find.text('Thiết kế web'), findsOneWidget);
+  });
 }

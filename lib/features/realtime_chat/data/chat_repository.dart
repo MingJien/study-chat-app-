@@ -551,7 +551,11 @@ class ChatRepository implements ChatApi {
           await cache.saveMessages(uid, id, page.$1, snapshot: true);
           return page;
         });
-    return Rx.combineLatest2(timeline, presence, (page, p) {
+    return Rx.combineLatest3(timeline, presence, watchReadPoint(id), (
+      page,
+      p,
+      readPoint,
+    ) {
       final pref = page.$2;
       final last = page.$1.lastOrNull;
       return ChatSummary(
@@ -560,6 +564,13 @@ class ChatRepository implements ChatApi {
         archived: pref['archived'] == true,
         pinned: pref['pinned'] == true,
         lastSender: last?.senderId,
+        unreadCount: page.$1
+            .where(
+              (message) =>
+                  message.senderId != uid &&
+                  (readPoint?.isBefore(ChatReadPoint.message(message)) ?? true),
+            )
+            .length,
         peerUid: peer,
         avatar: avatar,
         last: last?.content ?? '',

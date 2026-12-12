@@ -46,10 +46,18 @@ void main() {
       expect(session.isAuthenticated, isTrue);
 
       // Open SettingsScreen and confirm sign out -> returns to /login
-      await tester.tap(find.byTooltip('Cài đặt'));
+      await tester.tap(find.byType(AppShellDestinationItem).at(2));
       await tester.pumpAndSettle();
       expect(find.byType(SettingsScreen), findsOneWidget);
 
+      await tester.drag(
+        find.descendant(
+          of: find.byType(SettingsScreen),
+          matching: find.byType(ListView),
+        ),
+        const Offset(0, -250),
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Đăng xuất'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Xác nhận đăng xuất'));
@@ -124,7 +132,9 @@ void main() {
         ThemeMode.system,
       );
 
-      await tester.tap(find.byTooltip('Cài đặt'));
+      await tester.tap(find.byType(AppShellDestinationItem).at(2));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Giao diện'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Chế độ tối'));
       await tester.pumpAndSettle();

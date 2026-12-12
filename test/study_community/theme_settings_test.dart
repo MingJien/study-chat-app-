@@ -23,6 +23,15 @@ class _FailingSaveStore implements ThemeModeStore {
   }
 }
 
+Future<void> _select(WidgetTester tester, String label) async {
+  await tester.tap(find.text('Giao diện'));
+  await tester.pumpAndSettle();
+  await tester.tap(
+    find.descendant(of: find.byType(BottomSheet), matching: find.text(label)),
+  );
+  await tester.pumpAndSettle();
+}
+
 void main() {
   test('ThemeController loads persisted mode, saves changes, and rolls back on error', () async {
     final store = _FailingSaveStore(initial: ThemeMode.dark);
@@ -80,7 +89,7 @@ void main() {
         ThemeMode.system,
       );
 
-      await tester.tap(find.text('Chế độ tối'));
+      await _select(tester, 'Chế độ tối');
       await tester.pumpAndSettle();
       expect(controller.themeMode, ThemeMode.dark);
       expect(
@@ -88,7 +97,7 @@ void main() {
         ThemeMode.dark,
       );
 
-      await tester.tap(find.text('Chế độ sáng'));
+      await _select(tester, 'Chế độ sáng');
       await tester.pumpAndSettle();
       expect(controller.themeMode, ThemeMode.light);
       expect(
@@ -96,7 +105,7 @@ void main() {
         ThemeMode.light,
       );
 
-      await tester.tap(find.text('Theo hệ thống'));
+      await _select(tester, 'Theo hệ thống');
       await tester.pumpAndSettle();
       expect(controller.themeMode, ThemeMode.system);
     },
@@ -119,7 +128,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Chế độ tối'));
+      await _select(tester, 'Chế độ tối');
       await tester.pumpAndSettle();
 
       expect(controller.themeMode, ThemeMode.system);
@@ -131,37 +140,10 @@ void main() {
   );
 
   testWidgets(
-    'SettingsScreen handles profile/signOut callbacks and preview fallbacks',
+    'SettingsScreen opens the student profile and confirms sign-out',
     (tester) async {
       final controller = ThemeController();
       addTearDown(controller.dispose);
-
-      // Preview fallbacks when callbacks are null
-      await tester.pumpWidget(
-        MaterialApp(
-          home: SettingsScreen(
-            themeController: controller,
-            currentUserId: 'tv3_uid',
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.text('Xem hồ sơ'));
-      await tester.pumpAndSettle();
-      expect(
-        find.textContaining('Bản preview chưa hỗ trợ mở hồ sơ'),
-        findsOneWidget,
-      );
-
-      await tester.tap(find.text('Đăng xuất'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Xác nhận đăng xuất'));
-      await tester.pumpAndSettle();
-      expect(
-        find.textContaining('Bản preview chưa hỗ trợ đăng xuất'),
-        findsOneWidget,
-      );
 
       // Wired callbacks: cancel signOut does nothing, confirm triggers callback
       final profileCalls = <String>[];
@@ -178,7 +160,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Xem hồ sơ'));
+      await tester.tap(find.text('Hồ sơ sinh viên'));
       await tester.pumpAndSettle();
       expect(profileCalls, ['tv3_uid']);
 
@@ -245,15 +227,15 @@ void main() {
 
     expect(controller.themeMode, ThemeMode.system);
 
-    await tester.tap(find.text('Chế độ tối'));
+    await _select(tester, 'Chế độ tối');
     await tester.pumpAndSettle();
     expect(controller.themeMode, ThemeMode.dark);
 
-    await tester.tap(find.text('Chế độ sáng'));
+    await _select(tester, 'Chế độ sáng');
     await tester.pumpAndSettle();
     expect(controller.themeMode, ThemeMode.light);
 
-    await tester.tap(find.text('Theo hệ thống'));
+    await _select(tester, 'Theo hệ thống');
     await tester.pumpAndSettle();
     expect(controller.themeMode, ThemeMode.system);
   });
@@ -283,31 +265,31 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      Finder memoryBanner() => find.byWidgetPredicate(
-        (w) => w is Image && w.image is MemoryImage,
-      );
+      Finder memoryBanner() =>
+          find.byWidgetPredicate((w) => w is Image && w.image is MemoryImage);
 
-      expect(find.text('Chưa đặt ảnh nền'), findsOneWidget);
+      expect(find.text('Ảnh đã lưu cho bố cục cũ'), findsOneWidget);
       expect(memoryBanner(), findsNothing);
 
-      final editButton = find.byTooltip('Đổi ảnh nền');
+      final editButton = find.text('Ảnh nền trang chủ');
       await tester.scrollUntilVisible(editButton, 200);
       await tester.tap(editButton);
       await tester.pumpAndSettle();
 
-      expect(find.text('Đang dùng ảnh tùy chỉnh'), findsOneWidget);
-      expect(memoryBanner(), findsOneWidget);
+      expect(find.text('Xem và quản lý ảnh đã lưu'), findsOneWidget);
+      expect(memoryBanner(), findsNothing);
 
       await tester.tap(editButton);
       await tester.pumpAndSettle();
 
+      expect(memoryBanner(), findsOneWidget);
       expect(find.text('Chọn ảnh nền mới'), findsOneWidget);
       expect(find.text('Xóa ảnh nền'), findsOneWidget);
 
       await tester.tap(find.text('Xóa ảnh nền'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Chưa đặt ảnh nền'), findsOneWidget);
+      expect(find.text('Ảnh đã lưu cho bố cục cũ'), findsOneWidget);
       expect(HomeBannerStore.instance.peek('tv3_uid'), isNull);
     },
   );

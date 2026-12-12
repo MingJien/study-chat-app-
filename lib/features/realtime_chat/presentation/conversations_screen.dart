@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
+import '../../../core/widgets/section_filters.dart';
 import '../data/chat_repository.dart';
 import '../domain/chat.dart';
 import 'chat_widgets.dart';
@@ -16,8 +17,8 @@ class ConversationsScreen extends StatefulWidget {
 class _ConversationsScreenState extends State<ConversationsScreen> {
   late var rows = widget.repo.watchConversations(widget.repo.uid);
   String keyword = '';
-  ChatType? filter;
-  bool archived = false, pinned = false;
+  _InboxFilter filter = _InboxFilter.all;
+  bool get archived => filter == _InboxFilter.archived;
 
   String _previewLastMessage(String raw) {
     final trimmed = raw.trim();
@@ -34,25 +35,6 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final searchOutline = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(28),
-      borderSide: BorderSide(color: colors.outlineVariant),
-    );
-    ChoiceChip filterChip(String label, bool selected, VoidCallback select) =>
-        ChoiceChip(
-          label: Text(label),
-          labelStyle: TextStyle(
-            color: selected ? colors.onPrimary : colors.onSurfaceVariant,
-            fontWeight: FontWeight.w600,
-          ),
-          selected: selected,
-          showCheckmark: false,
-          selectedColor: colors.primary,
-          backgroundColor: colors.surfaceContainerLow,
-          side: BorderSide.none,
-          shape: const StadiumBorder(),
-          onSelected: (_) => setState(select),
-        );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -68,11 +50,6 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                       size: 19,
                     ),
                     hintText: 'Tìm hội thoại',
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 12),
-                    enabledBorder: searchOutline,
-                    focusedBorder: searchOutline.copyWith(
-                      borderSide: BorderSide(color: colors.primary, width: 1.5),
-                    ),
                   ),
                   onChanged: (v) =>
                       setState(() => keyword = v.trim().toLowerCase()),
@@ -87,32 +64,34 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
             ],
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
-          child: Wrap(
-            spacing: 6,
-            children: [
-              for (final (value, name) in [
-                (null, 'Tất cả'),
-                (ChatType.direct, 'Chat riêng'),
-                (ChatType.group, 'Nhóm'),
-              ])
-                filterChip(name, !archived && !pinned && filter == value, () {
-                  filter = value;
-                  archived = false;
-                  pinned = false;
-                }),
-              filterChip('Đã ghim', pinned, () {
-                pinned = true;
-                archived = false;
-                filter = null;
-              }),
-              filterChip('Lưu trữ', archived, () {
-                archived = true;
-                pinned = false;
-                filter = null;
-              }),
-            ],
+        const SizedBox(height: 4),
+        SectionFilters(
+          options: const {
+            _InboxFilter.all: 'Tất cả',
+            _InboxFilter.direct: 'Cá nhân',
+            _InboxFilter.group: 'Nhóm',
+            _InboxFilter.pinned: 'Đã ghim',
+          },
+          selected: filter,
+          onChanged: (value) => setState(() => filter = value),
+        ),
+        Align(
+          alignment: AlignmentDirectional.centerEnd,
+          child: Padding(
+            padding: const EdgeInsetsDirectional.only(end: 16),
+            child: TextButton.icon(
+              onPressed: () => setState(
+                () => filter = archived
+                    ? _InboxFilter.all
+                    : _InboxFilter.archived,
+              ),
+              icon: Icon(
+                archived
+                    ? PhosphorIconsRegular.tray
+                    : PhosphorIconsRegular.archive,
+              ),
+              label: Text(archived ? 'Về hộp thư' : 'Lưu trữ'),
+            ),
           ),
         ),
         Expanded(
@@ -139,8 +118,12 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                   .where(
                     (r) =>
                         r.archived == archived &&
-                        (!pinned || r.pinned) &&
-                        (filter == null || r.type == filter) &&
+                        switch (filter) {
+                          _InboxFilter.direct => r.type == ChatType.direct,
+                          _InboxFilter.group => r.type == ChatType.group,
+                          _InboxFilter.pinned => r.pinned,
+                          _ => true,
+                        } &&
                         r.title.toLowerCase().contains(keyword),
                   )
                   .toList();
@@ -162,10 +145,13 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
               return ListView.separated(
                 padding: const EdgeInsets.fromLTRB(16, 6, 16, 16),
                 itemCount: items.length,
-                separatorBuilder: (_, _) => const SizedBox(height: 7),
+                separatorBuilder: (_, _) => const Divider(indent: 64),
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
                 itemBuilder: (_, i) {
                   final r = items[i];
-                  return ConversationCardSurface(
+                  return Material(
+                    color: colors.surfaceContainerLowest,
                     child: ListTile(
                       contentPadding: const EdgeInsets.only(left: 12, right: 2),
                       leading: ChatAvatar(
@@ -176,7 +162,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                         repo: widget.repo,
                         uid: r.peerUid,
                         roomId: r.id,
-                        radius: 19,
+                        radius: 22,
                       ),
                       title: Row(
                         children: [
@@ -193,8 +179,10 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                               r.title,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w600,
+                              style: TextStyle(
+                                fontWeight: r.unreadCount > 0
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
                               ),
                             ),
                           ),
@@ -209,15 +197,19 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                       trailing: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          if (r.time > 0)
-                            Padding(
-                              padding: const EdgeInsets.only(right: 2),
-                              child: Text(
-                                timeLabel(r.time),
-                                style: Theme.of(context).textTheme.labelSmall
-                                    ?.copyWith(color: colors.onSurfaceVariant),
-                              ),
-                            ),
+                          Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              if (r.time > 0)
+                                Text(
+                                  timeLabel(r.time),
+                                  style: Theme.of(context).textTheme.labelSmall,
+                                ),
+                              if (r.unreadCount > 0)
+                                Badge(label: Text(r.unreadLabel)),
+                            ],
+                          ),
                           PopupMenuButton<String>(
                             tooltip: 'Quản lý hội thoại',
                             icon: const Icon(
@@ -253,9 +245,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                                           onPressed: () {
                                             if (!mounted) return;
                                             setState(() {
-                                              archived = true;
-                                              pinned = false;
-                                              filter = null;
+                                              filter = _InboxFilter.archived;
                                             });
                                           },
                                         ),
@@ -313,37 +303,4 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
   }
 }
 
-/// Keeps the conversation tile clipped while painting its shadow outside it.
-class ConversationCardSurface extends StatelessWidget {
-  const ConversationCardSurface({super.key, required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final isDark = theme.brightness == Brightness.dark;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.16 : 0.06),
-            blurRadius: isDark ? 10 : 12,
-            offset: const Offset(0, 3),
-          ),
-        ],
-      ),
-      child: Material(
-        color: colors.surfaceContainerLow,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(color: colors.outlineVariant.withValues(alpha: 0.5)),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: child,
-      ),
-    );
-  }
-}
+enum _InboxFilter { all, direct, group, pinned, archived }

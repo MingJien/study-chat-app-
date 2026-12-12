@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:flutter/services.dart';
 
+import '../core/widgets/section_filters.dart';
 import '../features/realtime_chat/data/chat_repository.dart';
 import '../features/realtime_chat/domain/chat.dart';
 import '../features/realtime_chat/presentation/chat_widgets.dart';
@@ -275,10 +276,12 @@ class ContactsPage extends StatefulWidget {
     super.key,
     this.initialTab = 0,
     this.showTabs = true,
+    this.onSearchStudents,
   });
   final ChatRepository repo;
   final int initialTab;
   final bool showTabs;
+  final VoidCallback? onSearchStudents;
   @override
   State<ContactsPage> createState() => _ContactsPageState();
 }
@@ -294,6 +297,7 @@ class _ContactsPageState extends State<ContactsPage> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.initialTab != widget.initialTab) {
       tab = widget.initialTab;
+      outgoing = false;
     }
     if (oldWidget.repo != widget.repo) {
       links = widget.repo.value('contacts/${widget.repo.uid}');
@@ -305,22 +309,21 @@ class _ContactsPageState extends State<ContactsPage> {
   Widget build(BuildContext context) => Column(
     children: [
       if (widget.showTabs)
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          child: SegmentedButton<int>(
-            segments: const [
-              ButtonSegment(value: 0, label: Text('Tìm bạn')),
-              ButtonSegment(value: 1, label: Text('Bạn bè')),
-              ButtonSegment(value: 2, label: Text('Lời mời')),
-            ],
-            selected: {tab},
-            onSelectionChanged: (v) => setState(() => tab = v.first),
-          ),
+        SectionFilters(
+          options: const {0: 'Tìm bạn', 1: 'Bạn bè', 2: 'Lời mời'},
+          selected: tab,
+          onChanged: (value) => setState(() => tab = value),
         ),
       if (tab == 0)
         Wrap(
           alignment: WrapAlignment.center,
           children: [
+            if (widget.onSearchStudents != null)
+              TextButton.icon(
+                icon: const Icon(PhosphorIconsRegular.magnifyingGlass),
+                label: const Text('Tìm theo tên hoặc lớp'),
+                onPressed: widget.onSearchStudents,
+              ),
             TextButton.icon(
               icon: const Icon(PhosphorIconsRegular.userPlus),
               label: const Text('Mời kết bạn'),
@@ -377,57 +380,66 @@ class _ContactsPageState extends State<ContactsPage> {
                             : outgoing
                             ? 'Bạn chưa gửi lời mời nào.'
                             : 'Bạn chưa nhận lời mời nào.',
+                        action: tab == 1 && widget.onSearchStudents != null
+                            ? TextButton(
+                                onPressed: widget.onSearchStudents,
+                                child: const Text('Tìm sinh viên'),
+                              )
+                            : null,
                       );
                     }
-                    return ListView(
-                      children: [
-                        for (final e in items)
-                          Column(
-                            key: ValueKey(e.key),
-                            children: [
-                              ListTile(
-                                leading: ChatAvatar(
-                                  fields(fields(p.data)[e.key])['displayName']
-                                          as String? ??
-                                      'Bạn học',
-                                  repo: widget.repo,
-                                  uid: e.key,
-                                ),
-                                title: Text(
-                                  fields(fields(p.data)[e.key])['displayName']
-                                          as String? ??
-                                      'Bạn học',
-                                ),
-                                subtitle: Text(
-                                  e.value == 'friends'
-                                      ? 'Bạn bè'
-                                      : e.value == 'sent'
-                                      ? 'Đã gửi lời mời'
-                                      : 'Đã gửi lời mời cho bạn',
-                                ),
-                                onTap: () => Navigator.pushNamed(
-                                  context,
-                                  '/profile',
-                                  arguments: e.key,
-                                ),
-                                trailing: tab == 1
-                                    ? IconButton(
-                                        tooltip: 'Nhắn tin',
-                                        icon: const Icon(
-                                          PhosphorIconsRegular.chatCircle,
-                                        ),
-                                        onPressed: () => Navigator.pushNamed(
-                                          context,
-                                          '/chat',
-                                          arguments: ChatArgs.direct(e.key),
-                                        ),
-                                      )
-                                    : null,
+                    final rows = items.toList();
+                    return ListView.separated(
+                      itemCount: rows.length,
+                      separatorBuilder: (_, _) => const Divider(indent: 72),
+                      itemBuilder: (context, index) {
+                        final e = rows[index];
+                        return Column(
+                          key: ValueKey(e.key),
+                          children: [
+                            ListTile(
+                              leading: ChatAvatar(
+                                fields(fields(p.data)[e.key])['displayName']
+                                        as String? ??
+                                    'Bạn học',
+                                repo: widget.repo,
+                                uid: e.key,
                               ),
-                              if (tab == 2) ContactButton(widget.repo, e.key),
-                            ],
-                          ),
-                      ],
+                              title: Text(
+                                fields(fields(p.data)[e.key])['displayName']
+                                        as String? ??
+                                    'Bạn học',
+                              ),
+                              subtitle: Text(
+                                e.value == 'friends'
+                                    ? 'Bạn bè'
+                                    : e.value == 'sent'
+                                    ? 'Đã gửi lời mời'
+                                    : 'Đã gửi lời mời cho bạn',
+                              ),
+                              onTap: () => Navigator.pushNamed(
+                                context,
+                                '/profile',
+                                arguments: e.key,
+                              ),
+                              trailing: tab == 1
+                                  ? IconButton(
+                                      tooltip: 'Nhắn tin',
+                                      icon: const Icon(
+                                        PhosphorIconsRegular.chatCircle,
+                                      ),
+                                      onPressed: () => Navigator.pushNamed(
+                                        context,
+                                        '/chat',
+                                        arguments: ChatArgs.direct(e.key),
+                                      ),
+                                    )
+                                  : null,
+                            ),
+                            if (tab == 2) ContactButton(widget.repo, e.key),
+                          ],
+                        );
+                      },
                     );
                   },
                 ),

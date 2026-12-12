@@ -188,6 +188,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Khám phá'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Mobile'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Tham gia phòng'));
@@ -200,6 +202,8 @@ void main() {
       'member',
       currentUserId: 'owner',
     );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Của bạn'));
     await tester.pumpAndSettle();
     expect(find.text('Đã tham gia'), findsOneWidget);
     await tester.tap(find.text('Mobile'));
@@ -400,6 +404,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      await tester.tap(find.text('Khám phá'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Mobile'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Tham gia phòng'));
@@ -417,7 +423,7 @@ void main() {
       expect(calls, ['${room.roomId}:group']);
       await tester.pageBack();
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Tạo phòng'));
+      await tester.tap(find.byTooltip('Tạo phòng'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextFormField).first, 'Phòng mới');
       await tester.tap(find.widgetWithText(FilledButton, 'Tạo phòng'));

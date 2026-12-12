@@ -95,6 +95,85 @@ class _ImagePreviewState extends State<_ImagePreview> {
   );
 }
 
+extension _ChatWallpaper on _ChatScreenState {
+  Future<void> restoreWallpaper() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(wallpaperKey);
+      if (raw != null && mounted && !wallpaperBusy) {
+        refresh(() => wallpaper = base64Decode(raw));
+      }
+    } catch (_) {
+      // A corrupt local preference falls back to the default background.
+    }
+  }
+
+  Future<void> chooseWallpaper() async {
+    if (wallpaperBusy) return;
+    wallpaperBusy = true;
+    try {
+      final action = await showModalBottomSheet<String>(
+        context: context,
+        showDragHandle: true,
+        builder: (sheet) => SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const ListTile(
+                title: Text('Ảnh nền cuộc trò chuyện'),
+                subtitle: Text('Chỉ hiển thị với bạn trên thiết bị này.'),
+              ),
+              ListTile(
+                leading: const Icon(PhosphorIconsRegular.images),
+                title: const Text('Chọn ảnh từ thiết bị'),
+                onTap: () => Navigator.pop(sheet, 'pick'),
+              ),
+              if (wallpaper != null)
+                ListTile(
+                  leading: const Icon(PhosphorIconsRegular.trash),
+                  title: const Text('Dùng ảnh nền mặc định'),
+                  onTap: () => Navigator.pop(sheet, 'remove'),
+                ),
+            ],
+          ),
+        ),
+      );
+      if (action == null || !mounted) return;
+      final prefs = await SharedPreferences.getInstance();
+      Uint8List? bytes;
+      if (action == 'pick') {
+        final photo = await ImagePicker().pickImage(
+          source: ImageSource.gallery,
+          maxWidth: 960,
+          maxHeight: 1600,
+          imageQuality: 80,
+          requestFullMetadata: false,
+        );
+        if (photo == null || !mounted) return;
+        if (await photo.length() > 1500000) {
+          throw const ChatFailure('Ảnh nền quá lớn. Hãy chọn ảnh dưới 1,5 MB.');
+        }
+        bytes = await photo.readAsBytes();
+        final codec = await ui.instantiateImageCodec(bytes);
+        codec.dispose();
+      }
+      final saved = bytes == null
+          ? await prefs.remove(wallpaperKey)
+          : await prefs.setString(wallpaperKey, base64Encode(bytes));
+      if (!saved) {
+        throw const ChatFailure('Không thể lưu ảnh nền trên thiết bị.');
+      }
+      if (mounted) refresh(() => wallpaper = bytes);
+    } on ChatFailure {
+      rethrow;
+    } catch (_) {
+      throw const ChatFailure('Không thể dùng ảnh này. Hãy chọn ảnh khác.');
+    } finally {
+      wallpaperBusy = false;
+    }
+  }
+}
+
 extension _ChatTools on _ChatScreenState {
   Future<void> perform(Future<void> Function() action) async {
     try {
@@ -403,6 +482,23 @@ extension _ChatTools on _ChatScreenState {
         if (chat.peerUid case final peer?) {
           if (await unfriend(context, repo, peer) && mounted) {
             messageFeedback('Đã hủy kết bạn');
+          }
+        }
+        return;
+      case 'wallpaper':
+        await chooseWallpaper();
+        return;
+      case 'disband':
+        if (await confirmChatAction(
+          context,
+          'Giải tán nhóm?',
+          'Nhóm sẽ biến mất với mọi thành viên. Lời mời và mã tham gia sẽ hết hiệu lực. Thao tác này không thể hoàn tác.',
+          'Giải tán nhóm',
+        )) {
+          await repo.disbandRoom(chat.id);
+          if (mounted) {
+            messageFeedback('Đã giải tán nhóm');
+            Navigator.of(context).pop();
           }
         }
         return;
@@ -884,6 +980,11 @@ extension _ChatTools on _ChatScreenState {
                   ),
                   toolTile('self', Icons.badge_outlined, 'Biệt danh của tôi'),
                   toolTile('reminders', Icons.alarm_outlined, 'Lịch nhắc hẹn'),
+                  toolTile(
+                    'wallpaper',
+                    PhosphorIconsRegular.image,
+                    'Ảnh nền cuộc trò chuyện',
+                  ),
                   const Divider(height: 16),
                   sectionTitle('Quản lý'),
                   toolTile(
@@ -913,7 +1014,14 @@ extension _ChatTools on _ChatScreenState {
                     'Xóa lịch sử trò chuyện',
                     danger: true,
                   ),
-                  if (isGroup)
+                  if (myRole == 'owner')
+                    toolTile(
+                      'disband',
+                      PhosphorIconsRegular.trash,
+                      'Giải tán nhóm',
+                      danger: true,
+                    )
+                  else if (isGroup)
                     toolTile(
                       'leave',
                       Icons.logout_rounded,

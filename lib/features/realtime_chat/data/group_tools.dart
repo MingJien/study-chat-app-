@@ -177,6 +177,31 @@ extension GroupTools on ChatRepository {
     await cache.forget(uid, cid);
   }
 
+  Future<void> disbandRoom(String cid) async {
+    _check(network: true);
+    if (roomInviteId(cid) != cid) {
+      throw const ChatFailure('Mã nhóm không hợp lệ.');
+    }
+    final room = fields(await rest.request(uid, 'GET', 'rooms/$cid'));
+    if (room['ownerId'] != uid) {
+      throw const ChatFailure('Chỉ trưởng nhóm được giải tán nhóm.');
+    }
+    final snapshots = await Future.wait([
+      rest.request(uid, 'GET', 'roomMembers/$cid'),
+      rest.request(uid, 'GET', 'roomInvitations/$cid'),
+    ]);
+    _check(network: true);
+    await rest.request(uid, 'PATCH', '', {
+      'rooms/$cid': null,
+      'disbandedRooms/$cid': true,
+      'roomJoinRequests/$cid': null,
+      for (final member in fields(snapshots[0]).keys)
+        ...roomLeaveUpdates(cid, member),
+      for (final invitee in fields(snapshots[1]).keys)
+        ...roomInvitationDecline(cid, invitee),
+    });
+  }
+
   Future<void> addFriendsToRoom(String cid, Set<String> friends) async {
     _check(network: true);
     if (friends.isEmpty || friends.length > 20) {

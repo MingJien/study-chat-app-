@@ -2,27 +2,8 @@ import 'package:flutter/material.dart';
 
 /// Calm classroom palette shared by Light and Dark modes.
 abstract final class AppTheme {
-  /// Fast `ease-out` curve shared across NativeCook-inspired UI micro-transitions.
-  static const Duration motionDuration = Duration(milliseconds: 200);
-  static const Curve motionCurve = Cubic(0.23, 1, 0.32, 1);
-
   static ThemeData get light => _build(Brightness.light);
   static ThemeData get dark => _build(Brightness.dark);
-
-  static Color capsuleBarBackground(Brightness brightness) =>
-      brightness == Brightness.dark
-      ? const Color(0xFF1B2421)
-      : const Color(0xFFFFFFFF);
-
-  static Color capsuleActiveBackground(Brightness brightness) =>
-      brightness == Brightness.dark
-      ? const Color(0xFF6DD6BD)
-      : const Color(0xFF185E4F);
-
-  static Color capsuleActiveForeground(Brightness brightness) =>
-      brightness == Brightness.dark
-      ? const Color(0xFF10241F)
-      : const Color(0xFFFFFFFF);
 
   static ThemeData _build(Brightness brightness) {
     final isDark = brightness == Brightness.dark;
@@ -41,7 +22,7 @@ abstract final class AppTheme {
         centerTitle: false,
         titleTextStyle: TextStyle(
           fontFamily: 'Barlow',
-          fontSize: 20,
+          fontSize: 25,
           fontWeight: FontWeight.w700,
           color: colors.onSurface,
         ),
@@ -113,7 +94,7 @@ abstract final class AppTheme {
         behavior: SnackBarBehavior.floating,
         backgroundColor: isDark
             ? const Color(0xFF1B2421)
-            : const Color(0xFF202826),
+            : const Color(0xFF17211E),
         contentTextStyle: const TextStyle(
           fontFamily: 'Barlow',
           color: Color(0xFFFFFFFF),
@@ -128,9 +109,9 @@ abstract final class AppTheme {
         seedColor: const Color(0xFF1B6B5A),
         brightness: Brightness.light,
       ).copyWith(
-        primary: const Color(0xFF185E4F),
+        primary: const Color(0xFF165B4B),
         onPrimary: const Color(0xFFFFFFFF),
-        primaryContainer: const Color(0xFFD8EAE0),
+        primaryContainer: const Color(0xFFE8F3EF),
         onPrimaryContainer: const Color(0xFF0F382E),
         secondary: const Color(0xFF334155),
         onSecondary: const Color(0xFFFFFFFF),
@@ -140,15 +121,15 @@ abstract final class AppTheme {
         onTertiary: const Color(0xFFFFFFFF),
         tertiaryContainer: const Color(0xFFFFF4E5),
         onTertiaryContainer: const Color(0xFF5C2B06),
-        surface: const Color(0xFFF7F8F7),
-        onSurface: const Color(0xFF202826),
-        onSurfaceVariant: const Color(0xFF5C6663),
+        surface: const Color(0xFFF8F9FA),
+        onSurface: const Color(0xFF17211E),
+        onSurfaceVariant: const Color(0xFF66716D),
         surfaceContainerLowest: const Color(0xFFFFFFFF),
         surfaceContainerLow: const Color(0xFFFFFFFF),
         surfaceContainer: const Color(0xFFEDF2EC),
         surfaceContainerHigh: const Color(0xFFE5EEE7),
         outline: const Color(0xFFB8C9C1),
-        outlineVariant: const Color(0xFFE5E8E6),
+        outlineVariant: const Color(0xFFE8ECEA),
       );
 
   static final ColorScheme _darkColorScheme =

@@ -4,7 +4,6 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../data/room_repository.dart';
 import '../domain/study_room_models.dart';
 import 'member_avatar.dart';
-import 'study_community_decorations.dart';
 import 'study_room_visuals.dart';
 
 /// A classroom card. The card opens its overview; the separate action opens
@@ -60,137 +59,89 @@ class StudyRoomCard extends StatelessWidget {
         room.ownerId == currentUserId ||
         repository.memberOf(room.roomId, currentUserId) != null;
     final canDiscuss = joined && onOpenDiscussion != null;
-    return Container(
-      decoration: studyCommunityCardDecoration(theme),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(14),
-        child: IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Container(width: 4, color: palette.foregroundColor),
-              Expanded(
-                child: Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    onTap: onOpenOverview,
-                    child: Padding(
-                      padding: const EdgeInsets.all(14),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              RoomPhotoAvatar(
-                                roomId: room.roomId,
-                                size: 42,
-                                borderRadius: 12,
-                                fallback: Container(
-                                  width: 42,
-                                  height: 42,
-                                  decoration: BoxDecoration(
-                                    color: palette.containerColor,
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  child: Icon(
-                                    palette.icon,
-                                    color: palette.foregroundColor,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      room.roomName,
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: theme.textTheme.titleMedium
-                                          ?.copyWith(
-                                            fontWeight: FontWeight.w700,
-                                          ),
-                                    ),
-                                    if (room.subject.isNotEmpty)
-                                      Text(
-                                        room.subject,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: theme.textTheme.bodySmall
-                                            ?.copyWith(
-                                              color: theme
-                                                  .colorScheme
-                                                  .onSurfaceVariant,
-                                            ),
-                                      ),
-                                  ],
-                                ),
-                              ),
-                              Icon(
-                                PhosphorIconsRegular.caretRight,
-                                color: theme.colorScheme.onSurfaceVariant,
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            'Chủ phòng: ${repository.creatorNameOf(room)}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                          if (status != null || canDiscuss) ...[
-                            const SizedBox(height: 4),
-                            Row(
-                              children: [
-                                if (status != null)
-                                  Expanded(
-                                    child: Text(
-                                      status!,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: theme.textTheme.labelMedium
-                                          ?.copyWith(
-                                            color: theme
-                                                .colorScheme
-                                                .onSurfaceVariant,
-                                          ),
-                                    ),
-                                  )
-                                else
-                                  const Spacer(),
-                                if (canDiscuss)
-                                  TextButton.icon(
-                                    onPressed: () => _enterDiscussion(context),
-                                    icon: const Icon(
-                                      PhosphorIconsRegular.chatsCircle,
-                                      size: 18,
-                                    ),
-                                    label: const Text('Thảo luận'),
-                                    style: TextButton.styleFrom(
-                                      minimumSize: const Size(44, 40),
-                                      tapTargetSize:
-                                          MaterialTapTargetSize.shrinkWrap,
-                                    ),
-                                  )
-                                else
-                                  const Spacer(),
-                              ],
-                            ),
-                          ],
-                        ],
-                      ),
+    final colors = theme.colorScheme;
+    return Material(
+      color: colors.surfaceContainerLowest,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: colors.outlineVariant),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          ListTile(
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: 4,
+            ),
+            leading: RoomPhotoAvatar(
+              roomId: room.roomId,
+              size: 44,
+              borderRadius: 12,
+              fallback: Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: colors.primaryContainer,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(palette.icon, color: colors.onPrimaryContainer),
+              ),
+            ),
+            title: Text(
+              room.roomName,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.titleMedium,
+            ),
+            subtitle: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (room.subject.isNotEmpty)
+                  Text(
+                    room.subject,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                Text(
+                  'Chủ phòng: ${repository.creatorNameOf(room)}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+            trailing: const Icon(PhosphorIconsRegular.caretRight, size: 18),
+            onTap: onOpenOverview,
+          ),
+          if (status != null || canDiscuss) ...[
+            const Divider(indent: 68),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      status ?? '',
+                      style: theme.textTheme.labelMedium,
                     ),
                   ),
-                ),
+                  if (canDiscuss)
+                    TextButton.icon(
+                      onPressed: () => _enterDiscussion(context),
+                      icon: const Icon(
+                        PhosphorIconsRegular.chatsCircle,
+                        size: 18,
+                      ),
+                      label: const Text('Thảo luận'),
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(48, 48),
+                      ),
+                    ),
+                ],
               ),
-            ],
-          ),
-        ),
+            ),
+          ],
+        ],
       ),
     );
   }

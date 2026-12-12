@@ -188,10 +188,12 @@ class ChatSummary {
     this.pinned = false,
     this.archived = false,
     this.lastSender,
+    this.unreadCount = 0,
   });
   final String id, title, avatar, last;
   final String? peerUid;
-  final int time;
+  final int time, unreadCount;
+  String get unreadLabel => unreadCount >= 30 ? '30+' : '$unreadCount';
   final bool online, pinned, archived;
   final String? lastSender;
   ChatType get type => peerUid == null ? ChatType.group : ChatType.direct;

@@ -279,9 +279,12 @@ class _ScanProfileScreenState extends State<ScanProfileScreen> {
       child: ListView(
         padding: const EdgeInsets.only(bottom: 32),
         children: [
-          const SectionLabel(
-            'Đưa mã QR vào khung',
-            'Quét mã bằng camera, chọn ảnh QR đã lưu hoặc dán liên kết hồ sơ.',
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Text(
+              'Đưa mã QR hồ sơ vào khung.',
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
           ),
           ClipRRect(
             borderRadius: BorderRadius.circular(20),

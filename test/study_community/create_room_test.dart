@@ -18,7 +18,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Chưa có phòng học'), findsOneWidget);
 
-    await tester.tap(find.text('Tạo phòng'));
+    await tester.tap(find.byTooltip('Tạo phòng'));
     await tester.pumpAndSettle();
     final fields = find.byType(TextFormField);
     await tester.enterText(fields.at(0), '  Mobile  ');
@@ -40,7 +40,7 @@ void main() {
 
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
-    expect(find.text('Phòng học'), findsOneWidget);
+    expect(find.text('Cộng đồng'), findsOneWidget);
     expect(find.text('Chưa có phòng học'), findsNothing);
     expect(find.text('Mobile'), findsOneWidget);
 
@@ -60,7 +60,7 @@ void main() {
     addTearDown(repository.dispose);
     await tester.pumpWidget(_previewApp(repository));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Tạo phòng'));
+    await tester.tap(find.byTooltip('Tạo phòng'));
     await tester.pumpAndSettle();
     final fields = find.byType(TextFormField);
     final submit = find.widgetWithText(FilledButton, 'Tạo phòng');
@@ -117,7 +117,7 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.enterText(find.byType(TextField), ' mobile ');
-    await tester.tap(find.widgetWithText(FilledButton, 'Tạo phòng'));
+    await tester.tap(find.byTooltip('Tạo phòng'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextFormField).first, 'Mobile nâng cao');
     await tester.tap(find.widgetWithText(FilledButton, 'Tạo phòng'));
@@ -169,7 +169,7 @@ void main() {
       await tester.pumpWidget(_previewApp(repository));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Tạo phòng'));
+      await tester.tap(find.byTooltip('Tạo phòng'));
       await tester.pumpAndSettle();
       await tester.enterText(
         find.byType(TextFormField).first,

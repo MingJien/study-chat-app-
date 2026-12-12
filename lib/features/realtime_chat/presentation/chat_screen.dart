@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:file_picker/file_picker.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:flutter/gestures.dart' show TapGestureRecognizer;
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:flutter/services.dart'
@@ -56,6 +58,9 @@ class _ChatScreenState extends State<ChatScreen> {
   final input = TextEditingController(), scroll = ScrollController();
   late final String draftKey =
       'study-chat-draft/${Uri.encodeComponent(repo.uid)}/${Uri.encodeComponent(chat.id)}';
+  late final String wallpaperKey = 'chat-wallpaper:$draftKey';
+  Uint8List? wallpaper;
+  bool wallpaperBusy = false;
   String savedInput = '';
   bool draftEdited = false;
   late Stream<ChatPageData> feed;
@@ -125,6 +130,7 @@ class _ChatScreenState extends State<ChatScreen> {
     super.initState();
     input.addListener(saveDraft);
     unawaited(restoreDraft());
+    unawaited(restoreWallpaper());
     lifecycle = AppLifecycleListener(
       onStateChange: (state) {
         if (state == AppLifecycleState.hidden ||
@@ -312,7 +318,8 @@ class _ChatScreenState extends State<ChatScreen> {
   ) {
     final colors = Theme.of(context).colorScheme;
     currentPrefs = prefs;
-    return Scaffold(
+    final scaffold = Scaffold(
+      backgroundColor: wallpaper == null ? null : Colors.transparent,
       appBar: AppBar(
         titleSpacing: 0,
         toolbarHeight: 64,
@@ -1375,6 +1382,24 @@ class _ChatScreenState extends State<ChatScreen> {
           ),
         ),
       ),
+    );
+    final photo = wallpaper;
+    if (photo == null) return scaffold;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        ColoredBox(color: colors.surface),
+        ExcludeSemantics(
+          child: Image.memory(
+            photo,
+            fit: BoxFit.cover,
+            color: colors.surface.withValues(alpha: 0.76),
+            colorBlendMode: BlendMode.srcOver,
+            errorBuilder: (_, _, _) => const SizedBox.shrink(),
+          ),
+        ),
+        scaffold,
+      ],
     );
   }
 }

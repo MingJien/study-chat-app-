@@ -177,10 +177,7 @@ class _ContactsScreenState extends State<ContactsScreen> {
           padding: const EdgeInsets.only(bottom: 32),
           children: [
             ConnectionBanner(api: widget.api),
-            const SectionLabel(
-              'Kết nối để cùng tiến bộ',
-              'Lưu những người bạn đồng hành trong học tập.',
-            ),
+            const SizedBox(height: 8),
             TextField(
               onChanged: (value) => setState(() => _filter = value),
               decoration: const InputDecoration(
@@ -188,7 +185,7 @@ class _ContactsScreenState extends State<ContactsScreen> {
                 prefixIcon: Icon(PhosphorIconsRegular.magnifyingGlass),
               ),
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 8),
             if (classes.isNotEmpty) ...[
               InputDecorator(
                 decoration: const InputDecoration(
@@ -308,7 +305,7 @@ class _ContactsScreenState extends State<ContactsScreen> {
                 icon: PhosphorIconsRegular.users,
                 title:
                     _filter.isEmpty && !_favoritesOnly && _classFilter == null
-                    ? 'Danh bạ đang chờ bạn'
+                    ? 'Danh bạ trống'
                     : 'Chưa tìm thấy bạn học',
                 message:
                     _filter.isEmpty && !_favoritesOnly && _classFilter == null
@@ -323,21 +320,19 @@ class _ContactsScreenState extends State<ContactsScreen> {
                       )
                     : null,
               ),
-            for (final contact in visible)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: StudentTile(
-                  profile: contact.profile,
-                  api: widget.api,
-                  onTap: () => widget.onOpenProfile(contact.profile.uid),
-                  favorite:
-                      _preferences[contact.profile.uid]?.favorite ?? false,
-                  favoriteBusy: _savingFavorites.contains(contact.profile.uid),
-                  onToggleFavorite: _extras?.supportsContactPreferences == true
-                      ? () => _toggleFavorite(contact.profile.uid)
-                      : null,
-                ),
+            for (final (index, contact) in visible.indexed) ...[
+              if (index > 0) const Divider(indent: 60),
+              StudentTile(
+                profile: contact.profile,
+                api: widget.api,
+                onTap: () => widget.onOpenProfile(contact.profile.uid),
+                favorite: _preferences[contact.profile.uid]?.favorite ?? false,
+                favoriteBusy: _savingFavorites.contains(contact.profile.uid),
+                onToggleFavorite: _extras?.supportsContactPreferences == true
+                    ? () => _toggleFavorite(contact.profile.uid)
+                    : null,
               ),
+            ],
           ],
         ),
       ),
@@ -377,54 +372,37 @@ class StudentTile extends StatelessWidget {
   final VoidCallback? onToggleFavorite;
   final AuthContactsApi? api;
   @override
-  Widget build(BuildContext context) => Container(
-    decoration: BoxDecoration(
-      color: favorite
-          ? Theme.of(context).colorScheme.primaryContainer
-                .withValues(alpha: .28)
-          : Theme.of(context).colorScheme.surfaceContainerLow,
-      borderRadius: BorderRadius.circular(20),
-      border: Border.all(
-        color: Theme.of(context).colorScheme.outlineVariant
-            .withValues(alpha: .7),
+  Widget build(BuildContext context) => Material(
+    color: Theme.of(context).colorScheme.surfaceContainerLowest,
+    child: ListTile(
+      contentPadding: const EdgeInsets.only(left: 8, right: 4),
+      leading: StudentAvatar(
+        avatarId: profile.avatarId,
+        api: api,
+        uid: profile.uid,
       ),
-    ),
-    child: Material(
-      type: MaterialType.transparency,
-      borderRadius: BorderRadius.circular(20),
-      clipBehavior: Clip.antiAlias,
-      child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        leading: StudentAvatar(
-          avatarId: profile.avatarId,
-          api: api,
-          uid: profile.uid,
-        ),
-        title: Text(
-          profile.displayName,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontWeight: FontWeight.w600),
-        ),
-        subtitle: Text(
-          profile.className.isEmpty ? 'Sinh viên' : profile.className,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-        ),
-        trailing: onToggleFavorite == null
-            ? const Icon(PhosphorIconsRegular.caretRight)
-            : IconButton(
-                tooltip: favorite ? 'Bỏ yêu thích' : 'Thêm yêu thích',
-                onPressed: favoriteBusy ? null : onToggleFavorite,
-                icon: Icon(
-                  favorite ? PhosphorIconsFill.star : PhosphorIconsRegular.star,
-                  color: favorite
-                      ? Theme.of(context).colorScheme.primary
-                      : null,
-                ),
+      title: Text(
+        profile.displayName,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(fontWeight: FontWeight.w600),
+      ),
+      subtitle: Text(
+        profile.className.isEmpty ? 'Sinh viên' : profile.className,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+      ),
+      trailing: onToggleFavorite == null
+          ? const Icon(PhosphorIconsRegular.caretRight)
+          : IconButton(
+              tooltip: favorite ? 'Bỏ yêu thích' : 'Thêm yêu thích',
+              onPressed: favoriteBusy ? null : onToggleFavorite,
+              icon: Icon(
+                favorite ? PhosphorIconsFill.star : PhosphorIconsRegular.star,
+                color: favorite ? Theme.of(context).colorScheme.primary : null,
               ),
-        onTap: onTap,
-      ),
+            ),
+      onTap: onTap,
     ),
   );
 }

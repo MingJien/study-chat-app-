@@ -85,8 +85,9 @@ void main() {
   });
 
   group('mapChatSummariesToRecentConversations', () {
-    test('filters archived, sorts newest first, preserves group/direct and defaults avatar, and caps at 5', () {
+    test('filters archived, sorts newest first, preserves group/direct and defaults avatar, omits empty rooms and caps at 6', () {
       final rows = <ChatSummary>[
+        const ChatSummary(id: 'room_empty', title: 'Empty'),
         const ChatSummary(
           id: 'dm_archived',
           title: 'Archived',
@@ -107,13 +108,14 @@ void main() {
       ];
 
       final mapped = mapChatSummariesToRecentConversations(rows);
-      expect(mapped, hasLength(5));
+      expect(mapped, hasLength(6));
       expect(mapped.map((e) => e.conversationId).toList(), [
         'room_6',
         'dm_5',
         'room_4',
         'dm_3',
         'room_2',
+        'dm_1',
       ]);
       expect(mapped.first.isGroup, isTrue);
       expect(mapped.first.avatarId, 'avatar_6');

@@ -255,7 +255,7 @@ void main() {
       await tester.pageBack();
       await tester.pumpAndSettle();
 
-      await tester.tap(find.widgetWithText(FilledButton, 'Tạo phòng'));
+      await tester.tap(find.byTooltip('Tạo phòng'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextFormField).first, 'Phòng Mới');
       await tester.tap(find.widgetWithText(FilledButton, 'Tạo phòng'));

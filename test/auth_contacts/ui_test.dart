@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -184,67 +183,21 @@ void main() {
     }
   }
 
-  moduleWidgetTest('profile header uses only its own saved background', (
+  moduleWidgetTest('student profile does not render a saved home banner', (
     tester,
   ) async {
     SharedPreferences.setMockInitialValues({});
-    HomeBannerStore.instance.clearMemoryCache();
-    addTearDown(HomeBannerStore.instance.clearMemoryCache);
-    final image = base64Decode(
-      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a1Z8AAAAASUVORK5CYII=',
-    );
-    await HomeBannerStore.instance.save('A', image);
+    final store = HomeBannerStore.instance;
+    store.clearMemoryCache();
+    addTearDown(store.clearMemoryCache);
+    final bytes = Uint8List.fromList([0, 1, 2, 3]);
+    await store.save('A', bytes);
     await tester.pumpWidget(wrap(ProfileScreen(api: api, uid: 'A')));
     await tester.pumpAndSettle();
-    final header = find.byKey(const ValueKey('profile-header'));
-    expect(
-      find.descendant(
-        of: header,
-        matching: find.byWidgetPredicate(
-          (widget) => widget is Image && widget.image is MemoryImage,
-        ),
-      ),
-      findsOneWidget,
-    );
-    await tester.pumpWidget(wrap(ProfileScreen(api: api, uid: 'B')));
-    await tester.pumpAndSettle();
-    expect(
-      find.descendant(
-        of: header,
-        matching: find.byWidgetPredicate(
-          (widget) => widget is Image && widget.image is MemoryImage,
-        ),
-      ),
-      findsNothing,
-    );
-    await HomeBannerStore.instance.save('B', image);
-    await tester.pumpAndSettle();
-    expect(
-      find.descendant(
-        of: header,
-        matching: find.byWidgetPredicate(
-          (widget) => widget is Image && widget.image is MemoryImage,
-        ),
-      ),
-      findsOneWidget,
-    );
-  });
-
-  moduleWidgetTest('profile header falls back when saved photo is invalid', (
-    tester,
-  ) async {
-    SharedPreferences.setMockInitialValues({});
-    HomeBannerStore.instance.clearMemoryCache();
-    addTearDown(HomeBannerStore.instance.clearMemoryCache);
-    await HomeBannerStore.instance.save('A', Uint8List.fromList([0, 1, 2, 3]));
-    await tester.pumpWidget(wrap(ProfileScreen(api: api, uid: 'A')));
-    await tester.pumpAndSettle();
-    expect(tester.takeException(), isNull);
-    expect(
-      find.byKey(const ValueKey('profile-header-fallback')),
-      findsOneWidget,
-    );
+    expect(find.byKey(const ValueKey('profile-header')), findsOneWidget);
     expect(find.text(aliceProfile.displayName), findsOneWidget);
+    expect(store.peek('A'), bytes);
+    expect(tester.takeException(), isNull);
   });
 
   moduleWidgetTest('registration confirmation blocks mismatched password', (

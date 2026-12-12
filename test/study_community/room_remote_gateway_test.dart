@@ -529,6 +529,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(repository.rooms, isEmpty);
       expect(repository.unavailableInvitationCodes, ['room_stale']);
+      await tester.tap(find.text('Lời mời'));
+      await tester.pumpAndSettle();
       expect(find.text('Lời mời phòng chưa khả dụng'), findsOneWidget);
       expect(find.text('room_stale'), findsOneWidget);
       await tester.tap(find.text('Từ chối lời mời'));
@@ -1116,10 +1118,10 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.text('Kiến trúc máy tính'), findsOneWidget);
+        expect(find.text('Kiến trúc máy tính'), findsNothing);
         expect(gateway.watchRoomsSubscribeCount, 0);
 
-        await tester.tap(find.text('Xem tất cả').first);
+        await tester.tap(find.text('Cộng đồng'));
         await tester.pumpAndSettle();
 
         expect(tester.takeException(), isNull);
