@@ -1,7 +1,7 @@
 name: study_chat_app
 description: Ung dung nhan tin va phong thao luan hoc tap cua nhom 3 thanh vien.
 publish_to: none
-version: 1.0.0+1
+version: 1.0.7+8
 
 environment:
   sdk: ^3.13.5
@@ -9,12 +9,41 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-
+  firebase_core: ^5.2.0
+  firebase_auth: ^7.1.0
+  firebase_database: ^13.1.0
+  http: ^1.6.0
+  rxdart: ^0.28.0
+  shared_preferences: ^2.5.6
+  sqflite: ^2.4.6
+  sqflite_common_ffi_web: ^1.2.2
+  file_picker: ^13.4.1
+  path: 1.9.1
+  path_provider: ^2.1.6
+  qr_flutter: 4.1.0
+  mobile_scanner: 7.5.0
+  image_picker: 1.2.4
+  share_plus: 13.3.1
+  speech_to_text: ^7.3.0
+  phosphoricons_flutter: ^1.1.1
+  firebase_messaging: ^17.1.0
+  url_launcher: ^6.3.3
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
+  sqflite_common_ffi: ^2.4.7
 
 flutter:
   uses-material-design: true
-  # TV3 khai bao assets va dependency theo de nghi cua tung module.
+  assets:
+    - assets/reactions/
+    - lib/features/auth_contacts/assets/avatars/
+    - lib/features/auth_contacts/assets/classroom_logo.png
+    - lib/features/auth_contacts/assets/auth_hero.png
+  fonts:
+    - family: Barlow
+      fonts:
+        - asset: assets/fonts/barlow/Barlow-Regular.ttf
+        - asset: assets/fonts/barlow/Barlow-SemiBold.ttf
+          weight: 600

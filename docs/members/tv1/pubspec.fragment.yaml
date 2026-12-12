@@ -1,0 +1,18 @@
+# TV3 merges these entries into the existing root pubspec; do not replace it.
+dependencies:
+  firebase_core: 5.1.0
+  firebase_auth: 7.0.1
+  firebase_database: 13.0.1
+  sqflite: 2.4.4+2
+  path: 1.9.1
+  http: 1.6.0
+  qr_flutter: 4.1.0
+  mobile_scanner: 7.5.0
+  image_picker: 1.2.4
+  share_plus: 13.3.1
+dev_dependencies:
+  sqflite_common_ffi: 2.4.5
+flutter:
+  assets:
+    - lib/features/auth_contacts/assets/avatars/
+    - lib/features/auth_contacts/assets/classroom_logo.png

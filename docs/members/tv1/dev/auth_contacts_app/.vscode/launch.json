@@ -1,0 +1,20 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "TV1 - Android (Firebase Emulator)",
+      "request": "launch",
+      "type": "dart",
+      "program": "lib/main.dart",
+      "cwd": "${workspaceFolder}",
+      "deviceId": "emulator-5554",
+      "preLaunchTask": "TV1: Start Android Emulator",
+      "flutterMode": "debug",
+      "env": {"GIT_CONFIG_COUNT": "0"},
+      "toolArgs": [
+        "--dart-define=USE_EMULATORS=true",
+        "--dart-define-from-file=.local-run.json"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "name": "tv1-account-email-backend",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node src/server.mjs",
+    "test": "node --test test/*.test.mjs",
+    "test:emulator": "node --test test/emulator-flow.integration.mjs",
+    "test:browser": "node --test test/browser-flow.integration.mjs"
+  },
+  "dependencies": {
+    "firebase-admin": "14.5.1",
+    "nodemailer": "10.6.1"
+  },
+  "devDependencies": {
+    "playwright": "1.62.1",
+    "smtp-server": "^3.13.0"
+  }
+}
