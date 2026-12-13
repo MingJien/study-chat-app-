@@ -9,7 +9,7 @@ import '../../../core/update/update_dialog.dart';
 import '../../../core/widgets/app_surfaces.dart';
 import '../../auth_contacts/auth_contacts.dart' as auth;
 import '../../auth_contacts/presentation/widgets.dart' show StudentAvatar;
-import '../data/home_banner_store.dart';
+import '../../../core/widgets/profile_cover.dart';
 import '../data/room_repository.dart';
 import '../data/theme_controller.dart';
 import '../domain/study_room_models.dart';
@@ -121,7 +121,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _openBannerMenu() async {
     if (_pickingBanner || _busy || _confirming) return;
-    final current = HomeBannerStore.instance.peek(widget.currentUserId);
+    final uid = widget.currentUserId;
+    final current = HomeBannerStore.instance.peek(uid);
     if (current == null) {
       await _pickBanner();
       return;
@@ -141,7 +142,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
                 child: Text(
-                  'Ảnh nền trang chủ',
+                  'Ảnh nền trang cá nhân',
                   style: theme.textTheme.titleLarge,
                 ),
               ),
@@ -158,7 +159,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     width: double.infinity,
                     height: 112,
                     fit: BoxFit.cover,
-                    semanticLabel: 'Xem trước ảnh nền trang chủ',
+                    semanticLabel: 'Xem trước ảnh nền trang cá nhân',
                     errorBuilder: (_, _, _) => const SizedBox.shrink(),
                   ),
                 ),
@@ -172,7 +173,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 title: const Text('Chọn ảnh nền mới'),
                 onTap: () {
                   Navigator.of(sheetContext).pop();
-                  _pickBanner();
+                  if (mounted && widget.currentUserId == uid) _pickBanner();
                 },
               ),
               ListTile(
@@ -189,11 +190,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 onTap: () async {
                   Navigator.of(sheetContext).pop();
-                  await HomeBannerStore.instance.save(
-                    widget.currentUserId,
-                    null,
-                  );
-                  _message('Đã xóa ảnh nền.');
+                  if (!mounted ||
+                      widget.currentUserId != uid ||
+                      _pickingBanner) {
+                    return;
+                  }
+                  setState(() => _pickingBanner = true);
+                  try {
+                    await HomeBannerStore.instance.save(uid, null);
+                    _message('Đã xóa ảnh nền.');
+                  } catch (_) {
+                    _message('Không thể xóa ảnh nền. Vui lòng thử lại.');
+                  } finally {
+                    if (mounted) setState(() => _pickingBanner = false);
+                  }
                 },
               ),
             ],
@@ -205,6 +215,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _pickBanner() async {
     if (_pickingBanner) return;
+    final uid = widget.currentUserId;
     setState(() => _pickingBanner = true);
     try {
       Uint8List? bytes;
@@ -225,8 +236,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
         }
         bytes = await picked.readAsBytes();
       }
-      if (bytes != null && bytes.isNotEmpty) {
-        await HomeBannerStore.instance.save(widget.currentUserId, bytes);
+      if (mounted &&
+          widget.currentUserId == uid &&
+          bytes != null &&
+          bytes.isNotEmpty) {
+        await HomeBannerStore.instance.save(uid, bytes);
         _message('Đã cập nhật ảnh nền.');
       }
     } catch (_) {
@@ -419,89 +433,60 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           profile?.displayName ??
                           systemProfile?.displayName ??
                           api?.currentUser?.displayName ??
-                          'Sinh viên';
-                      final className = profile?.className.trim() ?? '';
+                          'Tài khoản của tôi';
+                      final id =
+                          profile?.handle ??
+                          auth.defaultProfileId(widget.currentUserId);
+                      final detail = profile?.className.trim() ?? '';
                       return Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Material(
-                            color: cardBg,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
-                              side: BorderSide(color: colors.outlineVariant),
-                            ),
-                            clipBehavior: Clip.antiAlias,
-                            child: InkWell(
-                              onTap: disabled || widget.onOpenProfile == null
-                                  ? null
-                                  : _openProfile,
-                              child: Padding(
-                                padding: const EdgeInsets.all(14),
-                                child: Row(
-                                  children: [
-                                    if (api == null)
-                                      MemberAvatar(
-                                        avatarId:
-                                            systemProfile?.avatarId ??
-                                            UserProfile.defaultAvatarId,
-                                        displayName: name,
-                                        uid: widget.currentUserId,
-                                        radius: 26,
-                                      )
-                                    else
-                                      StudentAvatar(
-                                        avatarId:
-                                            profile?.avatarId ??
-                                            UserProfile.defaultAvatarId,
-                                        api: api,
-                                        uid: widget.currentUserId,
-                                        radius: 26,
-                                      ),
-                                    const SizedBox(width: 14),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            name,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: theme.textTheme.titleLarge
-                                                ?.copyWith(fontSize: 18),
-                                          ),
-                                          const SizedBox(height: 2),
-                                          Text(
-                                            className.isEmpty
-                                                ? 'Sinh viên'
-                                                : className,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: theme.textTheme.bodySmall,
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    if (widget.onOpenProfile != null)
-                                      Icon(
-                                        PhosphorIconsRegular.caretRight,
-                                        size: 16,
-                                        color: colors.onSurfaceVariant,
-                                      ),
-                                  ],
-                                ),
-                              ),
-                            ),
+                          ProfileCover(
+                            uid: widget.currentUserId,
+                            avatar: api == null
+                                ? MemberAvatar(
+                                    avatarId:
+                                        systemProfile?.avatarId ??
+                                        UserProfile.defaultAvatarId,
+                                    displayName: name,
+                                    uid: widget.currentUserId,
+                                    radius: 28,
+                                  )
+                                : StudentAvatar(
+                                    avatarId:
+                                        profile?.avatarId ??
+                                        UserProfile.defaultAvatarId,
+                                    api: api,
+                                    uid: widget.currentUserId,
+                                    radius: 28,
+                                  ),
+                            title: name,
+                            subtitle: '@$id',
+                            detail: detail.isEmpty ? null : detail,
+                            trailing: widget.onOpenProfile == null
+                                ? null
+                                : Icon(
+                                    PhosphorIconsRegular.caretRight,
+                                    size: 16,
+                                    color: colors.onSurfaceVariant,
+                                  ),
+                            onTap: disabled || widget.onOpenProfile == null
+                                ? null
+                                : _openProfile,
+                            onEditCover: disabled || _pickingBanner
+                                ? null
+                                : _openBannerMenu,
+                            child: const SizedBox.shrink(),
                           ),
-                          const SizedBox(height: 20),
+                          const SizedBox(height: 16),
                           const AppSectionHeader(title: 'Tài khoản và hồ sơ'),
                           AppGroupedCard(
-                            dividerIndent: 58,
+                            dividerIndent: 48,
                             backgroundColor: cardBg,
                             children: [
                               _SettingsTile(
                                 PhosphorIconsRegular.user,
-                                'Hồ sơ sinh viên',
+                                'Hồ sơ cá nhân',
                                 onTap: disabled || widget.onOpenProfile == null
                                     ? null
                                     : _openProfile,
@@ -549,11 +534,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       );
                     },
                   ),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 16),
                 ],
                 const AppSectionHeader(title: 'Giao diện và ứng dụng'),
                 AppGroupedCard(
-                  dividerIndent: 58,
+                  dividerIndent: 48,
                   backgroundColor: cardBg,
                   children: [
                     _SettingsTile(
@@ -570,10 +555,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         );
                         return _SettingsTile(
                           PhosphorIconsRegular.image,
-                          'Ảnh nền trang chủ',
+                          'Ảnh nền trang cá nhân',
                           subtitle: bytes == null
-                              ? 'Ảnh đã lưu cho bố cục cũ'
-                              : 'Xem và quản lý ảnh đã lưu',
+                              ? 'Nền mặc định'
+                              : 'Xem hoặc đổi ảnh nền',
                           onTap: disabled || _pickingBanner
                               ? null
                               : _openBannerMenu,
@@ -593,17 +578,34 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ],
                 ),
                 if (widget.personal && widget.onSignOut != null) ...[
-                  const SizedBox(height: 20),
-                  OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: colors.error,
-                      side: BorderSide(
-                        color: colors.error.withValues(alpha: 0.35),
+                  const SizedBox(height: 16),
+                  AppGroupedCard(
+                    dividerIndent: 0,
+                    backgroundColor: cardBg,
+                    children: [
+                      ListTile(
+                        dense: true,
+                        visualDensity: VisualDensity.compact,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 4,
+                        ),
+                        leading: Icon(
+                          PhosphorIconsRegular.signOut,
+                          size: 20,
+                          color: colors.error,
+                        ),
+                        title: Text(
+                          'Đăng xuất',
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontSize: 15,
+                            color: colors.error,
+                          ),
+                        ),
+                        enabled: !disabled,
+                        onTap: disabled ? null : _signOut,
                       ),
-                    ),
-                    onPressed: disabled ? null : _signOut,
-                    icon: const Icon(PhosphorIconsRegular.signOut, size: 19),
-                    label: const Text('Đăng xuất'),
+                    ],
                   ),
                 ],
               ],
@@ -628,13 +630,22 @@ class _SettingsTile extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     return ListTile(
+      dense: true,
+      visualDensity: VisualDensity.compact,
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 3),
-      leading: AppIconBadge(icon: icon, size: 34, iconSize: 18, radius: 9),
+      leading: Icon(icon, size: 20, color: colors.onSurfaceVariant),
       title: Text(
         label,
         style: theme.textTheme.titleSmall?.copyWith(fontSize: 15),
       ),
-      subtitle: subtitle == null ? null : Text(subtitle!),
+      subtitle: subtitle == null
+          ? null
+          : Text(
+              subtitle!,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
       trailing: Icon(
         PhosphorIconsRegular.caretRight,
         size: 16,

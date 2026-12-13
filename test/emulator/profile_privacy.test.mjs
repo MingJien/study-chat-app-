@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 const project = 'demo-classroom-tv2';
 const dbHost = process.env.FIREBASE_DATABASE_EMULATOR_HOST || '127.0.0.1:9000';
 const authHost = process.env.FIREBASE_AUTH_EMULATOR_HOST || '127.0.0.1:9099';
+const stamp = { '.sv': 'timestamp' };
 async function request(user, method, path, body, query = {}) {
   const url = new URL(`http://${dbHost}/${path}.json`);
   url.searchParams.set('ns', `${project}-default-rtdb`);
@@ -97,6 +98,7 @@ test('canonical changes require an atomic shared-field mirror once projection ex
   await denied(owner, 'PATCH', '', { [canonical]: { ...owner.canonical, displayName: 'New name' }, [projection]: null });
   await allowed(owner, 'PATCH', '', {
     [`${canonical}/displayName`]: 'New name', [`${projection}/displayName`]: 'New name',
+    [`${canonical}/identityChanges/name`]: { latest: stamp, previous: 0, oldest: 0 },
     [`${canonical}/avatarId`]: 'avatar_02', [`${projection}/avatarId`]: 'avatar_02',
     [`${canonical}/className`]: 'New class', [`${projection}/className`]: 'New class',
   });
@@ -115,11 +117,65 @@ test('legacy optional fields can stay absent; repair and atomic initial create c
   await allowed(owner, 'PATCH', '', { [`profiles/${owner.localId}/avatarId`]: 'avatar_01', [`publicProfiles/${owner.localId}/avatarId`]: 'avatar_01' });
   // Root replacements must also preserve the mirror, not just child updates.
   const shared = { ...owner.shared, displayName: 'Replacement' };
-  await allowed(owner, 'PATCH', '', { [`profiles/${owner.localId}`]: { ...shared, email: owner.email }, [`publicProfiles/${owner.localId}`]: shared });
+  await allowed(owner, 'PATCH', '', { [`profiles/${owner.localId}`]: { ...shared, email: owner.email, identityChanges: { name: { latest: stamp, previous: 0, oldest: 0 } } }, [`publicProfiles/${owner.localId}`]: shared });
   const fresh = await student({ legacy: true, persist: false });
   await denied(fresh, 'PUT', `publicProfiles/${fresh.localId}`, fresh.shared); // No orphan projection.
   const freshShared = { ...fresh.shared, displayName: 'Fresh projection' };
   await allowed(fresh, 'PATCH', '', { [`profiles/${fresh.localId}`]: { ...fresh.canonical, ...freshShared }, [`publicProfiles/${fresh.localId}`]: freshShared });
+});
+
+test('a public ID can only be claimed by one account, even with concurrent writes', async () => {
+  const accounts = await Promise.all([student(), student()]);
+  const id = `user_${randomUUID().slice(0, 12).replace('-', '')}`;
+  await Promise.all(accounts.map(publish));
+  const results = await Promise.all(accounts.map(owner => request(owner, 'PATCH', '', {
+    [`profiles/${owner.localId}/publicId`]: id,
+    [`publicProfiles/${owner.localId}/publicId`]: id,
+    [`profiles/${owner.localId}/identityChanges/id`]: { latest: stamp, previous: 0 },
+    [`profileIds/${id}`]: owner.localId,
+  })));
+  const winner = results.findIndex(result => result.status === 200);
+  assert.ok(winner >= 0);
+  assert.ok([401, 403].includes(results[1 - winner].status));
+  const [owner, other] = [accounts[winner], accounts[1 - winner]];
+  assert.equal(await allowed(other, 'GET', `profileIds/${id}`), owner.localId);
+  assert.equal(await allowed(other, 'GET', `publicProfiles/${owner.localId}/publicId`), id);
+  assert.equal(await allowed(owner, 'GET', `publicProfiles/${other.localId}/publicId`), null);
+  await denied(other, 'DELETE', `profileIds/${id}`);
+});
+
+test('name and ID have separate rolling limits, and cannot reset their own history', async () => {
+  const owner = await student();
+  await publish(owner);
+  const canonical = `profiles/${owner.localId}`, projection = `publicProfiles/${owner.localId}`;
+  const prefix = `u_${randomUUID().slice(0, 8)}`;
+  async function change(field, kind, value, send = allowed) {
+    const record = await allowed(owner, 'GET', canonical);
+    const previous = record.identityChanges?.[kind] ?? {};
+    const changes = {
+      [`${canonical}/${field}`]: value,
+      [`${projection}/${field}`]: value,
+      [`${canonical}/identityChanges/${kind}`]: {
+        latest: stamp, previous: previous.latest ?? 0,
+        ...(kind === 'name' && { oldest: previous.previous ?? 0 }),
+      },
+    };
+    if (kind === 'id') {
+      changes[`profileIds/${value}`] = owner.localId;
+      if (record.publicId) changes[`profileIds/${record.publicId}`] = null;
+    }
+    return send(owner, 'PATCH', '', changes);
+  }
+  await change('publicId', 'id', `${prefix}_1`);
+  await change('publicId', 'id', `${prefix}_2`);
+  await change('publicId', 'id', `${prefix}_3`, denied);
+  assert.equal(await allowed(owner, 'GET', `profileIds/${prefix}_1`), null);
+  assert.equal(await allowed(owner, 'GET', `profileIds/${prefix}_2`), owner.localId);
+  for (const i of [1, 2, 3]) await change('displayName', 'name', `Name ${i}`);
+  await change('displayName', 'name', 'Name Four', denied);
+  await denied(owner, 'DELETE', `${canonical}/identityChanges`);
+  await denied(owner, 'PUT', `${canonical}/identityChanges/name/oldest`, 0);
+  await allowed(owner, 'PATCH', canonical, { bio: 'Can still edit other fields.' });
 });
 
 

@@ -92,8 +92,8 @@ void main() {
     await tester.pumpWidget(detail(uid: 'owner'));
     expect(find.text('Mã phòng'), findsOneWidget);
     expect(find.text(room.roomId), findsOneWidget);
-    await tester.ensureVisible(find.text('Sao chép mã phòng'));
-    await tester.tap(find.text('Sao chép mã phòng'));
+    await tester.ensureVisible(find.text('Sao chép mã'));
+    await tester.tap(find.text('Sao chép mã'));
     await tester.pump();
     expect(copied, room.roomId);
     expect(find.text('Đã sao chép mã phòng.'), findsOneWidget);
@@ -116,11 +116,11 @@ void main() {
     await tester.pumpWidget(detail());
     expect(find.text('Mã phòng'), findsNothing);
     expect(find.text(room.roomId), findsNothing);
-    expect(find.text('Sao chép mã phòng'), findsNothing);
+    expect(find.text('Sao chép mã'), findsNothing);
     await repository.joinRoom(room.roomId, currentUserId: 'member');
     await tester.pump();
     expect(find.text('Mã phòng'), findsNothing);
-    expect(find.text('Sao chép mã phòng'), findsNothing);
+    expect(find.text('Sao chép mã'), findsNothing);
   });
 
   testWidgets(
@@ -144,9 +144,9 @@ void main() {
       expect(find.text('1 thành viên'), findsOneWidget);
       expect(find.text('Vào thảo luận'), findsNothing);
       repository.pending = Completer<void>();
-      await tester.tap(find.text('Tham gia phòng'));
+      await tester.tap(find.text('Gửi yêu cầu tham gia'));
       await tester.pump();
-      await tester.tap(find.text('Tham gia phòng'));
+      await tester.tap(find.text('Gửi yêu cầu tham gia'));
       expect(repository.joins, 1);
       expect(find.text('Đang xử lý...'), findsOneWidget);
       repository.pending!.complete();
@@ -199,8 +199,8 @@ void main() {
       await _scrollDetailTo(tester, find.text('1 thành viên'), delta: -200);
       expect(find.text('1 thành viên'), findsOneWidget);
       expect(find.text('Vào thảo luận'), findsNothing);
-      await _scrollDetailTo(tester, find.text('Tham gia phòng'));
-      expect(find.text('Tham gia phòng'), findsOneWidget);
+      await _scrollDetailTo(tester, find.text('Gửi yêu cầu tham gia'));
+      expect(find.text('Gửi yêu cầu tham gia'), findsOneWidget);
       expect(opens, 1);
     },
   );
@@ -220,7 +220,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Mobile'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Tham gia phòng'));
+    await tester.tap(find.text('Gửi yêu cầu tham gia'));
     await tester.pumpAndSettle();
     await tester.pageBack();
     await tester.pumpAndSettle();
@@ -259,7 +259,7 @@ void main() {
       expect(find.text('Vào thảo luận'), findsNothing);
       await tester.tap(find.text('Hủy yêu cầu'));
       await tester.pumpAndSettle();
-      expect(find.text('Tham gia phòng'), findsOneWidget);
+      expect(find.text('Gửi yêu cầu tham gia'), findsOneWidget);
       await repository.joinRoom(room.roomId, currentUserId: 'member');
       await tester.pumpWidget(detail(uid: 'owner'));
       await tester.pumpAndSettle();
@@ -321,7 +321,7 @@ void main() {
     await tester.pumpWidget(detail(uid: 'owner'));
     expect(find.text('Bạn là chủ phòng'), findsOneWidget);
     expect(find.text('Rời phòng'), findsNothing);
-    expect(find.text('Tham gia phòng'), findsNothing);
+    expect(find.text('Gửi yêu cầu tham gia'), findsNothing);
     await tester.tap(find.text('Vào thảo luận'));
     await tester.pumpAndSettle();
     expect(
@@ -339,14 +339,14 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(detail());
     repository.failJoin = true;
-    await tester.tap(find.text('Tham gia phòng'));
+    await tester.tap(find.text('Gửi yêu cầu tham gia'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Vui lòng thử lại'), findsOneWidget);
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
     expect(find.text('1 thành viên'), findsOneWidget);
     repository.failJoin = false;
-    await tester.tap(find.text('Tham gia phòng'));
+    await tester.tap(find.text('Gửi yêu cầu tham gia'));
     await tester.pumpAndSettle();
     expect(find.text('Chờ duyệt'), findsOneWidget);
     await repository.approveJoinRequest(
@@ -404,7 +404,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(opens, 0);
       expect(find.textContaining('Bạn cần tham gia phòng'), findsOneWidget);
-      expect(find.text('Tham gia phòng'), findsOneWidget);
+      expect(find.text('Gửi yêu cầu tham gia'), findsOneWidget);
       expect(find.text('Vào thảo luận'), findsNothing);
     },
   );
@@ -446,7 +446,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Mobile'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Tham gia phòng'));
+      await tester.tap(find.text('Gửi yêu cầu tham gia'));
       await tester.pumpAndSettle();
       expect(repository.memberOf(room.roomId, 'custom_uid'), isNull);
       expect(repository.hasJoinRequest(room.roomId, 'custom_uid'), isTrue);
@@ -499,7 +499,7 @@ void main() {
         ),
       ),
     );
-    await tester.scrollUntilVisible(find.text('Tham gia phòng'), 200);
+    await tester.scrollUntilVisible(find.text('Gửi yêu cầu tham gia'), 200);
     expect(tester.takeException(), isNull);
   });
 }

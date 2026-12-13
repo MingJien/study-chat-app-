@@ -193,6 +193,7 @@ extension GroupTools on ChatRepository {
     _check(network: true);
     await rest.request(uid, 'PATCH', '', {
       'rooms/$cid': null,
+      'roomDiscovery/$cid': null,
       'disbandedRooms/$cid': true,
       'roomJoinRequests/$cid': null,
       for (final member in fields(snapshots[0]).keys)

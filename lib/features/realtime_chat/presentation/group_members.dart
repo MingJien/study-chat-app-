@@ -226,7 +226,7 @@ class _GroupMembersPageState extends State<GroupMembersPage> {
                                           switch (role(repo.uid)) {
                                             'owner' => 'Bạn là trưởng nhóm',
                                             'deputy' => 'Bạn là phó nhóm',
-                                            _ => 'Thành viên phòng học',
+                                            _ => 'Thành viên phòng',
                                           },
                                           style: theme.textTheme.bodySmall
                                               ?.copyWith(

@@ -5,6 +5,8 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
+import '../features/auth_contacts/data/profile_identity.dart';
+import '../features/auth_contacts/domain/models.dart';
 import '../features/realtime_chat/data/chat_repository.dart';
 import '../features/realtime_chat/domain/chat.dart';
 import '../features/realtime_chat/presentation/chat_widgets.dart';
@@ -21,6 +23,10 @@ class EditStudentProfile extends StatefulWidget {
 
 class _EditStudentProfileState extends State<EditStudentProfile> {
   final form = GlobalKey<FormState>();
+  late final originalId =
+      widget.profile['publicId'] as String? ??
+      defaultProfileId(widget.repo.uid);
+  late final publicId = TextEditingController(text: originalId);
   late final controllers = {
     for (final key in ['displayName', 'className', 'description', 'bio'])
       key: TextEditingController(text: widget.profile[key] as String? ?? ''),
@@ -34,6 +40,7 @@ class _EditStudentProfileState extends State<EditStudentProfile> {
     for (final controller in controllers.values) {
       controller.dispose();
     }
+    publicId.dispose();
     super.dispose();
   }
 
@@ -106,9 +113,13 @@ class _EditStudentProfileState extends State<EditStudentProfile> {
     final repo = widget.repo;
     final uid = repo.uid;
     final name = controllers['displayName']!.text.trim();
+    final newId = publicId.text.trim() == originalId
+        ? null
+        : normalizeProfileId(publicId.text);
     try {
       final edits = <String, Object?>{
         'uid': uid,
+        'publicId': ?newId,
         for (final entry in controllers.entries)
           entry.key: entry.value.text.trim().isEmpty
               ? null
@@ -129,10 +140,22 @@ class _EditStudentProfileState extends State<EditStudentProfile> {
           await repo.rest.request(uid, 'PATCH', '', updates);
           break;
         } on ChatFailure catch (error) {
-          if (attempt == 1 ||
-              error.message != 'Bạn không có quyền thực hiện thao tác này.') {
+          if (error.message != 'Bạn không có quyền thực hiện thao tác này.') {
             rethrow;
           }
+          final limit = profileChangeLimitMessage(raw, name, newId);
+          if (limit != null) throw ChatFailure(limit);
+          if (newId != null) {
+            final claim = await repo.rest.request(
+              uid,
+              'GET',
+              'profileIds/$newId',
+            );
+            if (claim != null && claim != uid) {
+              throw const ChatFailure('ID này đã được sử dụng.');
+            }
+          }
+          if (attempt == 1) rethrow;
         }
       }
       if (name != repo.auth.currentUser?.displayName) {
@@ -160,7 +183,8 @@ class _EditStudentProfileState extends State<EditStudentProfile> {
                 stream: savedPhoto,
                 builder: (context, snapshot) {
                   final encoded =
-                      picture ?? (removePhoto ? null : snapshot.data as String?);
+                      picture ??
+                      (removePhoto ? null : snapshot.data as String?);
                   final theme = Theme.of(context);
                   final colors = theme.colorScheme;
                   final cardBg = theme.brightness == Brightness.dark
@@ -218,6 +242,19 @@ class _EditStudentProfileState extends State<EditStudentProfile> {
                 },
               ),
               const SizedBox(height: 6),
+              TextFormField(
+                enabled: !busy,
+                controller: publicId,
+                autocorrect: false,
+                validator: (value) => value?.trim() == originalId
+                    ? null
+                    : ProfileValidation.publicId(value ?? ''),
+                decoration: const InputDecoration(
+                  labelText: 'Username',
+                  prefixText: '@',
+                  helperText: 'Tối đa 2 lần đổi trong 30 ngày.',
+                ),
+              ),
               for (final (key, label, limit) in [
                 ('displayName', 'Tên hiển thị', 50),
                 ('className', 'Lớp học', 50),
@@ -230,7 +267,12 @@ class _EditStudentProfileState extends State<EditStudentProfile> {
                   controller: controllers[key],
                   maxLength: limit,
                   maxLines: key == 'bio' ? 3 : 1,
-                  decoration: InputDecoration(labelText: label),
+                  decoration: InputDecoration(
+                    labelText: label,
+                    helperText: key == 'displayName'
+                        ? 'Tối đa 3 lần đổi trong 30 ngày.'
+                        : null,
+                  ),
                   validator: key == 'displayName'
                       ? (text) => text == null || text.trim().isEmpty
                             ? 'Nhập tên hiển thị.'

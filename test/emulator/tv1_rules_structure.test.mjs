@@ -14,7 +14,7 @@ test('TV1 saved contacts are private and cannot grant TV2 friendship', () => {
   assert.equal(rules.profiles['.indexOn'], undefined);
   assert.equal(rules.profiles['.read'], undefined);
   assert.equal(rules.profiles.$uid['.read'], 'auth != null && auth.uid == $uid');
-  assert.deepEqual(rules.publicProfiles['.indexOn'], ['displayName']);
+  assert.deepEqual(rules.publicProfiles['.indexOn'], ['displayName', 'publicId']);
   assert.equal(rules.publicProfiles['.read'], 'auth != null');
   assert.equal(rules.authEmail, undefined);
 });
@@ -64,12 +64,12 @@ test('public profile projection is allowlisted and mirrored against postwrite ca
     assert.equal(document.profiles['.read'], undefined);
     assert.equal(document.profiles['.indexOn'], undefined);
     assert.equal(canonical['.read'], 'auth != null && auth.uid == $uid');
-    assert.deepEqual(Object.keys(projection).filter(key => !key.startsWith('.')).sort(), ['$other', 'avatarId', 'className', 'displayName', 'uid']);
+    assert.deepEqual(Object.keys(projection).filter(key => !key.startsWith('.')).sort(), ['$other', 'avatarId', 'className', 'displayName', 'publicId', 'uid']);
     assert.equal(projection.$other['.validate'], false);
     assert.match(projection['.write'], /auth.uid == \$uid.*newData.exists\(\)/);
     assert.match(projection['.validate'], /newData.parent\(\).parent\(\).child\('profiles'\).child\(\$uid\)/);
     assert.match(canonical['.validate'], /newData.parent\(\).parent\(\).child\('publicProfiles'\).child\(\$uid\)/);
-    for (const field of ['uid', 'displayName', 'avatarId', 'className']) {
+    for (const field of ['uid', 'displayName', 'avatarId', 'className', 'publicId']) {
       assert.ok(projection['.validate'].includes(`child('${field}').val()`));
       assert.ok(canonical['.validate'].includes(`child('${field}').val()`));
     }

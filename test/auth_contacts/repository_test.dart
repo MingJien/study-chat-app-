@@ -156,9 +156,9 @@ void main() {
     );
     await tick();
     final created = await repo.ensureOwnProfile();
-    expect(created.displayName, 'Sinh viên');
+    expect(created.displayName, 'Người dùng');
     expect(created.email, 'sensitive.personal@example.com');
-    expect(store.publicProfiles['C']?.displayName, 'Sinh viên');
+    expect(store.publicProfiles['C']?.displayName, 'Người dùng');
     expect(store.publicProfiles['C']?.email, isEmpty);
   });
   test('other users expose only public profile fields', () async {

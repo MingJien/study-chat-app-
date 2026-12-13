@@ -1,3 +1,5 @@
+import '../features/auth_contacts/data/profile_identity.dart';
+
 /// An atomic root PATCH for the legacy profile editors. Canonical profile
 /// updates target only intended child fields, preserving unrelated private data;
 /// the public node contains only allowlisted fields from the proposed final raw
@@ -12,7 +14,7 @@ Map<String, Object?> legacyProfileUpdatePaths(
       canonicalRaw['uid'] != null && canonicalRaw['uid'] != uid) {
     throw ArgumentError('Invalid profile identity.');
   }
-  const shared = {'uid', 'displayName', 'avatarId', 'className'};
+  const shared = {'uid', 'displayName', 'avatarId', 'className', 'publicId'};
   const editable = {
     'uid',
     'displayName',
@@ -21,6 +23,7 @@ Map<String, Object?> legacyProfileUpdatePaths(
     'email',
     'bio',
     'description',
+    'publicId',
   };
   if (intendedEdits.keys.any((key) => !editable.contains(key))) {
     throw ArgumentError('Unsupported profile field.');
@@ -45,5 +48,6 @@ Map<String, Object?> legacyProfileUpdatePaths(
     for (final entry in intendedEdits.entries)
       'profiles/$uid/${entry.key}': entry.value,
     'publicProfiles/$uid': projection,
+    ...profileIdentityUpdates(uid, canonicalRaw, proposed),
   };
 }

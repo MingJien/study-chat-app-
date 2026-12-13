@@ -81,7 +81,40 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                       setState(() => keyword = v.trim().toLowerCase()),
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 8),
+              IconButton(
+                tooltip: archived ? 'Về hộp thư' : 'Lưu trữ',
+                isSelected: archived,
+                style: IconButton.styleFrom(
+                  minimumSize: const Size(48, 48),
+                  backgroundColor: archived
+                      ? colors.primaryContainer
+                      : cardBg,
+                  foregroundColor: archived
+                      ? colors.primary
+                      : colors.onSurfaceVariant,
+                  side: BorderSide(
+                    color: archived
+                        ? colors.primary.withValues(alpha: 0.45)
+                        : colors.outlineVariant,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                onPressed: () => setState(
+                  () => filter = archived
+                      ? _InboxFilter.all
+                      : _InboxFilter.archived,
+                ),
+                icon: Icon(
+                  archived
+                      ? PhosphorIconsRegular.tray
+                      : PhosphorIconsRegular.archive,
+                  size: 20,
+                ),
+              ),
+              const SizedBox(width: 6),
               IconButton.filledTonal(
                 tooltip: 'Trò chuyện mới',
                 style: IconButton.styleFrom(
@@ -108,28 +141,6 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
           },
           selected: filter,
           onChanged: (value) => setState(() => filter = value),
-          trailing: TextButton.icon(
-            style: TextButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-              minimumSize: const Size(48, 40),
-              foregroundColor: archived
-                  ? colors.primary
-                  : colors.onSurfaceVariant,
-              backgroundColor: archived ? colors.primaryContainer : null,
-            ),
-            onPressed: () => setState(
-              () => filter = archived
-                  ? _InboxFilter.all
-                  : _InboxFilter.archived,
-            ),
-            icon: Icon(
-              archived
-                  ? PhosphorIconsRegular.tray
-                  : PhosphorIconsRegular.archive,
-              size: 16,
-            ),
-            label: Text(archived ? 'Về hộp thư' : 'Lưu trữ'),
-          ),
         ),
         Expanded(
           child: StreamBuilder(
@@ -359,9 +370,8 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                 }
               } catch (e) {
                 if (context.mounted) {
-                  ScaffoldMessenger.of(
-                    context,
-                  ).showSnackBar(SnackBar(content: Text(readableError(e))));
+                  ScaffoldMessenger.of(context)
+                      .showSnackBar(SnackBar(content: Text(readableError(e))));
                 }
               }
             },

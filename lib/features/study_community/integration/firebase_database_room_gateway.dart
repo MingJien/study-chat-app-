@@ -7,7 +7,8 @@ const String kRoomProfileDirectoryPath = 'publicProfiles';
 
 /// Firebase Realtime Database implementation of [RoomRemoteGateway] used when
 /// TV3 `study_community` is integrated with `firebase_database`.
-class FirebaseDatabaseRoomGateway implements RoomRemoteGateway {
+class FirebaseDatabaseRoomGateway
+    implements RoomRemoteGateway, RoomDiscoveryGateway {
   FirebaseDatabaseRoomGateway(this._db);
 
   final FirebaseDatabase _db;
@@ -42,6 +43,12 @@ class FirebaseDatabaseRoomGateway implements RoomRemoteGateway {
   @override
   Stream<Map<String, Object?>> watchOwnInvitationIndex(String uid) => _db
       .ref('userRoomInvitations/$uid')
+      .onValue
+      .map((event) => _childrenToMap(event.snapshot));
+
+  @override
+  Stream<Map<String, Object?>> watchDiscoverableRooms() => _db
+      .ref('roomDiscovery')
       .onValue
       .map((event) => _childrenToMap(event.snapshot));
 

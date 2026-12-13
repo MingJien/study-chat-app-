@@ -9,8 +9,7 @@ class ContactsPlaceholder extends StatelessWidget {
   Widget build(BuildContext context) => const FeaturePlaceholder(
     title: 'Danh bạ bạn học',
     owner: 'Thành viên 1 · Auth & Contacts',
-    description:
-        'Tìm sinh viên, lưu liên hệ và xem danh bạ đã lưu khi mất mạng.',
+    description: 'Tìm kiếm, lưu liên hệ và xem danh bạ đã lưu khi mất mạng.',
   );
 }
 
@@ -21,6 +20,6 @@ class AccountPlaceholder extends StatelessWidget {
   Widget build(BuildContext context) => const FeaturePlaceholder(
     title: 'Tài khoản và hồ sơ',
     owner: 'Thành viên 1 · Auth & Contacts',
-    description: 'Đăng ký, đăng nhập, đăng xuất và quản lý hồ sơ sinh viên.',
+    description: 'Đăng ký, đăng nhập, đăng xuất và quản lý hồ sơ cá nhân.',
   );
 }

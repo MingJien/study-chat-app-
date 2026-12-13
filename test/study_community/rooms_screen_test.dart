@@ -179,7 +179,7 @@ void main() {
 
     loadCompleter.complete();
     await tester.pumpAndSettle();
-    expect(find.text('Chưa có phòng học'), findsOneWidget);
+    expect(find.text('Chưa có phòng'), findsOneWidget);
     expect(find.byTooltip('Tạo phòng'), findsOneWidget);
   });
 

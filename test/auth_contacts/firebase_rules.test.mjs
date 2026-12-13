@@ -36,6 +36,7 @@ before(async () => {
 test('owner reads private profile; other students see only the public projection', async () => {
   const changes = { displayName: 'New name', avatarId: 'avatar_02' };
   const body = Object.fromEntries(Object.entries(changes).flatMap(([field, value]) => [[`profiles/${a.localId}/${field}`, value], [`publicProfiles/${a.localId}/${field}`, value]]));
+  body[`profiles/${a.localId}/identityChanges/name`] = { latest: { '.sv': 'timestamp' }, previous: 0, oldest: 0 };
   assert.equal((await request('', { user: a, method: 'PATCH', body })).status, 200);
   assert.equal((await request(`profiles/${a.localId}`, { user: a })).value.displayName, 'New name');
   assert.equal((await request(`profiles/${a.localId}`, { user: b })).status, 401);

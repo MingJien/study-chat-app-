@@ -160,7 +160,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Hồ sơ sinh viên'));
+      await tester.tap(find.text('Hồ sơ cá nhân'));
       await tester.pumpAndSettle();
       expect(profileCalls, ['tv3_uid']);
 
@@ -241,7 +241,7 @@ void main() {
   });
 
   testWidgets(
-    'SettingsScreen allows uploading and clearing home greeting background photo',
+    'SettingsScreen shows the profile cover after uploading and clears it on reset',
     (tester) async {
       HomeBannerStore.instance.clearMemoryCache();
       SharedPreferences.setMockInitialValues({});
@@ -268,28 +268,29 @@ void main() {
       Finder memoryBanner() =>
           find.byWidgetPredicate((w) => w is Image && w.image is MemoryImage);
 
-      expect(find.text('Ảnh đã lưu cho bố cục cũ'), findsOneWidget);
+      expect(find.text('Nền mặc định'), findsOneWidget);
       expect(memoryBanner(), findsNothing);
 
-      final editButton = find.text('Ảnh nền trang chủ');
+      final editButton = find.text('Ảnh nền trang cá nhân');
       await tester.scrollUntilVisible(editButton, 200);
       await tester.tap(editButton);
       await tester.pumpAndSettle();
 
-      expect(find.text('Xem và quản lý ảnh đã lưu'), findsOneWidget);
-      expect(memoryBanner(), findsNothing);
+      expect(find.text('Xem hoặc đổi ảnh nền'), findsOneWidget);
+      expect(memoryBanner(), findsOneWidget);
 
       await tester.tap(editButton);
       await tester.pumpAndSettle();
 
-      expect(memoryBanner(), findsOneWidget);
+      expect(memoryBanner(), findsNWidgets(2));
       expect(find.text('Chọn ảnh nền mới'), findsOneWidget);
       expect(find.text('Xóa ảnh nền'), findsOneWidget);
 
       await tester.tap(find.text('Xóa ảnh nền'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Ảnh đã lưu cho bố cục cũ'), findsOneWidget);
+      expect(find.text('Nền mặc định'), findsOneWidget);
+      expect(memoryBanner(), findsNothing);
       expect(HomeBannerStore.instance.peek('tv3_uid'), isNull);
     },
   );

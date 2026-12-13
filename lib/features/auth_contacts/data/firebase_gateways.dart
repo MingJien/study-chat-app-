@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_database/firebase_database.dart';
 
+import 'profile_identity.dart';
+
 import '../domain/contracts.dart';
 import '../domain/models.dart';
 import '../domain/enhancements.dart';
@@ -122,6 +124,7 @@ Map<String, Object> publicProfileProjection(Map<Object?, Object?> raw) => {
   'displayName': raw['displayName'] as String,
   if (raw['avatarId'] is String) 'avatarId': raw['avatarId'] as String,
   if (raw['className'] is String) 'className': raw['className'] as String,
+  if (raw['publicId'] is String) 'publicId': raw['publicId'] as String,
 };
 
 /// Use child paths so legacy fields owned by TV2/TV3 survive TV1 edits.
@@ -235,8 +238,7 @@ class FirebaseStudentStore implements StudentStore, AvatarPhotoStore {
         return saved;
       });
   @override
-  Future<void> updateProfile(StudentProfile profile) =>
-      _guard(() => database.ref().update(tv1ProfileUpdatePaths(profile)));
+  Future<void> updateProfile(StudentProfile profile) => _writeProfile(profile);
 
   @override
   Stream<String?> watchAvatarPhoto(String uid) =>
@@ -251,16 +253,55 @@ class FirebaseStudentStore implements StudentStore, AvatarPhotoStore {
   Future<void> updateProfileWithPhoto(
     StudentProfile profile,
     AvatarPhotoChange change,
-  ) => _guard(
-    () => database.ref().update({
-      ...tv1ProfileUpdatePaths(profile),
-      'profilePhotos/${profile.uid}': change.pngBase64,
-    }),
-  );
+  ) => _writeProfile(profile, change);
+
+  Future<void> _writeProfile(
+    StudentProfile profile, [
+    AvatarPhotoChange? photo,
+  ]) => _guard(() async {
+    final uid = profile.uid;
+    final edits = profile.toMap();
+    final requestedId = profile.publicId;
+    for (var attempt = 0; ; attempt++) {
+      final value = (await _profile(uid).get()).value;
+      final previous = value is Map ? Map<Object?, Object?>.of(value) : {};
+      final proposed = {...previous, ...edits};
+      final updates = <String, Object?>{
+        ...tv1ProfileUpdatePaths(profile),
+        'publicProfiles/$uid': publicProfileProjection(proposed),
+        ...profileIdentityUpdates(uid, previous, proposed),
+        if (photo != null) 'profilePhotos/$uid': photo.pngBase64,
+      };
+      try {
+        await database.ref().update(updates);
+        return;
+      } on FirebaseException catch (error) {
+        if (error.code.replaceAll('_', '-') != 'permission-denied') rethrow;
+        if (requestedId != null) {
+          final claim =
+              (await database.ref('profileIds/$requestedId').get()).value;
+          if (claim != null && claim != uid) {
+            throw const AuthContactsException(
+              'id-taken',
+              'ID này đã được sử dụng.',
+            );
+          }
+        }
+        final limit = profileChangeLimitMessage(
+          previous,
+          profile.displayName,
+          requestedId,
+        );
+        if (limit != null) {
+          throw AuthContactsException('profile-change-limit', limit);
+        }
+        if (attempt > 0) rethrow;
+      }
+    }
+  });
 
   @override
   Future<List<StudentProfile>> search(String keyword) => _guard(() async {
-    // No shared schema extension. Prefix queries use the existing public fields.
     final variants = <String>{
       keyword,
       keyword.toLowerCase(),
@@ -273,6 +314,9 @@ class FirebaseStudentStore implements StudentStore, AvatarPhotoStore {
           )
           .join(' '),
     };
+    final exact = keyword.trim().replaceFirst(RegExp(r'^@'), '');
+    final id = normalizeProfileId(exact);
+    final directUid = exact.startsWith('id_') ? exact.substring(3) : exact;
     final queries = <Future<DataSnapshot>>[
       for (final value in variants)
         database
@@ -282,8 +326,21 @@ class FirebaseStudentStore implements StudentStore, AvatarPhotoStore {
             .endAt('$value\uf8ff')
             .limitToFirst(30)
             .get(),
+      if (ProfileValidation.publicId(id) == null)
+        database
+            .ref('publicProfiles')
+            .orderByChild('publicId')
+            .equalTo(id)
+            .get(),
     ];
     final results = <String, StudentProfile>{};
+    if (RegExp(r'^[A-Za-z0-9_-]{1,128}$').hasMatch(directUid)) {
+      final profile = await getPublicProfile(directUid);
+      if (profile != null &&
+          (!exact.startsWith('id_') || profile.handle == exact)) {
+        results[profile.uid] = profile;
+      }
+    }
     for (final snapshot in await Future.wait(queries)) {
       for (final child in snapshot.children) {
         final profile = _decode(child);

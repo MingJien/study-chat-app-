@@ -467,7 +467,7 @@ class AuthContactsRepository
           ? pending
           : (authName != null && authName.isNotEmpty)
           ? authName
-          : 'Sinh viên';
+          : 'Người dùng';
       profile = await _store.createProfileIfMissing(
         StudentProfile(
           uid: user.uid,
@@ -582,7 +582,7 @@ class AuthContactsRepository
               email: user.email,
               displayName: (name != null && name.isNotEmpty)
                   ? name
-                  : 'Sinh viên',
+                  : 'Người dùng',
             );
           } else {
             final cached = await _cache.read(user.uid);
@@ -622,6 +622,9 @@ class AuthContactsRepository
       avatarId: draft.avatarId,
       className: draft.className.trim(),
       bio: draft.bio.trim(),
+      publicId: draft.publicId == null
+          ? null
+          : normalizeProfileId(draft.publicId!),
     );
     final photoChange = draft.photoChange;
     if (photoChange == null) {
@@ -750,7 +753,7 @@ class AuthContactsRepository
         if (await _store.getPublicProfile(uid) == null) {
           throw const AuthContactsException(
             'not-found',
-            'Không tìm thấy hồ sơ sinh viên.',
+            'Không tìm thấy hồ sơ cá nhân.',
           );
         }
         _checkSession(owner, epoch);

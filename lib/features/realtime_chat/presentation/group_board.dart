@@ -337,7 +337,13 @@ class _GroupBoardState extends State<GroupBoard> {
                   children: [
                     Icon(PhosphorIconsRegular.note, size: 18),
                     SizedBox(width: 10),
-                    Text('Viết ghi chú'),
+                    Flexible(
+                      child: Text(
+                        'Viết ghi chú',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -347,7 +353,13 @@ class _GroupBoardState extends State<GroupBoard> {
                   children: [
                     Icon(PhosphorIconsRegular.chartBar, size: 18),
                     SizedBox(width: 10),
-                    Text('Tạo bình chọn'),
+                    Flexible(
+                      child: Text(
+                        'Tạo bình chọn',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -357,7 +369,13 @@ class _GroupBoardState extends State<GroupBoard> {
                   children: [
                     Icon(PhosphorIconsRegular.alarm, size: 18),
                     SizedBox(width: 10),
-                    Text('Tạo nhắc hẹn'),
+                    Flexible(
+                      child: Text(
+                        'Tạo nhắc hẹn',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
                   ],
                 ),
               ),

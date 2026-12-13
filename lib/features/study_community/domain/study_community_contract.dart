@@ -6,12 +6,14 @@ class CreateRoomInput {
     required this.subject,
     required this.description,
     required this.ownerId,
+    this.discoverable = false,
   });
 
   final String roomName;
   final String subject;
   final String description;
   final String ownerId;
+  final bool discoverable;
 }
 
 abstract interface class StudyCommunityContract {

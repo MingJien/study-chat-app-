@@ -8,6 +8,7 @@ import 'package:study_chat_app/features/realtime_chat/data/chat_rest.dart';
 import 'package:study_chat_app/features/realtime_chat/domain/chat.dart';
 import 'package:study_chat_app/features/realtime_chat/domain/speech_input.dart';
 import 'package:study_chat_app/features/realtime_chat/presentation/chat_screen.dart';
+import 'package:study_chat_app/features/realtime_chat/presentation/chat_widgets.dart';
 
 class _FakeChatRepository implements ChatRepository {
   _FakeChatRepository({
@@ -300,7 +301,7 @@ void main() {
   );
 
   testWidgets(
-    'creation tools live in conversation info and the composer keeps attachments',
+    'board tools live in the board and the conversation menu keeps starred messages',
     (tester) async {
       final repo = _FakeChatRepository();
       addTearDown(repo.close);
@@ -319,13 +320,81 @@ void main() {
       await tester.tap(find.byTooltip('Công cụ hội thoại'));
       await tester.pumpAndSettle();
       expect(find.text('Thông tin hội thoại'), findsOneWidget);
-      await tester.scrollUntilVisible(find.text('Tạo bình chọn'), 180);
-      expect(find.text('Viết ghi chú'), findsOneWidget);
-      expect(find.text('Tạo nhắc hẹn'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('Tin nhắn đã đánh dấu'), 180);
+      expect(find.text('Tin nhắn đã đánh dấu'), findsOneWidget);
+      expect(find.text('Tạo bình chọn'), findsNothing);
+      expect(find.text('Viết ghi chú'), findsNothing);
+      expect(find.text('Tạo nhắc hẹn'), findsNothing);
       expect(find.text('Ghim hội thoại'), findsNothing);
       expect(find.text('Lưu trữ hội thoại'), findsNothing);
     },
   );
+
+  testWidgets('reminder presets fit one row on a narrow phone', (tester) async {
+    tester.view.physicalSize = const Size(320, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final repo = _FakeChatRepository();
+    addTearDown(repo.close);
+    await tester.pumpWidget(_buildChatTestApp(repo, _FakeSpeechInputGateway()));
+    await tester.pumpAndSettle();
+    final chatError = tester.takeException();
+    if (chatError != null) throw chatError;
+    await tester.tap(find.byTooltip('Bảng tin hội thoại'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Thêm vào bảng tin'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tạo nhắc hẹn'));
+    await tester.pumpAndSettle();
+
+    final presets = ['15 phút nữa', '30 phút nữa', '1 giờ nữa'];
+    final centers = presets
+        .map((label) => tester.getCenter(find.text(label)))
+        .toList();
+    expect(centers.map((point) => point.dy).toSet(), hasLength(1));
+    expect(
+      centers.map((point) => point.dx),
+      orderedEquals(centers.map((point) => point.dx).toList()..sort()),
+    );
+    expect(find.text('Lặp lại'), findsOneWidget);
+    expect(find.text('Không lặp lại'), findsOneWidget);
+    expect(find.text('9:00 ngày mai'), findsNothing);
+    final reminderError = tester.takeException();
+    if (reminderError != null) throw reminderError;
+  });
+
+  testWidgets('default wallpaper takes effect in the open conversation', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 920);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final key =
+        'chat-wallpaper:study-chat-draft/uid_me/${Uri.encodeComponent(_summary.id)}';
+    SharedPreferences.setMockInitialValues({
+      key: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a1Z8AAAAASUVORK5CYII=',
+    });
+    final repo = _FakeChatRepository(
+      messages: const [ChatMessage('one', 'uid_peer', 'Tin nhắn mẫu', 1)],
+    );
+    addTearDown(repo.close);
+    await tester.pumpWidget(_buildChatTestApp(repo, _FakeSpeechInputGateway()));
+    await tester.pumpAndSettle();
+    expect(find.byType(ChatWallpaperImage), findsOneWidget);
+    expect(find.text('Tin nhắn mẫu'), findsOneWidget);
+    await tester.tap(find.byTooltip('Công cụ hội thoại'));
+    await tester.pumpAndSettle();
+    final wallpaper = find.text('Ảnh nền cuộc trò chuyện');
+    await tester.tap(wallpaper);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Dùng ảnh nền mặc định'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ChatWallpaperImage), findsNothing);
+    expect(find.text('Tin nhắn mẫu'), findsOneWidget);
+    expect((await SharedPreferences.getInstance()).containsKey(key), isFalse);
+  });
 
   testWidgets('tapping a room code in a message opens the join route', (
     tester,

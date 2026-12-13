@@ -647,17 +647,6 @@ extension _ChatTools on _ChatScreenState {
           MaterialPageRoute<void>(builder: (_) => GroupMembersPage(repo, chat)),
         );
         return;
-      case 'reminders':
-        await openGroupBoard('reminders');
-        return;
-      case 'board':
-        await openGroupBoard();
-        return;
-      case 'poll':
-      case 'note':
-      case 'reminder':
-        await composeTool(key);
-        return;
       case 'clear':
         if (await clearChatHistory(context, repo, chat.id) && mounted) {
           refresh(() {
@@ -1250,7 +1239,6 @@ extension _ChatTools on _ChatScreenState {
                 : const <String, dynamic>{};
             final role = fields(groupMembers[repo.uid])['role'];
             final canManage = role == 'owner' || role == 'deputy';
-            final canCreate = repo.online && (!group || role != null);
 
             Widget tile(
               String key,
@@ -1399,14 +1387,14 @@ extension _ChatTools on _ChatScreenState {
                                   PhosphorIconsRegular.user,
                                   size: 17,
                                 ),
-                                label: const Text('Hồ sơ sinh viên'),
+                                label: const Text('Hồ sơ cá nhân'),
                               ),
                             ],
                           ],
                         ),
                       ),
                     ),
-                    _ConversationInfoSection('Học tập', [
+                    _ConversationInfoSection('Học tập và nội dung đã lưu', [
                       tile(
                         'catchup',
                         PhosphorIconsRegular.sparkle,
@@ -1431,31 +1419,11 @@ extension _ChatTools on _ChatScreenState {
                         'Thẻ tự ôn',
                         highlight: true,
                       ),
-                    ]),
-                    _ConversationInfoSection('Nội dung hội thoại', [
-                      tile(
-                        'board',
-                        PhosphorIconsRegular.squaresFour,
-                        'Bảng tin hội thoại',
-                      ),
                       tile(
                         'marked',
                         PhosphorIconsRegular.star,
                         'Tin nhắn đã đánh dấu',
                       ),
-                      if (canCreate) ...[
-                        tile(
-                          'poll',
-                          PhosphorIconsRegular.chartBar,
-                          'Tạo bình chọn',
-                        ),
-                        tile('note', PhosphorIconsRegular.note, 'Viết ghi chú'),
-                        tile(
-                          'reminder',
-                          PhosphorIconsRegular.alarm,
-                          'Tạo nhắc hẹn',
-                        ),
-                      ],
                     ]),
                     _ConversationInfoSection('Tùy chỉnh', [
                       if (canManage)

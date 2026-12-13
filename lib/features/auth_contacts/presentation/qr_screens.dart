@@ -96,7 +96,7 @@ class _ProfileQrScreenState extends State<ProfileQrScreen> {
           children: [
             const SectionLabel(
               'Kết nối bằng một lần quét',
-              'Bạn học mở Trang chủ, chọn nút Quét QR cạnh nút Cài đặt để xem hồ sơ của bạn.',
+              'Bạn học mở Trang chủ, nhấn nút Quét QR ở góc trên bên phải để xem hồ sơ của bạn.',
             ),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
@@ -118,6 +118,15 @@ class _ProfileQrScreenState extends State<ProfileQrScreen> {
                     profile.displayName,
                     textAlign: TextAlign.center,
                     style: theme.textTheme.titleLarge,
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '@${profile.handle}',
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                      fontWeight: FontWeight.w500,
+                    ),
                   ),
                   if (profile.className.isNotEmpty) ...[
                     const SizedBox(height: 2),
@@ -181,11 +190,11 @@ class _ProfileQrScreenState extends State<ProfileQrScreen> {
               onPressed: () async {
                 await Clipboard.setData(ClipboardData(text: link));
                 if (context.mounted) {
-                  showModuleMessage(context, 'Đã sao chép liên kết hồ sơ.');
+                  showModuleMessage(context, 'Đã sao chép mã hồ sơ.');
                 }
               },
               icon: const Icon(PhosphorIconsRegular.copy, size: 18),
-              label: const Text('Sao chép liên kết hồ sơ'),
+              label: const Text('Sao chép mã hồ sơ'),
             ),
           ],
         ),
@@ -249,6 +258,18 @@ class _ScanProfileScreenState extends State<ScanProfileScreen> {
   }
 
   void _read(String text) => _readCodes([text]);
+
+  void _readPasted(String text) {
+    if (_accepted) return;
+    final uri = Uri.tryParse(text.trim());
+    final uid = uri == null ? null : ProfileShareLink.decode(uri);
+    if (uid == null) {
+      _read(text);
+      return;
+    }
+    _accepted = true;
+    widget.onFound(uid);
+  }
 
   void _readCodes(Iterable<String> values, {String? emptyMessage}) {
     if (_accepted) return;
@@ -384,7 +405,7 @@ class _ScanProfileScreenState extends State<ScanProfileScreen> {
             TextField(
               controller: _input,
               decoration: const InputDecoration(
-                labelText: 'Liên kết hồ sơ',
+                labelText: 'Dán mã hoặc liên kết hồ sơ',
                 prefixIcon: Icon(PhosphorIconsRegular.link, size: 19),
               ),
             ),
@@ -394,17 +415,14 @@ class _ScanProfileScreenState extends State<ScanProfileScreen> {
                 liveRegion: true,
                 child: Padding(
                   padding: const EdgeInsets.only(top: 12),
-                  child: Text(
-                    _error!,
-                    style: TextStyle(color: colors.error),
-                  ),
+                  child: Text(_error!, style: TextStyle(color: colors.error)),
                 ),
               ),
             const SizedBox(height: 16),
             BusyButton(
               busy: _readingImage,
               label: 'Mở hồ sơ',
-              onPressed: () => _read(_input.text),
+              onPressed: () => _readPasted(_input.text),
               icon: PhosphorIconsRegular.magnifyingGlass,
             ),
           ],

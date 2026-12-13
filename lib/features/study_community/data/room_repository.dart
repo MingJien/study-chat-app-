@@ -43,11 +43,13 @@ class RoomRepository extends ChangeNotifier implements StudyCommunityContract {
   String? _activeUserId;
   StreamSubscription<Map<String, Object?>>? _membershipIndexSub;
   StreamSubscription<Map<String, Object?>>? _invitationIndexSub;
+  StreamSubscription<Map<String, Object?>>? _discoverySub;
   final _roomMetadataSubs =
       <String, StreamSubscription<Map<String, Object?>?>>{};
   final _roomMetadata = <String, Map<String, Object?>>{};
   final _indexedMemberships = <String>{};
   final _indexedInvitations = <String>{};
+  final _discoverable = <String>{};
   bool _memberIndexLoaded = false;
   bool _inviteIndexLoaded = false;
   int _sessionEpoch = 0;
@@ -70,6 +72,8 @@ class RoomRepository extends ChangeNotifier implements StudyCommunityContract {
   List<StudyRoom> get rooms => List.unmodifiable(_rooms);
   RoomsLoadStatus get loadStatus => _loadStatus;
   String? get activeUserId => _activeUserId;
+  bool get supportsDiscovery => _remoteGateway is RoomDiscoveryGateway;
+  bool isDiscoverable(String roomId) => _discoverable.contains(roomId);
 
   void _safeNotifyListeners() {
     if (!_disposed) {
@@ -103,6 +107,9 @@ class RoomRepository extends ChangeNotifier implements StudyCommunityContract {
     final invitationSub = _invitationIndexSub;
     _invitationIndexSub = null;
     if (invitationSub != null) unawaited(invitationSub.cancel());
+    final discoverySub = _discoverySub;
+    _discoverySub = null;
+    if (discoverySub != null) unawaited(discoverySub.cancel());
     for (final sub in _roomMetadataSubs.values) {
       unawaited(sub.cancel());
     }
@@ -110,6 +117,7 @@ class RoomRepository extends ChangeNotifier implements StudyCommunityContract {
     _roomMetadata.clear();
     _indexedMemberships.clear();
     _indexedInvitations.clear();
+    _discoverable.clear();
     _memberIndexLoaded = false;
     _inviteIndexLoaded = false;
 
@@ -387,7 +395,8 @@ class RoomRepository extends ChangeNotifier implements StudyCommunityContract {
     final gateway = _remoteGateway;
     final uid = _activeUserId;
     if (gateway == null || uid == null) return;
-    final allowed = {..._indexedMemberships, ..._indexedInvitations};
+    final indexed = {..._indexedMemberships, ..._indexedInvitations};
+    final allowed = {...indexed, ..._discoverable};
     for (final roomId in _roomMetadataSubs.keys.toList()) {
       if (allowed.contains(roomId)) continue;
       unawaited(_roomMetadataSubs.remove(roomId)!.cancel());
@@ -411,7 +420,8 @@ class RoomRepository extends ChangeNotifier implements StudyCommunityContract {
                   _sessionEpoch != epoch ||
                   _activeUserId != uid ||
                   !(_indexedMemberships.contains(roomId) ||
-                      _indexedInvitations.contains(roomId))) {
+                      _indexedInvitations.contains(roomId) ||
+                      _discoverable.contains(roomId))) {
                 return;
               }
               if (raw == null || parseStudyRoomMap(roomId, raw) == null) {
@@ -457,7 +467,12 @@ class RoomRepository extends ChangeNotifier implements StudyCommunityContract {
       ..clear()
       ..addAll(parsed);
 
-    final activeIds = {for (final room in _rooms) room.roomId};
+    final activeIds = {
+      for (final room in _rooms)
+        if (_indexedMemberships.contains(room.roomId) ||
+            _indexedInvitations.contains(room.roomId))
+          room.roomId,
+    };
     final staleOwnMemberIds = _ownMemberSubs.keys
         .where((id) => !activeIds.contains(id))
         .toList();
@@ -507,6 +522,7 @@ class RoomRepository extends ChangeNotifier implements StudyCommunityContract {
     }
 
     for (final room in _rooms) {
+      if (!activeIds.contains(room.roomId)) continue;
       _ensureOwnMemberSubscription(room.roomId);
       _syncMemberSubscriptionForRoom(room.roomId);
       _syncNoticeSubscriptionForRoom(room.roomId);
@@ -566,6 +582,23 @@ class RoomRepository extends ChangeNotifier implements StudyCommunityContract {
 
   bool hasInvitationIndex(String roomId) =>
       _indexedInvitations.contains(roomId);
+
+  Future<void> setDiscoverable(
+    String roomId,
+    bool visible, {
+    required String currentUserId,
+  }) async {
+    _requireSession(currentUserId);
+    final room = _requireRoom(roomId, currentUserId);
+    if (room.ownerId != currentUserId || !supportsDiscovery) {
+      throw const RoomMembershipException(
+        'Chỉ chủ phòng có thể đổi chế độ khám phá.',
+      );
+    }
+    await _remoteGateway!.updateMultiPath({
+      'roomDiscovery/$roomId': visible ? true : null,
+    });
+  }
 
   List<String> get unavailableInvitationCodes => List.unmodifiable(
     _indexedInvitations.where((roomId) => roomOf(roomId) == null),
@@ -1284,6 +1317,28 @@ class RoomRepository extends ChangeNotifier implements StudyCommunityContract {
       _reconcileIndexedRooms();
     }, onError: fail);
 
+    if (gateway is RoomDiscoveryGateway) {
+      final discovery = gateway as RoomDiscoveryGateway;
+      _discoverySub = discovery.watchDiscoverableRooms().listen(
+        (raw) {
+          if (_sessionEpoch != epoch || _activeUserId != uid) return;
+          _discoverable
+            ..clear()
+            ..addAll(
+              raw.entries
+                  .where((entry) => entry.value == true)
+                  .map((entry) => entry.key),
+            );
+          _reconcileIndexedRooms();
+        },
+        onError: (Object _) {
+          if (_sessionEpoch != epoch || _activeUserId != uid) return;
+          _discoverable.clear();
+          _reconcileIndexedRooms();
+        },
+      );
+    }
+
     return initialLoad.future;
   }
 
@@ -1380,6 +1435,8 @@ class RoomRepository extends ChangeNotifier implements StudyCommunityContract {
       },
       'roomMembers/$roomId/$ownerId': {'uid': ownerId, 'role': 'owner'},
       'userRoomMemberships/$ownerId/$roomId': true,
+      if (input.discoverable && supportsDiscovery)
+        'roomDiscovery/$roomId': true,
     });
 
     final fallbackRoom = StudyRoom(

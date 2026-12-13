@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../core/widgets/app_surfaces.dart';
+import '../../../core/widgets/profile_cover.dart';
 import '../domain/contracts.dart';
 import '../domain/models.dart';
 import '../domain/enhancements.dart';
@@ -23,6 +24,7 @@ class ProfileScreen extends StatefulWidget {
     this.onSignOut,
     this.onSettings,
     this.showAccountActions = true,
+    this.wrapOwnHeader,
   });
   final AuthContactsApi api;
   final String uid;
@@ -32,6 +34,7 @@ class ProfileScreen extends StatefulWidget {
   final Future<void> Function()? onSignOut;
   final VoidCallback? onSettings;
   final bool showAccountActions;
+  final Widget Function(Widget child)? wrapOwnHeader;
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
 }
@@ -173,7 +176,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Hồ sơ sinh viên'),
+        title: const Text('Hồ sơ cá nhân'),
         actions: [
           if (widget.onSettings != null)
             IconButton(
@@ -214,7 +217,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   return const StateMessage(
                     icon: PhosphorIconsRegular.userMinus,
                     title: 'Chưa có hồ sơ',
-                    message: 'Sinh viên này chưa hoàn tất thông tin cá nhân.',
+                    message: 'Người này chưa hoàn tất thông tin cá nhân.',
                   );
                 }
                 final own = profile.uid == widget.api.currentUser?.uid;
@@ -224,7 +227,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     _ProfileHeader(
                       profile: profile,
                       api: widget.api,
-                      cardBg: cardBg,
+                      wrap: own ? widget.wrapOwnHeader : null,
                     ),
                     const SizedBox(height: 14),
                     Container(
@@ -269,6 +272,47 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         ],
                       ),
                     ),
+                    if (own && !widget.showAccountActions) ...[
+                      const SizedBox(height: 12),
+                      AppGroupedCard(
+                        dividerIndent: 48,
+                        backgroundColor: cardBg,
+                        children: [
+                          ListTile(
+                            dense: true,
+                            visualDensity: VisualDensity.compact,
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 3,
+                            ),
+                            leading: Icon(
+                              PhosphorIconsRegular.qrCode,
+                              size: 20,
+                              color: colors.onSurfaceVariant,
+                            ),
+                            title: Text(
+                              'Mã QR của tôi',
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                fontSize: 15,
+                              ),
+                            ),
+                            trailing: Icon(
+                              PhosphorIconsRegular.caretRight,
+                              size: 16,
+                              color: colors.onSurfaceVariant,
+                            ),
+                            onTap: () => Navigator.of(context).push<void>(
+                              MaterialPageRoute(
+                                builder: (_) => ProfileQrScreen(
+                                  profile: profile,
+                                  api: widget.api,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                     const SizedBox(height: 20),
                     if (own && widget.showAccountActions) ...[
                       BusyButton(
@@ -366,7 +410,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                       widget.api.signOut)();
                                 } catch (error) {
                                   if (context.mounted) {
-                                    showModuleMessage(context, errorText(error));
+                                    showModuleMessage(
+                                      context,
+                                      errorText(error),
+                                    );
                                   }
                                 } finally {
                                   if (mounted) setState(() => _busy = false);
@@ -432,55 +479,82 @@ class _ProfileScreenState extends State<ProfileScreen> {
 }
 
 class _ProfileHeader extends StatelessWidget {
-  const _ProfileHeader({
-    required this.profile,
-    required this.api,
-    required this.cardBg,
-  });
+  const _ProfileHeader({required this.profile, required this.api, this.wrap});
   final StudentProfile profile;
   final AuthContactsApi api;
-  final Color cardBg;
+  final Widget Function(Widget child)? wrap;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    return Container(
-      key: const ValueKey('profile-header'),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: cardBg,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: colors.outlineVariant),
-      ),
-      child: Row(
-        children: [
-          StudentAvatar(
+    if (wrap != null) {
+      return KeyedSubtree(
+        key: const ValueKey('profile-header'),
+        child: ProfileCover(
+          uid: profile.uid,
+          avatar: StudentAvatar(
             avatarId: profile.avatarId,
             api: api,
             uid: profile.uid,
-            radius: 28,
+            radius: 30,
           ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  profile.displayName,
-                  style: theme.textTheme.titleLarge?.copyWith(fontSize: 20),
+          title: profile.displayName,
+          subtitle: '@${profile.handle}',
+          child: const SizedBox.shrink(),
+        ),
+      );
+    }
+    final cardBg = theme.brightness == Brightness.dark
+        ? colors.surfaceContainerLow
+        : colors.surfaceContainerLowest;
+    return KeyedSubtree(
+      key: const ValueKey('profile-header'),
+      child: Material(
+        color: cardBg,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(color: colors.outlineVariant),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              StudentAvatar(
+                avatarId: profile.avatarId,
+                api: api,
+                uid: profile.uid,
+                radius: 28,
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      profile.displayName,
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w600,
+                        color: colors.onSurface,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '@${profile.handle}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  'Sinh viên',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colors.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -494,16 +568,25 @@ class _InfoRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        AppIconBadge(icon: icon, size: 34, iconSize: 17, radius: 9),
-        const SizedBox(width: 12),
+        Padding(
+          padding: const EdgeInsets.only(top: 2),
+          child: Icon(icon, size: 20, color: colors.onSurfaceVariant),
+        ),
+        const SizedBox(width: 14),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(label, style: theme.textTheme.labelMedium),
+              Text(
+                label,
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
               const SizedBox(height: 2),
               SelectableText(value, style: theme.textTheme.bodyLarge),
             ],
@@ -531,6 +614,7 @@ class EditProfileScreen extends StatefulWidget {
 class _EditProfileScreenState extends State<EditProfileScreen> {
   final _form = GlobalKey<FormState>();
   late final _name = TextEditingController(text: widget.profile.displayName);
+  late final _id = TextEditingController(text: widget.profile.handle);
   late final _className = TextEditingController(text: widget.profile.className);
   late final _bio = TextEditingController(text: widget.profile.bio);
   late String _avatar = widget.profile.avatarId;
@@ -547,6 +631,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   @override
   void dispose() {
     _name.dispose();
+    _id.dispose();
     _className.dispose();
     _bio.dispose();
     super.dispose();
@@ -567,6 +652,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
           className: _className.text,
           bio: _bio.text,
           photoChange: _photoChange,
+          publicId: _id.text.trim() == widget.profile.handle ? null : _id.text,
         ),
       );
       if (mounted) Navigator.of(context).pop();
@@ -666,8 +752,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                                   style: IconButton.styleFrom(
                                     minimumSize: const Size.square(40),
                                     padding: const EdgeInsets.all(8),
-                                    tapTargetSize:
-                                        MaterialTapTargetSize.padded,
+                                    tapTargetSize: MaterialTapTargetSize.padded,
                                     side: BorderSide(color: cardBg, width: 2),
                                   ),
                                   icon: _pickingPhoto
@@ -743,7 +828,25 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                 validator: ProfileValidation.name,
                 textCapitalization: TextCapitalization.words,
                 textInputAction: TextInputAction.next,
-                decoration: const InputDecoration(labelText: 'Họ và tên'),
+                decoration: const InputDecoration(
+                  labelText: 'Tên hiển thị',
+                  helperText: 'Tối đa 3 lần đổi trong 30 ngày.',
+                ),
+              ),
+              const SizedBox(height: 14),
+              TextFormField(
+                controller: _id,
+                enabled: !_busy,
+                autocorrect: false,
+                textInputAction: TextInputAction.next,
+                validator: (value) => value?.trim() == widget.profile.handle
+                    ? null
+                    : ProfileValidation.publicId(value ?? ''),
+                decoration: const InputDecoration(
+                  labelText: 'Username',
+                  prefixText: '@',
+                  helperText: 'Tối đa 2 lần đổi trong 30 ngày.',
+                ),
               ),
               const SizedBox(height: 14),
               TextFormField(
@@ -784,10 +887,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                   liveRegion: true,
                   child: Padding(
                     padding: const EdgeInsets.only(top: 8, bottom: 12),
-                    child: Text(
-                      _error!,
-                      style: TextStyle(color: colors.error),
-                    ),
+                    child: Text(_error!, style: TextStyle(color: colors.error)),
                   ),
                 ),
               const SizedBox(height: 16),
@@ -920,7 +1020,9 @@ class _ContactPreferencePanelState extends State<ContactPreferencePanel> {
                       ),
                     )
                   : null,
-              onPressed: _saving ? null : () => _save(favorite: !value.favorite),
+              onPressed: _saving
+                  ? null
+                  : () => _save(favorite: !value.favorite),
               icon: Icon(
                 value.favorite
                     ? PhosphorIconsFill.star

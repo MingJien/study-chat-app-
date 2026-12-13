@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../core/navigation/app_route_args.dart';
-import '../core/widgets/section_filters.dart';
 import '../features/auth_contacts/auth_contacts.dart';
 import '../features/realtime_chat/presentation/conversations_placeholder.dart';
 import '../features/realtime_chat/presentation/followed_questions.dart';
@@ -75,16 +74,7 @@ class _AppShellState extends State<AppShell> {
   late int _contactsTabIndex;
   bool get _standalone => widget.initialIndex == 1 || widget.initialIndex == 2;
   void _openSection(String route) => Navigator.of(context).pushNamed(route);
-  void _openStudentSearch(AuthContactsApi api) {
-    Navigator.of(context).push<void>(
-      MaterialPageRoute(
-        builder: (_) => SearchStudentsScreen(
-          api: api,
-          onOpenProfile: (uid) => _openProfile(uid: uid),
-        ),
-      ),
-    );
-  }
+  bool _focusFriendSearch = false;
 
   StreamSubscription<List<ChatSummary>>? _conversationsSub;
   Stream<Object?>? _contactRequestsStream;
@@ -344,7 +334,7 @@ class _AppShellState extends State<AppShell> {
         child: ConversationsScreen(
           chatRepo,
           onNew: () =>
-              Navigator.of(context).pushNamed(AppRoutes.contacts, arguments: 1),
+              Navigator.of(context).pushNamed(AppRoutes.contacts, arguments: 0),
         ),
       ),
     );
@@ -361,43 +351,56 @@ class _AppShellState extends State<AppShell> {
         body: SafeArea(
           child: ContactsPage(
             chatRepo,
-            initialTab: (_contactsTabIndex - 1).clamp(0, 2),
+            initialTab: switch (_contactsTabIndex) {
+              2 => 0,
+              3 => 2,
+              _ => 1,
+            },
           ),
         ),
       );
     }
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Bạn học'),
-        actions: [_buildFriendRequestsAction()],
-      ),
+      appBar: AppBar(title: const Text('Bạn học')),
       body: SafeArea(
         child: Column(
           children: [
-            SectionFilters(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-              options: const {
-                0: 'Danh bạ',
-                1: 'Tìm bạn',
-                2: 'Bạn bè',
-                3: 'Lời mời',
+            StreamBuilder<Object?>(
+              stream: _contactRequestsStream,
+              builder: (context, snapshot) {
+                final inviteCount = fields(snapshot.data).values
+                    .where((value) => value == 'received')
+                    .length;
+                return _ContactsTabBar(
+                  selected: _contactsTabIndex,
+                  inviteCount: inviteCount,
+                  onChanged: (index) => setState(() {
+                    _focusFriendSearch = false;
+                    _contactsTabIndex = index;
+                  }),
+                );
               },
-              selected: _contactsTabIndex,
-              onChanged: (index) => setState(() => _contactsTabIndex = index),
             ),
             Expanded(
-              child: _contactsTabIndex == 0
+              child: _contactsTabIndex == 1
                   ? ContactsScreen(
                       api: api,
                       embedded: true,
                       onOpenProfile: (peer) => _openProfile(uid: peer),
-                      onSearch: () => _openStudentSearch(api),
                     )
                   : ContactsPage(
                       chatRepo,
-                      initialTab: _contactsTabIndex - 1,
+                      initialTab: switch (_contactsTabIndex) {
+                        0 => 1,
+                        2 => 0,
+                        _ => 2,
+                      },
                       showTabs: false,
-                      onSearchStudents: () => _openStudentSearch(api),
+                      focusSearch: _focusFriendSearch,
+                      onAddFriend: () => setState(() {
+                        _contactsTabIndex = 2;
+                        _focusFriendSearch = true;
+                      }),
                     ),
             ),
           ],
@@ -568,8 +571,7 @@ class _AppShellState extends State<AppShell> {
                       IconButton(
                         tooltip: 'Đóng thông báo',
                         icon: const Icon(PhosphorIconsRegular.x, size: 18),
-                        onPressed: () =>
-                            setState(() => _incomingBanner = null),
+                        onPressed: () => setState(() => _incomingBanner = null),
                       ),
                     ],
                   ),
@@ -791,6 +793,145 @@ class AppShellDestinationItem extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _ContactsTabBar extends StatelessWidget {
+  const _ContactsTabBar({
+    required this.selected,
+    required this.inviteCount,
+    required this.onChanged,
+  });
+
+  final int selected;
+  final int inviteCount;
+  final ValueChanged<int> onChanged;
+
+  static const _tabs = [
+    (0, 'Bạn bè'),
+    (1, 'Danh bạ'),
+    (2, 'Tìm kiếm'),
+    (3, 'Lời mời'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final bg = theme.brightness == Brightness.dark
+        ? colors.surfaceContainerLow
+        : colors.surfaceContainerLowest;
+    final scaledLabelSize = MediaQuery.textScalerOf(context).scale(13.5);
+
+    Widget buildTab(int index, String label, {required bool compact}) {
+      final isSelected = selected == index;
+      final item = Semantics(
+        selected: isSelected,
+        button: true,
+        label: index == 3 && inviteCount > 0
+            ? '$label · $inviteCount đang chờ'
+            : label,
+        child: InkWell(
+          onTap: () => onChanged(index),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            curve: Curves.easeOutCubic,
+            constraints: const BoxConstraints(minHeight: 44),
+            padding: EdgeInsets.symmetric(horizontal: compact ? 14 : 4),
+            decoration: BoxDecoration(
+              border: Border(
+                bottom: BorderSide(
+                  color: isSelected ? colors.primary : Colors.transparent,
+                  width: 2.5,
+                ),
+              ),
+            ),
+            alignment: Alignment.center,
+            child: ExcludeSemantics(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    label,
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: compact
+                        ? TextOverflow.visible
+                        : TextOverflow.ellipsis,
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      fontSize: 13.5,
+                      color: isSelected
+                          ? colors.primary
+                          : colors.onSurfaceVariant,
+                      fontWeight: isSelected
+                          ? FontWeight.w600
+                          : FontWeight.w500,
+                    ),
+                  ),
+                  if (index == 3 && inviteCount > 0) ...[
+                    const SizedBox(width: 5),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 5,
+                        vertical: 1,
+                      ),
+                      decoration: BoxDecoration(
+                        color: colors.error,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        inviteCount > 99 ? '99+' : '$inviteCount',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          fontSize: 10.5,
+                          color: colors.onError,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      return compact ? item : Expanded(child: item);
+    }
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: bg,
+        border: Border(
+          bottom: BorderSide(
+            color: colors.outlineVariant.withValues(alpha: 0.75),
+          ),
+        ),
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final scrollable =
+              constraints.maxWidth / _tabs.length < 88 || scaledLabelSize > 16;
+          if (scrollable) {
+            return SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: Row(
+                children: [
+                  for (final (index, label) in _tabs)
+                    buildTab(index, label, compact: true),
+                ],
+              ),
+            );
+          }
+          return Row(
+            children: [
+              for (final (index, label) in _tabs)
+                buildTab(index, label, compact: false),
+            ],
+          );
+        },
       ),
     );
   }

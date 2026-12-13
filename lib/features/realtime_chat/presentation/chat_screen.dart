@@ -361,7 +361,7 @@ class _ChatScreenState extends State<ChatScreen> {
     final canvasBg = isDark ? const Color(0xFF0E1412) : const Color(0xFFF3F6F4);
     currentPrefs = prefs;
     final scaffold = Scaffold(
-      backgroundColor: wallpaper == null ? canvasBg : Colors.transparent,
+      backgroundColor: canvasBg,
       appBar: AppBar(
         titleSpacing: 0,
         toolbarHeight: 56,
@@ -516,7 +516,8 @@ class _ChatScreenState extends State<ChatScreen> {
                 ],
               ),
       ),
-      body: SafeArea(
+      body: _ChatCanvas(
+        wallpaper: wallpaper,
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 850),
@@ -1809,7 +1810,6 @@ class _ChatScreenState extends State<ChatScreen> {
         ),
       ),
     );
-    final photo = wallpaper;
     return PopScope(
       canPop: activeTextSelectionMessage == null,
       onPopInvokedWithResult: (didPop, _) {
@@ -1817,14 +1817,26 @@ class _ChatScreenState extends State<ChatScreen> {
           setState(() => activeTextSelectionMessage = null);
         }
       },
-      child: photo == null
-          ? scaffold
-          : Stack(
-              fit: StackFit.expand,
-              children: [ChatWallpaperImage(photo), scaffold],
-            ),
+      child: scaffold,
     );
   }
+}
+
+class _ChatCanvas extends StatelessWidget {
+  const _ChatCanvas({required this.wallpaper, required this.child});
+
+  final Uint8List? wallpaper;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    fit: StackFit.expand,
+    children: [
+      if (wallpaper case final photo?)
+        Positioned.fill(child: ChatWallpaperImage(photo)),
+      SafeArea(child: child),
+    ],
+  );
 }
 
 class MessageBubble extends StatelessWidget {

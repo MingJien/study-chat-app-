@@ -15,12 +15,12 @@ class ContactsScreen extends StatefulWidget {
     super.key,
     required this.api,
     required this.onOpenProfile,
-    required this.onSearch,
+    this.onSearch,
     this.embedded = false,
   });
   final AuthContactsApi api;
   final ValueChanged<String> onOpenProfile;
-  final VoidCallback onSearch;
+  final VoidCallback? onSearch;
   final bool embedded;
   @override
   State<ContactsScreen> createState() => _ContactsScreenState();
@@ -218,10 +218,10 @@ class _ContactsScreenState extends State<ContactsScreen> {
                   Semantics(
                     label: 'Lọc theo lớp',
                     child: Container(
-                      constraints: const BoxConstraints(minHeight: 48),
+                      constraints: const BoxConstraints(minHeight: 38),
                       padding: const EdgeInsets.symmetric(
                         horizontal: 10,
-                        vertical: 8,
+                        vertical: 6,
                       ),
                       decoration: BoxDecoration(
                         color: _classFilter != null
@@ -231,7 +231,7 @@ class _ContactsScreenState extends State<ContactsScreen> {
                         border: Border.all(
                           color: _classFilter != null
                               ? colors.primary.withValues(alpha: 0.45)
-                              : colors.outline,
+                              : colors.outlineVariant,
                         ),
                       ),
                       child: DropdownButtonHideUnderline(
@@ -284,7 +284,8 @@ class _ContactsScreenState extends State<ContactsScreen> {
                   ),
                 if (_extras?.supportsContactPreferences == true)
                   FilterChip(
-                    materialTapTargetSize: MaterialTapTargetSize.padded,
+                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    visualDensity: VisualDensity.compact,
                     label: const Text('Yêu thích'),
                     showCheckmark: false,
                     selected: _favoritesOnly,
@@ -292,17 +293,20 @@ class _ContactsScreenState extends State<ContactsScreen> {
                       _favoritesOnly
                           ? PhosphorIconsFill.star
                           : PhosphorIconsRegular.star,
-                      size: 16,
+                      size: 15,
                       color: _favoritesOnly
                           ? colors.onPrimaryContainer
                           : colors.onSurfaceVariant,
                     ),
                     selectedColor: colors.primaryContainer,
                     backgroundColor: cardBg,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
                     side: BorderSide(
                       color: _favoritesOnly
                           ? colors.primary.withValues(alpha: 0.45)
-                          : colors.outline,
+                          : colors.outlineVariant,
                     ),
                     onSelected: (value) =>
                         setState(() => _favoritesOnly = value),
@@ -319,47 +323,37 @@ class _ContactsScreenState extends State<ContactsScreen> {
                     PopupMenuItem(value: 'az', child: Text('Tên A–Z')),
                     PopupMenuItem(value: 'za', child: Text('Tên Z–A')),
                   ],
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(
-                      minWidth: 48,
-                      minHeight: 48,
+                  child: Container(
+                    constraints: const BoxConstraints(minHeight: 38),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 11,
+                      vertical: 7,
                     ),
-                    child: Center(
-                      widthFactor: 1,
-                      heightFactor: 1,
-                      child: Container(
-                        constraints: const BoxConstraints(minHeight: 38),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 8,
+                    decoration: BoxDecoration(
+                      color: cardBg,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: colors.outlineVariant),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          PhosphorIconsRegular.funnelSimple,
+                          size: 16,
+                          color: colors.onSurfaceVariant,
                         ),
-                        decoration: BoxDecoration(
-                          color: cardBg,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: colors.outline),
+                        const SizedBox(width: 6),
+                        Text(
+                          _sort == 'az'
+                              ? 'Tên A–Z'
+                              : _sort == 'za'
+                              ? 'Tên Z–A'
+                              : 'Sắp xếp',
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: colors.onSurface,
+                          ),
                         ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              PhosphorIconsRegular.funnelSimple,
-                              size: 16,
-                              color: colors.onSurfaceVariant,
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              _sort == 'az'
-                                  ? 'Tên A–Z'
-                                  : _sort == 'za'
-                                  ? 'Tên Z–A'
-                                  : 'Sắp xếp',
-                              style: theme.textTheme.labelMedium?.copyWith(
-                                color: colors.onSurface,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+                      ],
                     ),
                   ),
                 ),
@@ -427,14 +421,17 @@ class _ContactsScreenState extends State<ContactsScreen> {
                     ? 'Tìm và lưu bạn học để dễ dàng kết nối lần sau.'
                     : 'Thử tìm bằng tên hoặc lớp khác.',
                 action:
-                    _filter.isEmpty && !_favoritesOnly && _classFilter == null
+                    _filter.isEmpty &&
+                        !_favoritesOnly &&
+                        _classFilter == null &&
+                        widget.onSearch != null
                     ? FilledButton.icon(
                         onPressed: widget.onSearch,
                         icon: const Icon(
                           PhosphorIconsRegular.magnifyingGlass,
                           size: 18,
                         ),
-                        label: const Text('Tìm sinh viên'),
+                        label: const Text('Tìm kiếm'),
                       )
                     : null,
               )
@@ -470,11 +467,12 @@ class _ContactsScreenState extends State<ContactsScreen> {
         title: const Text('Bạn học'),
         actions: [
           ProfileQrScanButton(onFound: widget.onOpenProfile),
-          IconButton(
-            tooltip: 'Tìm sinh viên',
-            onPressed: widget.onSearch,
-            icon: const Icon(PhosphorIconsRegular.userPlus),
-          ),
+          if (widget.onSearch != null)
+            IconButton(
+              tooltip: 'Tìm kiếm',
+              onPressed: widget.onSearch,
+              icon: const Icon(PhosphorIconsRegular.userPlus),
+            ),
         ],
       ),
       body: body,
@@ -491,6 +489,7 @@ class StudentTile extends StatelessWidget {
     this.favoriteBusy = false,
     this.onToggleFavorite,
     this.api,
+    this.showId = false,
   });
   final StudentProfile profile;
   final VoidCallback onTap;
@@ -498,6 +497,7 @@ class StudentTile extends StatelessWidget {
   final bool favoriteBusy;
   final VoidCallback? onToggleFavorite;
   final AuthContactsApi? api;
+  final bool showId;
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -517,10 +517,14 @@ class StudentTile extends StatelessWidget {
         style: theme.textTheme.titleSmall?.copyWith(fontSize: 15),
       ),
       subtitle: Text(
-        profile.className.isEmpty ? 'Sinh viên' : profile.className,
+        profile.className.isNotEmpty && !showId
+            ? '@${profile.handle} · ${profile.className}'
+            : '@${profile.handle}',
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
-        style: theme.textTheme.bodySmall,
+        style: theme.textTheme.bodySmall?.copyWith(
+          color: colors.onSurfaceVariant,
+        ),
       ),
       trailing: onToggleFavorite == null
           ? Icon(
@@ -622,7 +626,7 @@ class _SearchStudentsScreenState extends State<SearchStudentsScreen> {
         ? colors.surfaceContainerLow
         : colors.surfaceContainerLowest;
     return Scaffold(
-      appBar: AppBar(title: const Text('Tìm sinh viên')),
+      appBar: AppBar(title: const Text('Tìm kiếm')),
       body: ModuleBody(
         child: ListView(
           padding: const EdgeInsets.only(bottom: 32),
@@ -665,7 +669,7 @@ class _SearchStudentsScreenState extends State<SearchStudentsScreen> {
             else if (_error != null)
               StateMessage(
                 icon: PhosphorIconsRegular.magnifyingGlass,
-                title: 'Chưa thể tìm sinh viên',
+                title: 'Chưa thể tìm người dùng',
                 message: errorText(_error),
                 action: OutlinedButton(
                   onPressed: _search,
@@ -682,7 +686,7 @@ class _SearchStudentsScreenState extends State<SearchStudentsScreen> {
                     : 'Mỗi kết nối, một người bạn',
                 message: _searched
                     ? 'Kiểm tra chính tả hoặc dấu tiếng Việt trong họ tên.'
-                    : 'Tìm sinh viên, xem hồ sơ và thêm vào danh bạ của bạn.',
+                    : 'Tìm kiếm, xem hồ sơ và thêm vào danh bạ của bạn.',
               )
             else
               AppGroupedCard(
@@ -693,6 +697,7 @@ class _SearchStudentsScreenState extends State<SearchStudentsScreen> {
                     StudentTile(
                       profile: profile,
                       api: widget.api,
+                      showId: true,
                       onTap: () => widget.onOpenProfile(profile.uid),
                     ),
                 ],

@@ -54,7 +54,7 @@ class _ChatHomeState extends State<ChatHome> {
           if (!s.hasData) return const LinearProgressIndicator();
           if (s.requireData.isEmpty) {
             return const StatePanel(
-              'Tham gia phòng học hoặc nhắn tin với một bạn học để bắt đầu.',
+              'Tham gia phòng hoặc nhắn tin với một bạn học để bắt đầu.',
             );
           }
           return Column(

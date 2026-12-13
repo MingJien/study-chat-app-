@@ -9,7 +9,7 @@ class HomePlaceholder extends StatelessWidget {
   Widget build(BuildContext context) => const FeaturePlaceholder(
     title: 'Không gian học tập',
     owner: 'Thành viên 3 · Study Community & App UI',
-    description: 'Trang chủ tổng hợp phòng học và các cuộc trò chuyện gần đây.',
+    description: 'Trang chủ tổng hợp phòng và các cuộc trò chuyện gần đây.',
   );
 }
 

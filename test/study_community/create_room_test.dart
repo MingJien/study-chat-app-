@@ -16,7 +16,7 @@ void main() {
     addTearDown(repository.dispose);
     await tester.pumpWidget(_previewApp(repository));
     await tester.pumpAndSettle();
-    expect(find.text('Chưa có phòng học'), findsOneWidget);
+    expect(find.text('Chưa có phòng'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Tạo phòng'));
     await tester.pumpAndSettle();
@@ -41,7 +41,7 @@ void main() {
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
     expect(find.text('Cộng đồng'), findsOneWidget);
-    expect(find.text('Chưa có phòng học'), findsNothing);
+    expect(find.text('Chưa có phòng'), findsNothing);
     expect(find.text('Mobile'), findsOneWidget);
 
     await tester.tap(find.text('Mobile'));
@@ -76,7 +76,7 @@ void main() {
     await tester.enterText(fields.at(2), 'c' * 201);
     await tester.pumpAndSettle();
     expect(find.text('Tên phòng tối đa 60 ký tự.'), findsOneWidget);
-    expect(find.text('Môn học tối đa 60 ký tự.'), findsOneWidget);
+    expect(find.text('Lĩnh vực tối đa 60 ký tự.'), findsOneWidget);
     expect(find.text('Mô tả tối đa 200 ký tự.'), findsOneWidget);
 
     final validName = 'e\u0301' * 60;

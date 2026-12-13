@@ -636,7 +636,7 @@ class _ProfileReadyState extends State<_ProfileReady> {
                   ),
                   onSearch: () => showModuleMessage(
                     context,
-                    'Cần kết nối để tìm sinh viên mới.',
+                    'Cần kết nối để tìm người dùng.',
                   ),
                 ),
               ),

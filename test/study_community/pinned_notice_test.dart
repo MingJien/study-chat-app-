@@ -318,7 +318,7 @@ void main() {
       expect(find.byType(PinnedNoticeBanner), findsNothing);
       expect(find.text('Thông báo chỉ dành cho thành viên'), findsNothing);
 
-      await tester.tap(find.text('Tham gia phòng'));
+      await tester.tap(find.text('Gửi yêu cầu tham gia'));
       await tester.pumpAndSettle();
       expect(find.byType(PinnedNoticeBanner), findsNothing);
       expect(find.text('Chờ duyệt'), findsOneWidget);

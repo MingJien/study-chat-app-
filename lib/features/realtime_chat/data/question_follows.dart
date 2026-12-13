@@ -90,7 +90,7 @@ extension QuestionFollows on ChatRepository {
             ? Stream<ChatSummary?>.value(null)
             : value('rooms/$cid/roomName').map(
                 (name) =>
-                    ChatSummary(id: cid, title: name as String? ?? 'Phòng học'),
+                    ChatSummary(id: cid, title: name as String? ?? 'Phòng'),
               ),
       );
     } else {

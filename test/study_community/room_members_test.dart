@@ -238,7 +238,7 @@ void main() {
       // Flow 1: RoomsScreen -> RoomDetailScreen -> RoomMembersScreen
       await tester.tap(find.text('Lập trình Mobile'));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(OutlinedButton, 'Xem thành viên'));
+      await tester.tap(find.text('Xem thành viên'));
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('Trần Minh'));
@@ -261,7 +261,7 @@ void main() {
       await tester.tap(find.widgetWithText(FilledButton, 'Tạo phòng'));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.widgetWithText(OutlinedButton, 'Xem thành viên'));
+      await tester.tap(find.text('Xem thành viên'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Nguyễn An (Bạn)'));
       await tester.pumpAndSettle();

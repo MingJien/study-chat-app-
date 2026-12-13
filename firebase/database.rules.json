@@ -5,7 +5,7 @@
     "profiles": {
       "$uid": {
         ".write": "auth != null && auth.uid == $uid && newData.exists()",
-        ".validate": "newData.hasChildren(['uid','displayName']) && newData.child('uid').val() == $uid && newData.child('displayName').isString() && newData.child('displayName').val().replace(' ', '').replace('\\t', '').replace('\\n', '').replace('\\u000b', '').replace('\\f', '').replace('\\r', '').replace('\\u00a0', '').replace('\\u1680', '').replace('\\u2000', '').replace('\\u2001', '').replace('\\u2002', '').replace('\\u2003', '').replace('\\u2004', '').replace('\\u2005', '').replace('\\u2006', '').replace('\\u2007', '').replace('\\u2008', '').replace('\\u2009', '').replace('\\u200a', '').replace('\\u2028', '').replace('\\u2029', '').replace('\\u202f', '').replace('\\u205f', '').replace('\\u3000', '').replace('\\ufeff', '').length > 0 && newData.child('displayName').val().length <= 50 && (!newData.parent().parent().child('publicProfiles').child($uid).exists() || (newData.child('uid').val() == newData.parent().parent().child('publicProfiles').child($uid).child('uid').val() && newData.child('displayName').val() == newData.parent().parent().child('publicProfiles').child($uid).child('displayName').val() && newData.child('avatarId').val() == newData.parent().parent().child('publicProfiles').child($uid).child('avatarId').val() && newData.child('className').val() == newData.parent().parent().child('publicProfiles').child($uid).child('className').val()))",
+        ".validate": "newData.hasChildren(['uid','displayName']) && newData.child('uid').val() == $uid && newData.child('displayName').isString() && newData.child('displayName').val().replace(' ', '').replace('\\t', '').replace('\\n', '').replace('\\u000b', '').replace('\\f', '').replace('\\r', '').replace('\\u00a0', '').replace('\\u1680', '').replace('\\u2000', '').replace('\\u2001', '').replace('\\u2002', '').replace('\\u2003', '').replace('\\u2004', '').replace('\\u2005', '').replace('\\u2006', '').replace('\\u2007', '').replace('\\u2008', '').replace('\\u2009', '').replace('\\u200a', '').replace('\\u2028', '').replace('\\u2029', '').replace('\\u202f', '').replace('\\u205f', '').replace('\\u3000', '').replace('\\ufeff', '').length > 0 && newData.child('displayName').val().length <= 50 && (!newData.parent().parent().child('publicProfiles').child($uid).exists() || (newData.child('uid').val() == newData.parent().parent().child('publicProfiles').child($uid).child('uid').val() && newData.child('displayName').val() == newData.parent().parent().child('publicProfiles').child($uid).child('displayName').val() && newData.child('avatarId').val() == newData.parent().parent().child('publicProfiles').child($uid).child('avatarId').val() && newData.child('className').val() == newData.parent().parent().child('publicProfiles').child($uid).child('className').val() && newData.child('publicId').val() == newData.parent().parent().child('publicProfiles').child($uid).child('publicId').val())) && (!newData.child('publicId').exists() || (newData.parent().parent().child('publicProfiles').child($uid).child('publicId').val() == newData.child('publicId').val() && newData.parent().parent().child('profileIds').child(newData.child('publicId').val()).val() == $uid)) && (!data.child('publicId').exists() || (newData.child('publicId').exists() && (newData.child('publicId').val() == data.child('publicId').val() || !newData.parent().parent().child('profileIds').child(data.child('publicId').val()).exists()))) && ((!data.exists() || newData.child('displayName').val() == data.child('displayName').val()) && newData.child('identityChanges/name/latest').val() == data.child('identityChanges/name/latest').val() && newData.child('identityChanges/name/previous').val() == data.child('identityChanges/name/previous').val() && newData.child('identityChanges/name/oldest').val() == data.child('identityChanges/name/oldest').val() || (data.exists() && newData.child('displayName').val() != data.child('displayName').val() && newData.child('identityChanges/name').hasChildren(['latest','previous','oldest']) && newData.child('identityChanges/name/latest').val() == now && (!data.child('identityChanges/name/oldest').exists() || data.child('identityChanges/name/oldest').val() <= now - 2592000000) && ((data.child('identityChanges/name/latest').exists() && newData.child('identityChanges/name/previous').val() == data.child('identityChanges/name/latest').val()) || (!data.child('identityChanges/name/latest').exists() && newData.child('identityChanges/name/previous').val() == 0)) && ((data.child('identityChanges/name/previous').exists() && newData.child('identityChanges/name/oldest').val() == data.child('identityChanges/name/previous').val()) || (!data.child('identityChanges/name/previous').exists() && newData.child('identityChanges/name/oldest').val() == 0)))) && ((newData.child('publicId').val() == data.child('publicId').val()) && newData.child('identityChanges/id/latest').val() == data.child('identityChanges/id/latest').val() && newData.child('identityChanges/id/previous').val() == data.child('identityChanges/id/previous').val() || (newData.child('publicId').val() != data.child('publicId').val() && newData.child('identityChanges/id').hasChildren(['latest','previous']) && newData.child('identityChanges/id/latest').val() == now && (!data.child('identityChanges/id/previous').exists() || data.child('identityChanges/id/previous').val() <= now - 2592000000) && ((data.child('identityChanges/id/latest').exists() && newData.child('identityChanges/id/previous').val() == data.child('identityChanges/id/latest').val()) || (!data.child('identityChanges/id/latest').exists() && newData.child('identityChanges/id/previous').val() == 0))))",
         "uid": {
           ".validate": "newData.val() == $uid"
         },
@@ -27,20 +27,57 @@
         "description": {
           ".validate": "newData.isString() && newData.val().length <= 100"
         },
+        ".read": "auth != null && auth.uid == $uid",
+        "publicId": {
+          ".validate": "newData.isString() && newData.val().matches(/^[a-z0-9_]{4,24}$/) && !newData.val().beginsWith('id_')"
+        },
+        "identityChanges": {
+          "name": {
+            "latest": {
+              ".validate": "newData.isNumber()"
+            },
+            "previous": {
+              ".validate": "newData.isNumber()"
+            },
+            "oldest": {
+              ".validate": "newData.isNumber()"
+            },
+            "$other": {
+              ".validate": false
+            },
+            ".validate": "newData.hasChildren(['latest','previous','oldest'])"
+          },
+          "id": {
+            "latest": {
+              ".validate": "newData.isNumber()"
+            },
+            "previous": {
+              ".validate": "newData.isNumber()"
+            },
+            "$other": {
+              ".validate": false
+            },
+            ".validate": "newData.hasChildren(['latest','previous'])"
+          },
+          "$other": {
+            ".validate": false
+          },
+          ".validate": "newData.hasChild('name') || newData.hasChild('id')"
+        },
         "$other": {
           ".validate": false
-        },
-        ".read": "auth != null && auth.uid == $uid"
+        }
       }
     },
     "publicProfiles": {
       ".read": "auth != null",
       ".indexOn": [
-        "displayName"
+        "displayName",
+        "publicId"
       ],
       "$uid": {
         ".write": "auth != null && auth.uid == $uid && newData.exists()",
-        ".validate": "newData.hasChildren(['uid','displayName']) && newData.parent().parent().child('profiles').child($uid).exists() && newData.child('uid').val() == newData.parent().parent().child('profiles').child($uid).child('uid').val() && newData.child('displayName').val() == newData.parent().parent().child('profiles').child($uid).child('displayName').val() && newData.child('avatarId').val() == newData.parent().parent().child('profiles').child($uid).child('avatarId').val() && newData.child('className').val() == newData.parent().parent().child('profiles').child($uid).child('className').val()",
+        ".validate": "newData.hasChildren(['uid','displayName']) && newData.parent().parent().child('profiles').child($uid).exists() && newData.child('uid').val() == newData.parent().parent().child('profiles').child($uid).child('uid').val() && newData.child('displayName').val() == newData.parent().parent().child('profiles').child($uid).child('displayName').val() && newData.child('avatarId').val() == newData.parent().parent().child('profiles').child($uid).child('avatarId').val() && newData.child('className').val() == newData.parent().parent().child('profiles').child($uid).child('className').val() && newData.child('publicId').val() == newData.parent().parent().child('profiles').child($uid).child('publicId').val()",
         "uid": {
           ".validate": "newData.val() == $uid"
         },
@@ -53,9 +90,19 @@
         "className": {
           ".validate": "newData.isString() && newData.val().length <= 50"
         },
+        "publicId": {
+          ".validate": "newData.isString() && newData.val().matches(/^[a-z0-9_]{4,24}$/) && !newData.val().beginsWith('id_')"
+        },
         "$other": {
           ".validate": false
         }
+      }
+    },
+    "profileIds": {
+      "$id": {
+        ".read": "auth != null",
+        ".write": "auth != null && ((!data.exists() && newData.val() == auth.uid && newData.parent().parent().child('profiles').child(auth.uid).child('publicId').val() == $id) || (data.val() == auth.uid && !newData.exists() && newData.parent().parent().child('profiles').child(auth.uid).child('publicId').val() != $id))",
+        ".validate": "$id.matches(/^[a-z0-9_]{4,24}$/) && !$id.beginsWith('id_')"
       }
     },
     "userContacts": {
@@ -96,7 +143,7 @@
     "rooms": {
       ".read": false,
       "$roomId": {
-        ".write": "(auth != null && !data.exists() && $roomId.beginsWith('room_') && newData.child('ownerId').val() == auth.uid && newData.parent().parent().child('roomMembers').child($roomId).child(auth.uid).child('role').val() == 'owner' && !root.child('disbandedRooms').child($roomId).exists()) || (auth != null && root.child('rooms').child($roomId).child('ownerId').val() == auth.uid && !newData.exists() && newData.parent().parent().child('disbandedRooms').child($roomId).val() == true && !newData.parent().parent().child('roomMembers').child($roomId).exists() && !newData.parent().parent().child('roomInvitations').child($roomId).exists() && !newData.parent().parent().child('roomJoinRequests').child($roomId).exists())",
+        ".write": "(auth != null && !data.exists() && $roomId.beginsWith('room_') && newData.child('ownerId').val() == auth.uid && newData.parent().parent().child('roomMembers').child($roomId).child(auth.uid).child('role').val() == 'owner' && !root.child('disbandedRooms').child($roomId).exists()) || (auth != null && root.child('rooms').child($roomId).child('ownerId').val() == auth.uid && !newData.exists() && newData.parent().parent().child('disbandedRooms').child($roomId).val() == true && !newData.parent().parent().child('roomMembers').child($roomId).exists() && !newData.parent().parent().child('roomInvitations').child($roomId).exists() && !newData.parent().parent().child('roomJoinRequests').child($roomId).exists() && !newData.parent().parent().child('roomDiscovery').child($roomId).exists())",
         ".validate": "newData.hasChildren(['roomId','roomName','subject','ownerId','createdAt']) && newData.child('roomId').val() == $roomId && newData.child('roomName').isString() && newData.child('roomName').val().length > 0 && newData.child('roomName').val().length <= 60 && (data.exists() || newData.child('createdAt').val() == now)",
         "subject": {
           ".validate": "newData.isString() && newData.val().length <= 60"
@@ -120,7 +167,14 @@
         "$other": {
           ".validate": false
         },
-        ".read": "auth != null && (root.child('roomMembers').child($roomId).child(auth.uid).exists() || (root.child('roomInvitations').child($roomId).child(auth.uid).exists() && root.child('roomMembers').child($roomId).child(root.child('roomInvitations').child($roomId).child(auth.uid).child('inviterId').val()).exists()))"
+        ".read": "auth != null && (root.child('roomDiscovery').child($roomId).val() == true || root.child('roomMembers').child($roomId).child(auth.uid).exists() || (root.child('roomInvitations').child($roomId).child(auth.uid).exists() && root.child('roomMembers').child($roomId).child(root.child('roomInvitations').child($roomId).child(auth.uid).child('inviterId').val()).exists()))"
+      }
+    },
+    "roomDiscovery": {
+      ".read": "auth != null",
+      "$roomId": {
+        ".write": "auth != null && ((newData.val() == true && newData.parent().parent().child('rooms').child($roomId).child('ownerId').val() == auth.uid) || (!newData.exists() && root.child('rooms').child($roomId).child('ownerId').val() == auth.uid))",
+        ".validate": "newData.val() == true"
       }
     },
     "roomMembers": {

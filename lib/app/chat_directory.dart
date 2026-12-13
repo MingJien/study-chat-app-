@@ -7,6 +7,7 @@ import 'contacts.dart';
 import 'profile_editor.dart';
 
 import '../core/widgets/app_surfaces.dart';
+import '../features/auth_contacts/domain/models.dart';
 import '../features/realtime_chat/data/chat_repository.dart';
 import '../features/realtime_chat/domain/chat.dart';
 import '../features/realtime_chat/presentation/chat_widgets.dart';
@@ -59,10 +60,12 @@ class ChatDirectory extends StatefulWidget {
     super.key,
     required this.rooms,
     this.showTitle = true,
+    this.autofocus = false,
   });
   final ChatRepository repo;
   final bool rooms;
   final bool showTitle;
+  final bool autofocus;
   @override
   State<ChatDirectory> createState() => _ChatDirectoryState();
 }
@@ -108,7 +111,7 @@ class _ChatDirectoryState extends State<ChatDirectory> {
   }
 
   Future<void> createRoom() async {
-    final name = await askText(context, 'Tên phòng học', 60);
+    final name = await askText(context, 'Tên phòng', 60);
     if (name == null || name.isEmpty || !mounted) return;
     final r = widget.repo, id = 'room_${r.db.ref('rooms').push().key}';
     await r.rest.request(
@@ -122,6 +125,8 @@ class _ChatDirectoryState extends State<ChatDirectory> {
   @override
   Widget build(BuildContext context) {
     final repo = widget.repo;
+    final term = search.toLowerCase();
+    final codeUid = inviteUid(search);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -132,7 +137,7 @@ class _ChatDirectoryState extends State<ChatDirectory> {
               children: [
                 Expanded(
                   child: Text(
-                    widget.rooms ? 'Phòng học' : 'Bạn học',
+                    widget.rooms ? 'Phòng' : 'Bạn học',
                     style: Theme.of(context).textTheme.headlineMedium
                         ?.copyWith(fontWeight: FontWeight.bold),
                   ),
@@ -173,22 +178,26 @@ class _ChatDirectoryState extends State<ChatDirectory> {
             ),
           ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
+          padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
           child: TextField(
+            autofocus: widget.autofocus,
+            autocorrect: widget.rooms,
             decoration: InputDecoration(
-              labelText: widget.rooms ? 'Tìm phòng học' : 'Tìm sinh viên',
+              labelText: widget.rooms
+                  ? 'Tìm phòng'
+                  : 'Nhập tên, @username hoặc mã hồ sơ',
               prefixIcon: const Icon(
                 PhosphorIconsRegular.magnifyingGlass,
                 size: 19,
               ),
             ),
-            onChanged: (v) => setState(() => search = v.trim().toLowerCase()),
+            onChanged: (v) => setState(() => search = v.trim()),
           ),
         ),
         Expanded(
           child: !widget.rooms && search.isEmpty
               ? const StatePanel(
-                  'Nhập tên hoặc lớp để tìm bạn học.',
+                  'Nhập tên hiển thị, @username hoặc mã hồ sơ để tìm và gửi lời mời kết bạn.',
                   icon: PhosphorIconsRegular.magnifyingGlass,
                 )
               : StreamBuilder(
@@ -204,19 +213,25 @@ class _ChatDirectoryState extends State<ChatDirectory> {
                       if (widget.rooms) {
                         return (row['roomName'] as String? ?? '')
                             .toLowerCase()
-                            .contains(search);
+                            .contains(term);
                       }
                       final name = (row['displayName'] as String? ?? '')
                           .toLowerCase();
                       final className = (row['className'] as String? ?? '')
                           .toLowerCase();
-                      return name.contains(search) ||
-                          className.contains(search);
+                      final handle = row['publicId'] as String?;
+                      final idQuery = search.replaceFirst(RegExp(r'^@'), '');
+                      return e.key == codeUid ||
+                          (handle == null
+                              ? defaultProfileId(e.key) == idQuery
+                              : handle == idQuery.toLowerCase()) ||
+                          name.contains(term) ||
+                          className.contains(term);
                     }).toList();
                     if (list.isEmpty) {
                       return StatePanel(
                         widget.rooms
-                            ? 'Chưa tìm thấy phòng học.'
+                            ? 'Chưa tìm thấy phòng.'
                             : 'Chưa tìm thấy bạn học phù hợp.',
                         icon: widget.rooms
                             ? PhosphorIconsRegular.graduationCap
@@ -265,8 +280,7 @@ class _ChatDirectoryState extends State<ChatDirectory> {
                                             overflow: TextOverflow.ellipsis,
                                           ),
                                           subtitle: Text(
-                                            d['className'] as String? ??
-                                                'Sinh viên',
+                                            '@${d['publicId'] as String? ?? defaultProfileId(id)}',
                                             maxLines: 2,
                                             overflow: TextOverflow.ellipsis,
                                           ),
@@ -276,9 +290,9 @@ class _ChatDirectoryState extends State<ChatDirectory> {
                                                   icon: Icon(
                                                     PhosphorIconsRegular
                                                         .chatCircle,
-                                                    color: Theme.of(
-                                                      context,
-                                                    ).colorScheme.primary,
+                                                    color: Theme.of(context)
+                                                        .colorScheme
+                                                        .primary,
                                                     size: 20,
                                                   ),
                                                   onPressed: () =>
@@ -489,7 +503,7 @@ class _PublicProfileState extends State<PublicProfile> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Hồ sơ sinh viên')),
+    appBar: AppBar(title: const Text('Hồ sơ cá nhân')),
     body: StreamBuilder(
       stream: profile,
       builder: (_, s) {
@@ -515,6 +529,9 @@ class _PublicProfileState extends State<PublicProfile> {
                 ),
                 const SizedBox(height: 12),
                 Text(name, style: Theme.of(context).textTheme.headlineSmall),
+                Text(
+                  '@${p['publicId'] as String? ?? defaultProfileId(widget.uid)}',
+                ),
                 for (final detail in visibleProfileDetails(
                   p,
                   owner: widget.uid == widget.repo.uid,

@@ -369,7 +369,7 @@ class ChatArgs {
 }
 
 class ChatWallpaperImage extends StatelessWidget {
-  const ChatWallpaperImage(this.bytes, {super.key, this.scrimOpacity = 0.76});
+  const ChatWallpaperImage(this.bytes, {super.key, this.scrimOpacity = 0.42});
   final Uint8List bytes;
   final double scrimOpacity;
 

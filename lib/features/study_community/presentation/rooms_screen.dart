@@ -107,229 +107,288 @@ class _RoomsScreenState extends State<RoomsScreen> {
                 widget.currentUserId,
               );
               final hasInvitation = widget.repository.hasInvitationIndex(code);
-              return AlertDialog(
-                title: const Text('Gửi yêu cầu bằng mã phòng'),
-                content: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      TextField(
-                        controller: controller,
-                        autocorrect: false,
-                        onChanged: (_) {
-                          if (trackedCode != null &&
-                              trackedCode != controller.text.trim()) {
-                            widget.repository.stopTrackingCodeRequest(
-                              trackedCode!,
-                            );
-                            trackedCode = null;
-                          }
-                          setDialogState(() {});
-                        },
-                        decoration: const InputDecoration(
-                          labelText: 'Mã phòng',
-                          hintText: 'room_...',
-                          prefixIcon: Icon(PhosphorIconsRegular.key, size: 18),
+              Future<void> submitRequest() async {
+                if (busy) return;
+                busy = true;
+                setDialogState(() {});
+                try {
+                  await widget.repository.requestRoomByCode(
+                    code,
+                    currentUserId: widget.currentUserId,
+                  );
+                  if (!dialogContext.mounted || !mounted) {
+                    return;
+                  }
+                  widget.repository.trackCodeRequest(
+                    code,
+                    currentUserId: widget.currentUserId,
+                  );
+                  trackedCode = code;
+                  setDialogState(() {});
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text(
+                        'Đã gửi yêu cầu. Nếu mã hợp lệ, chủ phòng sẽ xem xét.',
+                      ),
+                    ),
+                  );
+                } catch (_) {
+                  if (dialogContext.mounted) {
+                    ScaffoldMessenger.of(dialogContext).showSnackBar(
+                      const SnackBar(
+                        content: Text(
+                          'Không thể gửi yêu cầu. Vui lòng kiểm tra mã và thử lại.',
                         ),
                       ),
-                      if (pending) ...[
+                    );
+                  }
+                } finally {
+                  busy = false;
+                  if (dialogContext.mounted) {
+                    setDialogState(() {});
+                  }
+                }
+              }
+
+              return AlertDialog(
+                insetPadding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 24,
+                ),
+                contentPadding: const EdgeInsets.fromLTRB(20, 14, 20, 16),
+                backgroundColor: colors.surfaceContainerLowest,
+                surfaceTintColor: Colors.transparent,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                title: Text(
+                  'Gửi yêu cầu bằng mã phòng',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                content: SizedBox(
+                  width: 440,
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          'Nhập mã phòng do chủ phòng chia sẻ để gửi yêu cầu tham gia.',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
                         const SizedBox(height: 12),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 8,
-                          ),
-                          decoration: BoxDecoration(
-                            color: colors.primaryContainer.withValues(
-                              alpha: 0.5,
+                        TextField(
+                          controller: controller,
+                          autocorrect: false,
+                          onSubmitted: (_) => submitRequest(),
+                          onChanged: (_) {
+                            if (trackedCode != null &&
+                                trackedCode != controller.text.trim()) {
+                              widget.repository.stopTrackingCodeRequest(
+                                trackedCode!,
+                              );
+                              trackedCode = null;
+                            }
+                            setDialogState(() {});
+                          },
+                          decoration: const InputDecoration(
+                            labelText: 'Mã phòng',
+                            hintText: 'room_...',
+                            prefixIcon: Icon(
+                              PhosphorIconsRegular.key,
+                              size: 18,
                             ),
-                            borderRadius: BorderRadius.circular(10),
                           ),
-                          child: Row(
-                            children: [
-                              Icon(
-                                PhosphorIconsRegular.hourglassHigh,
-                                size: 16,
-                                color: colors.primary,
+                        ),
+                        const SizedBox(height: 4),
+                        Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: TextButton.icon(
+                            style: TextButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 6,
                               ),
-                              const SizedBox(width: 8),
-                              Flexible(
-                                child: Text(
-                                  'Chờ duyệt',
-                                  style: theme.textTheme.labelMedium?.copyWith(
-                                    color: colors.primary,
-                                    fontWeight: FontWeight.w600,
+                              minimumSize: const Size(0, 38),
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            onPressed: busy
+                                ? null
+                                : () async {
+                                    busy = true;
+                                    setDialogState(() {});
+                                    try {
+                                      await widget.repository
+                                          .refreshCodeRequestStatus(
+                                            code,
+                                            currentUserId: widget.currentUserId,
+                                          );
+                                      trackedCode = code;
+                                    } catch (_) {
+                                      if (dialogContext.mounted) {
+                                        ScaffoldMessenger.of(
+                                          dialogContext,
+                                        ).showSnackBar(
+                                          const SnackBar(
+                                            content: Text(
+                                              'Không thể kiểm tra yêu cầu. Vui lòng thử lại.',
+                                            ),
+                                          ),
+                                        );
+                                      }
+                                    } finally {
+                                      busy = false;
+                                      if (dialogContext.mounted) {
+                                        setDialogState(() {});
+                                      }
+                                    }
+                                  },
+                            icon: const Icon(
+                              PhosphorIconsRegular.arrowsClockwise,
+                              size: 16,
+                            ),
+                            label: const Text('Kiểm tra trạng thái'),
+                          ),
+                        ),
+                        if (pending) ...[
+                          const SizedBox(height: 12),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
+                            decoration: BoxDecoration(
+                              color: colors.primaryContainer.withValues(
+                                alpha: 0.5,
+                              ),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  PhosphorIconsRegular.hourglassHigh,
+                                  size: 16,
+                                  color: colors.primary,
+                                ),
+                                const SizedBox(width: 8),
+                                Flexible(
+                                  child: Text(
+                                    'Chờ duyệt',
+                                    style: theme.textTheme.labelMedium
+                                        ?.copyWith(
+                                          color: colors.primary,
+                                          fontWeight: FontWeight.w600,
+                                        ),
                                   ),
                                 ),
-                              ),
+                              ],
+                            ),
+                          ),
+                        ],
+                        if (hasInvitation || pending) ...[
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 6,
+                            children: [
+                              if (hasInvitation)
+                                TextButton(
+                                  onPressed: busy
+                                      ? null
+                                      : () async {
+                                          busy = true;
+                                          setDialogState(() {});
+                                          try {
+                                            await widget.repository
+                                                .declineRoomInvitation(
+                                                  code,
+                                                  currentUserId:
+                                                      widget.currentUserId,
+                                                );
+                                          } catch (_) {
+                                            if (dialogContext.mounted) {
+                                              ScaffoldMessenger.of(
+                                                dialogContext,
+                                              ).showSnackBar(
+                                                const SnackBar(
+                                                  content: Text(
+                                                    'Không thể cập nhật lời mời. Vui lòng thử lại.',
+                                                  ),
+                                                ),
+                                              );
+                                            }
+                                          } finally {
+                                            busy = false;
+                                            if (dialogContext.mounted) {
+                                              setDialogState(() {});
+                                            }
+                                          }
+                                        },
+                                  child: const Text('Từ chối lời mời'),
+                                ),
+                              if (pending)
+                                TextButton(
+                                  style: TextButton.styleFrom(
+                                    foregroundColor: colors.error,
+                                  ),
+                                  onPressed: busy
+                                      ? null
+                                      : () async {
+                                          busy = true;
+                                          setDialogState(() {});
+                                          try {
+                                            await widget.repository
+                                                .cancelJoinRequest(
+                                                  code,
+                                                  currentUserId:
+                                                      widget.currentUserId,
+                                                );
+                                            if (dialogContext.mounted) {
+                                              setDialogState(() {});
+                                            }
+                                          } catch (_) {
+                                            if (dialogContext.mounted) {
+                                              ScaffoldMessenger.of(
+                                                dialogContext,
+                                              ).showSnackBar(
+                                                const SnackBar(
+                                                  content: Text(
+                                                    'Không thể cập nhật yêu cầu. Vui lòng thử lại.',
+                                                  ),
+                                                ),
+                                              );
+                                            }
+                                          } finally {
+                                            busy = false;
+                                            if (dialogContext.mounted) {
+                                              setDialogState(() {});
+                                            }
+                                          }
+                                        },
+                                  child: const Text('Hủy yêu cầu'),
+                                ),
                             ],
                           ),
-                        ),
+                        ],
                       ],
-                      if (hasInvitation || pending) ...[
-                        const SizedBox(height: 10),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 6,
-                          children: [
-                            if (hasInvitation)
-                              TextButton(
-                                onPressed: busy
-                                    ? null
-                                    : () async {
-                                        busy = true;
-                                        setDialogState(() {});
-                                        try {
-                                          await widget.repository
-                                              .declineRoomInvitation(
-                                                code,
-                                                currentUserId:
-                                                    widget.currentUserId,
-                                              );
-                                        } catch (_) {
-                                          if (dialogContext.mounted) {
-                                            ScaffoldMessenger.of(
-                                              dialogContext,
-                                            ).showSnackBar(
-                                              const SnackBar(
-                                                content: Text(
-                                                  'Không thể cập nhật lời mời. Vui lòng thử lại.',
-                                                ),
-                                              ),
-                                            );
-                                          }
-                                        } finally {
-                                          busy = false;
-                                          if (dialogContext.mounted) {
-                                            setDialogState(() {});
-                                          }
-                                        }
-                                      },
-                                child: const Text('Từ chối lời mời'),
-                              ),
-                            if (pending)
-                              TextButton(
-                                style: TextButton.styleFrom(
-                                  foregroundColor: colors.error,
-                                ),
-                                onPressed: busy
-                                    ? null
-                                    : () async {
-                                        busy = true;
-                                        setDialogState(() {});
-                                        try {
-                                          await widget.repository
-                                              .cancelJoinRequest(
-                                                code,
-                                                currentUserId:
-                                                    widget.currentUserId,
-                                              );
-                                          if (dialogContext.mounted) {
-                                            setDialogState(() {});
-                                          }
-                                        } catch (_) {
-                                          if (dialogContext.mounted) {
-                                            ScaffoldMessenger.of(
-                                              dialogContext,
-                                            ).showSnackBar(
-                                              const SnackBar(
-                                                content: Text(
-                                                  'Không thể cập nhật yêu cầu. Vui lòng thử lại.',
-                                                ),
-                                              ),
-                                            );
-                                          }
-                                        } finally {
-                                          busy = false;
-                                          if (dialogContext.mounted) {
-                                            setDialogState(() {});
-                                          }
-                                        }
-                                      },
-                                child: const Text('Hủy yêu cầu'),
-                              ),
-                          ],
-                        ),
-                      ],
-                    ],
+                    ),
                   ),
                 ),
                 actions: [
                   TextButton(
                     onPressed: () => Navigator.pop(dialogContext),
-                    child: const Text('Hủy'),
-                  ),
-                  TextButton(
-                    onPressed: busy
-                        ? null
-                        : () async {
-                            busy = true;
-                            setDialogState(() {});
-                            try {
-                              await widget.repository.refreshCodeRequestStatus(
-                                code,
-                                currentUserId: widget.currentUserId,
-                              );
-                              trackedCode = code;
-                            } catch (_) {
-                              if (dialogContext.mounted) {
-                                ScaffoldMessenger.of(dialogContext).showSnackBar(
-                                  const SnackBar(
-                                    content: Text(
-                                      'Không thể kiểm tra yêu cầu. Vui lòng thử lại.',
-                                    ),
-                                  ),
-                                );
-                              }
-                            } finally {
-                              busy = false;
-                              if (dialogContext.mounted) setDialogState(() {});
-                            }
-                          },
-                    child: const Text('Kiểm tra'),
+                    child: const Text('Đóng'),
                   ),
                   FilledButton(
-                    onPressed: busy
-                        ? null
-                        : () async {
-                            if (busy) return;
-                            busy = true;
-                            setDialogState(() {});
-                            try {
-                              await widget.repository.requestRoomByCode(
-                                code,
-                                currentUserId: widget.currentUserId,
-                              );
-                              if (!dialogContext.mounted || !mounted) return;
-                              widget.repository.trackCodeRequest(
-                                code,
-                                currentUserId: widget.currentUserId,
-                              );
-                              trackedCode = code;
-                              setDialogState(() {});
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text(
-                                    'Đã gửi yêu cầu. Nếu mã hợp lệ, chủ phòng sẽ xem xét.',
-                                  ),
-                                ),
-                              );
-                            } catch (_) {
-                              if (dialogContext.mounted) {
-                                ScaffoldMessenger.of(dialogContext).showSnackBar(
-                                  const SnackBar(
-                                    content: Text(
-                                      'Không thể gửi yêu cầu. Vui lòng kiểm tra mã và thử lại.',
-                                    ),
-                                  ),
-                                );
-                              }
-                            } finally {
-                              busy = false;
-                              if (dialogContext.mounted) setDialogState(() {});
-                            }
-                          },
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(0, 44),
+                      padding: const EdgeInsets.symmetric(horizontal: 18),
+                    ),
+                    onPressed: busy ? null : submitRequest,
                     child: const Text('Gửi yêu cầu'),
                   ),
                 ],
@@ -392,7 +451,14 @@ class _RoomsScreenState extends State<RoomsScreen> {
     final exactCode = roomInviteId(_searchController.text);
     final yours = _section == _RoomSection.yours;
     final rooms = !yours
-        ? searched.where((room) => !_isJoinedOrOwned(room)).toList()
+        ? searched
+              .where(
+                (room) =>
+                    !_isJoinedOrOwned(room) &&
+                    (!widget.repository.supportsDiscovery ||
+                        widget.repository.isDiscoverable(room.roomId)),
+              )
+              .toList()
         : searched
               .where(
                 (room) => switch (_filter) {
@@ -427,7 +493,7 @@ class _RoomsScreenState extends State<RoomsScreen> {
             child: TextField(
               controller: _searchController,
               decoration: InputDecoration(
-                hintText: 'Tìm theo tên, môn học hoặc mã phòng',
+                hintText: 'Tìm theo tên, lĩnh vực hoặc mã phòng',
                 prefixIcon: const Icon(
                   PhosphorIconsRegular.magnifyingGlass,
                   size: 19,
@@ -449,9 +515,8 @@ class _RoomsScreenState extends State<RoomsScreen> {
                 if (exactCode != null &&
                     widget.loadFriendUids != null &&
                     !searched.any((room) => room.roomId == exactCode)) {
-                  Navigator.of(
-                    context,
-                  ).pushNamed('/join-room', arguments: exactCode);
+                  Navigator.of(context)
+                      .pushNamed('/join-room', arguments: exactCode);
                 }
               },
             ),
@@ -475,9 +540,9 @@ class _RoomsScreenState extends State<RoomsScreen> {
                       PhosphorIconsRegular.caretRight,
                       size: 16,
                     ),
-                    onTap: () => Navigator.of(
-                      context,
-                    ).pushNamed('/join-room', arguments: exactCode),
+                    onTap: () =>
+                        Navigator.of(context)
+                            .pushNamed('/join-room', arguments: exactCode),
                   ),
                 ],
               ),
@@ -517,7 +582,7 @@ class _RoomsScreenState extends State<RoomsScreen> {
                             : yours
                             ? _filter == _RoomFilter.invitations
                                   ? 'Chưa có lời mời.'
-                                  : 'Chưa có phòng học'
+                                  : 'Chưa có phòng'
                             : 'Chưa có phòng nào khả dụng. Bạn có thể tham gia bằng mã phòng.',
                         textAlign: TextAlign.center,
                         style: theme.textTheme.bodyMedium?.copyWith(
@@ -559,15 +624,14 @@ class _RoomsScreenState extends State<RoomsScreen> {
                                           );
                                     } catch (_) {
                                       if (mounted) {
-                                        ScaffoldMessenger.of(
-                                          context,
-                                        ).showSnackBar(
-                                          const SnackBar(
-                                            content: Text(
-                                              'Không thể cập nhật lời mời. Vui lòng thử lại.',
-                                            ),
-                                          ),
-                                        );
+                                        ScaffoldMessenger.of(context)
+                                            .showSnackBar(
+                                              const SnackBar(
+                                                content: Text(
+                                                  'Không thể cập nhật lời mời. Vui lòng thử lại.',
+                                                ),
+                                              ),
+                                            );
                                       }
                                     }
                                   },
@@ -683,7 +747,10 @@ class _ErrorState extends StatelessWidget {
               const SizedBox(height: 16),
               OutlinedButton.icon(
                 onPressed: onRetry,
-                icon: const Icon(PhosphorIconsRegular.arrowsClockwise, size: 18),
+                icon: const Icon(
+                  PhosphorIconsRegular.arrowsClockwise,
+                  size: 18,
+                ),
                 label: const Text('Thử lại'),
               ),
             ],

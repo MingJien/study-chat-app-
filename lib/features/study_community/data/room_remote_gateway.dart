@@ -56,6 +56,10 @@ abstract interface class RoomRemoteGateway {
   Future<void> updateMultiPath(Map<String, Object?> updates);
 }
 
+abstract interface class RoomDiscoveryGateway {
+  Stream<Map<String, Object?>> watchDiscoverableRooms();
+}
+
 Map<String, Object?>? _asStringKeyMap(Object? raw) {
   if (raw is! Map) return null;
   final result = <String, Object?>{};

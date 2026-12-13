@@ -25,6 +25,7 @@ class StudentProfile {
     this.avatarId = 'avatar_01',
     this.className = '',
     this.bio = '',
+    this.publicId,
   });
   final String uid;
   final String displayName;
@@ -32,6 +33,8 @@ class StudentProfile {
   final String avatarId;
   final String className;
   final String bio;
+  final String? publicId;
+  String get handle => publicId ?? defaultProfileId(uid);
 
   factory StudentProfile.fromMap(String uid, Map<Object?, Object?> data) =>
       StudentProfile(
@@ -41,6 +44,7 @@ class StudentProfile {
         avatarId: data['avatarId'] as String? ?? 'avatar_01',
         className: data['className'] as String? ?? '',
         bio: data['bio'] as String? ?? '',
+        publicId: data['publicId'] as String?,
       );
 
   Map<String, Object> toMap() => {
@@ -50,6 +54,7 @@ class StudentProfile {
     'avatarId': avatarId,
     'className': className,
     'bio': bio,
+    'publicId': ?publicId,
   };
 }
 
@@ -81,13 +86,20 @@ class ProfileDraft {
     this.className = '',
     this.bio = '',
     this.photoChange,
+    this.publicId,
   });
   final String displayName;
   final String avatarId;
   final String className;
   final String bio;
   final AvatarPhotoChange? photoChange;
+  final String? publicId;
 }
+
+String defaultProfileId(String uid) => 'id_$uid';
+
+String normalizeProfileId(String value) =>
+    value.trim().replaceFirst(RegExp(r'^@'), '').toLowerCase();
 
 /// A null image removes the photo. A null change keeps the saved photo.
 class AvatarPhotoChange {
@@ -96,6 +108,15 @@ class AvatarPhotoChange {
 }
 
 abstract final class ProfileValidation {
+  static final _publicId = RegExp(r'^[a-z0-9_]{4,24}$');
+
+  static String? publicId(String value) {
+    final id = normalizeProfileId(value);
+    return _publicId.hasMatch(id) && !id.startsWith('id_')
+        ? null
+        : 'Dùng 4–24 chữ không dấu, số hoặc dấu _, tránh tiền tố id_.';
+  }
+
   static const avatarIds = ['avatar_01', 'avatar_02', 'avatar_03', 'avatar_04'];
   static const maxAvatarPhotoLength = 140000;
   static final _pngBase64 = RegExp(r'^iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$');
@@ -157,6 +178,7 @@ abstract final class ProfileValidation {
     final photo = draft.photoChange?.pngBase64;
     final error =
         name(draft.displayName) ??
+        (draft.publicId == null ? null : publicId(draft.publicId!)) ??
         className(draft.className) ??
         bio(draft.bio) ??
         (avatarIds.contains(draft.avatarId) ||

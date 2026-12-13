@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/navigation/app_route_args.dart';
+import '../core/widgets/profile_cover.dart';
 import '../features/auth_contacts/auth_contacts.dart';
 import '../features/realtime_chat/presentation/chat_widgets.dart';
 import '../features/realtime_chat/presentation/conversations_placeholder.dart';
@@ -219,7 +220,7 @@ class AppRouter {
           final room = repository.roomOf(roomId);
           if (room == null) {
             return const Scaffold(
-              body: Center(child: Text('Không tìm thấy phòng học.')),
+              body: Center(child: Text('Không tìm thấy phòng.')),
             );
           }
           return RoomDetailScreen(
@@ -255,6 +256,8 @@ class AppRouter {
                     api: api,
                     uid: peer,
                     showAccountActions: false,
+                    wrapOwnHeader: (child) =>
+                        ProfileCover(uid: uid, child: child),
                     onMessage: peer == uid
                         ? null
                         : (target) async {
@@ -373,7 +376,7 @@ class AppRouter {
           final room = repository.roomOf(roomId);
           if (room == null) {
             return const Scaffold(
-              body: Center(child: Text('Không tìm thấy phòng học.')),
+              body: Center(child: Text('Không tìm thấy phòng.')),
             );
           }
           return RoomDetailScreen(
@@ -472,6 +475,14 @@ class _OpenChatState extends State<_OpenChat> {
     final id = widget.args.roomId;
     if (id == null || !id.startsWith('room_')) {
       throw const ChatFailure('Mã phòng không hợp lệ.');
+    }
+    final membership = await repo.rest.request(
+      repo.uid,
+      'GET',
+      'roomMembers/$id/${repo.uid}',
+    );
+    if (membership == null) {
+      throw const ChatFailure('Bạn cần tham gia phòng để mở trò chuyện.');
     }
     final room = fields(await repo.rest.request(repo.uid, 'GET', 'rooms/$id'));
     return ChatSummary(id: id, title: room['roomName'] as String? ?? id);
@@ -581,7 +592,7 @@ class _ProfileRoutePlaceholderScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Hồ sơ sinh viên')),
+      appBar: AppBar(title: const Text('Hồ sơ cá nhân')),
       body: Center(
         child: Padding(
           padding: const EdgeInsets.all(24),

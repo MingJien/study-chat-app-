@@ -4,6 +4,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../core/widgets/app_surfaces.dart';
 import '../core/widgets/section_filters.dart';
+import '../features/auth_contacts/domain/models.dart' show defaultProfileId;
 import '../features/auth_contacts/domain/enhancements.dart';
 import '../features/realtime_chat/data/chat_repository.dart';
 import '../features/realtime_chat/domain/chat.dart';
@@ -23,175 +24,20 @@ String? inviteUid(String text) {
   return RegExp(r'^[a-zA-Z0-9_-]{1,128}$').hasMatch(uid) ? uid : null;
 }
 
-Future<void> showInvite(BuildContext context, String uid) {
-  final base = Uri.base;
-  final local = const ['localhost', '127.0.0.1', '::1'].contains(base.host);
-  final link = !local && ['http', 'https'].contains(base.scheme)
-      ? base.replace(queryParameters: {'invite': uid}, fragment: '').toString()
-      : null;
-  return showDialog<void>(
-    context: context,
-    builder: (dialog) {
-      final theme = Theme.of(dialog);
-      final colors = theme.colorScheme;
-      return AlertDialog(
-        title: const Text('Mời kết bạn'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Sao chép lời mời rồi dán vào Zalo, Messenger hoặc email để gửi cho bạn bè.',
-              ),
-              const SizedBox(height: 10),
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: colors.surfaceContainer,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Text(
-                  link == null
-                      ? 'Người nhận dán lời mời tại Bạn học → Tìm bạn → Mở mã hoặc liên kết mời.'
-                      : 'Người nhận có thể mở hồ sơ từ liên kết hoặc dán lời mời trong Study Chat.',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colors.onSurface,
-                  ),
-                ),
-              ),
-              if (local) ...[
-                const SizedBox(height: 8),
-                Text(
-                  'Bản F5 hỗ trợ thử giữa hai tài khoản demo trên máy này.',
-                  style: theme.textTheme.bodySmall,
-                ),
-              ],
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog),
-            child: const Text('Đóng'),
-          ),
-          FilledButton.icon(
-            onPressed: () => _copyInvitation(
-              dialog,
-              'Kết bạn với mình trên Study Chat nhé!\nMã Study Chat: $uid\n'
-              '${link != null ? 'Mở hồ sơ của mình: $link\n' : ''}'
-              'Trong Study Chat, vào Bạn học → Tìm bạn → Mở mã hoặc liên kết mời và dán tin nhắn này.',
-            ),
-            icon: const Icon(PhosphorIconsRegular.copy, size: 18),
-            label: const Text('Sao chép lời mời'),
-          ),
-        ],
-      );
-    },
-  );
-}
-
-Future<void> _copyInvitation(BuildContext context, String value) =>
+Future<void> showInvite(BuildContext context, String uid) =>
     socialAction(context, () async {
-      await Clipboard.setData(ClipboardData(text: value));
+      final code = ProfileQrCodec.encode(uid);
+      await Clipboard.setData(ClipboardData(text: code));
       if (!context.mounted) return;
-      final messenger = ScaffoldMessenger.of(context);
-      Navigator.pop(context);
-      messenger.showSnackBar(
-        const SnackBar(
-          content: Text('Đã sao chép lời mời. Dán vào nơi bạn muốn gửi.'),
-        ),
-      );
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text('Đã sao chép'),
+            duration: Duration(seconds: 2),
+          ),
+        );
     });
-
-class _OpenInvitation extends StatefulWidget {
-  const _OpenInvitation(this.repo);
-  final ChatRepository repo;
-
-  @override
-  State<_OpenInvitation> createState() => _OpenInvitationState();
-}
-
-class _OpenInvitationState extends State<_OpenInvitation> {
-  final input = TextEditingController();
-  String? error;
-  bool checking = false;
-
-  @override
-  void dispose() {
-    input.dispose();
-    super.dispose();
-  }
-
-  Future<void> open() async {
-    if (checking) return;
-    final submitted = input.text;
-    final id = inviteUid(submitted);
-    if (id == null || id == widget.repo.uid) {
-      setState(
-        () => error = id == null
-            ? 'Dán mã, liên kết hoặc nội dung lời mời.'
-            : 'Đây là mã mời của bạn.',
-      );
-      return;
-    }
-    setState(() {
-      checking = true;
-      error = null;
-    });
-    try {
-      final profile = await widget.repo.rest.request(
-        widget.repo.uid,
-        'GET',
-        profileReadPath(widget.repo.uid, id),
-      );
-      if (!mounted || input.text != submitted) return;
-      if (fields(profile).isEmpty) {
-        setState(() => error = 'Không tìm thấy hồ sơ cho mã này.');
-        return;
-      }
-      Navigator.pop(context, id);
-    } catch (e) {
-      if (mounted && input.text == submitted) {
-        setState(() => error = readableError(e));
-      }
-    } finally {
-      if (mounted) setState(() => checking = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Mở mã hoặc liên kết mời'),
-    content: SingleChildScrollView(
-      child: TextField(
-        controller: input,
-        autofocus: true,
-        minLines: 1,
-        maxLines: 4,
-        maxLength: 1000,
-        decoration: InputDecoration(
-          labelText: 'Mã, liên kết hoặc lời mời',
-          errorText: error,
-          errorMaxLines: 3,
-        ),
-        onChanged: (_) {
-          if (error != null) setState(() => error = null);
-        },
-      ),
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Hủy'),
-      ),
-      FilledButton(
-        onPressed: checking ? null : open,
-        child: Text(checking ? 'Đang tìm…' : 'Mở hồ sơ'),
-      ),
-    ],
-  );
-}
 
 Future<void> socialAction(
   BuildContext context,
@@ -333,14 +179,16 @@ class ContactsPage extends StatefulWidget {
   const ContactsPage(
     this.repo, {
     super.key,
-    this.initialTab = 0,
+    this.initialTab = 1,
     this.showTabs = true,
-    this.onSearchStudents,
+    this.onAddFriend,
+    this.focusSearch = false,
   });
   final ChatRepository repo;
   final int initialTab;
   final bool showTabs;
-  final VoidCallback? onSearchStudents;
+  final VoidCallback? onAddFriend;
+  final bool focusSearch;
   @override
   State<ContactsPage> createState() => _ContactsPageState();
 }
@@ -376,67 +224,45 @@ class _ContactsPageState extends State<ContactsPage> {
         if (widget.showTabs)
           SectionFilters(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-            options: const {0: 'Tìm bạn', 1: 'Bạn bè', 2: 'Lời mời'},
+            options: const {1: 'Bạn bè', 0: 'Tìm kiếm', 2: 'Lời mời'},
             selected: tab,
             onChanged: (value) => setState(() => tab = value),
           ),
-        if (tab == 0)
+        if (tab == 1)
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
-            child: Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(48, 40),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 8,
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
+            child: Row(
+              children: [
+                Expanded(
+                  child: FilledButton.tonalIcon(
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(0, 44),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
                       ),
-                      backgroundColor: cardBg,
                     ),
-                    icon: Icon(
-                      PhosphorIconsRegular.userPlus,
-                      size: 17,
-                      color: colors.primary,
-                    ),
-                    label: const Text('Mời kết bạn'),
                     onPressed: () => showInvite(context, widget.repo.uid),
+                    icon: const Icon(PhosphorIconsRegular.link, size: 17),
+                    label: const Text('Mời kết bạn'),
                   ),
-                  OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(48, 40),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 8,
-                      ),
-                      backgroundColor: cardBg,
+                ),
+                const SizedBox(width: 8),
+                IconButton(
+                  tooltip: 'Thêm bạn',
+                  style: IconButton.styleFrom(
+                    minimumSize: const Size(44, 44),
+                    backgroundColor: cardBg,
+                    foregroundColor: colors.primary,
+                    side: BorderSide(color: colors.outlineVariant),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
                     ),
-                    icon: Icon(
-                      PhosphorIconsRegular.link,
-                      size: 17,
-                      color: colors.primary,
-                    ),
-                    label: const Text('Mở mã hoặc liên kết mời'),
-                    onPressed: () async {
-                      final id = await showDialog<String>(
-                        context: context,
-                        builder: (_) => _OpenInvitation(widget.repo),
-                      );
-                      if (id != null && context.mounted) {
-                        await Navigator.pushNamed(
-                          context,
-                          '/profile',
-                          arguments: id,
-                        );
-                      }
-                    },
                   ),
-                ],
-              ),
+                  onPressed:
+                      widget.onAddFriend ?? () => setState(() => tab = 0),
+                  icon: const Icon(PhosphorIconsRegular.plus, size: 20),
+                ),
+              ],
             ),
           ),
         if (tab == 2)
@@ -450,7 +276,12 @@ class _ContactsPageState extends State<ContactsPage> {
           ),
         Expanded(
           child: tab == 0
-              ? ChatDirectory(widget.repo, rooms: false, showTitle: false)
+              ? ChatDirectory(
+                  widget.repo,
+                  rooms: false,
+                  showTitle: false,
+                  autofocus: widget.focusSearch,
+                )
               : StreamBuilder(
                   stream: links,
                   builder: (_, s) => StreamBuilder(
@@ -481,12 +312,6 @@ class _ContactsPageState extends State<ContactsPage> {
                           icon: tab == 1
                               ? PhosphorIconsRegular.users
                               : PhosphorIconsRegular.userPlus,
-                          action: tab == 1 && widget.onSearchStudents != null
-                              ? OutlinedButton(
-                                  onPressed: widget.onSearchStudents,
-                                  child: const Text('Tìm sinh viên'),
-                                )
-                              : null,
                         );
                       }
                       final rows = items.toList();
@@ -498,83 +323,98 @@ class _ContactsPageState extends State<ContactsPage> {
                             backgroundColor: cardBg,
                             children: [
                               for (final e in rows)
-                                Column(
-                                  key: ValueKey(e.key),
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    ListTile(
-                                      contentPadding: const EdgeInsets.fromLTRB(
-                                        14,
-                                        4,
-                                        10,
-                                        4,
-                                      ),
-                                      leading: ChatAvatar(
-                                        fields(
-                                                  fields(p.data)[e.key],
-                                                )['displayName']
-                                                as String? ??
-                                            'Bạn học',
-                                        repo: widget.repo,
-                                        uid: e.key,
-                                        radius: 21,
-                                      ),
-                                      title: Text(
-                                        fields(
-                                                  fields(p.data)[e.key],
-                                                )['displayName']
-                                                as String? ??
-                                            'Bạn học',
-                                        maxLines: 2,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                      subtitle: Text(
-                                        e.value == 'friends'
-                                            ? 'Bạn bè'
-                                            : e.value == 'sent'
-                                            ? 'Đã gửi lời mời'
-                                            : 'Đã gửi lời mời cho bạn',
-                                      ),
-                                      onTap: () => Navigator.pushNamed(
-                                        context,
-                                        '/profile',
-                                        arguments: e.key,
-                                      ),
-                                      trailing: tab == 1
-                                          ? IconButton(
-                                              tooltip: 'Nhắn tin',
-                                              icon: Icon(
-                                                PhosphorIconsRegular.chatCircle,
-                                                color: colors.primary,
-                                                size: 20,
+                                Builder(
+                                  builder: (_) {
+                                    final profileData = fields(fields(p.data)[e.key]);
+                                    final displayName =
+                                        profileData['displayName'] as String? ??
+                                            'Bạn học';
+                                    final handle =
+                                        profileData['publicId'] as String? ??
+                                            defaultProfileId(e.key);
+                                    final statusLabel = e.value == 'friends'
+                                        ? 'Bạn bè'
+                                        : e.value == 'sent'
+                                        ? 'Đã gửi lời mời'
+                                        : 'Đã gửi lời mời cho bạn';
+                                    return Column(
+                                      key: ValueKey(e.key),
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        ListTile(
+                                          contentPadding:
+                                              const EdgeInsets.fromLTRB(
+                                                14,
+                                                4,
+                                                10,
+                                                4,
                                               ),
-                                              onPressed: () =>
-                                                  Navigator.pushNamed(
-                                                    context,
-                                                    '/chat',
-                                                    arguments: ChatArgs.direct(
-                                                      e.key,
-                                                    ),
+                                          leading: ChatAvatar(
+                                            displayName,
+                                            repo: widget.repo,
+                                            uid: e.key,
+                                            radius: 21,
+                                          ),
+                                          title: Text(
+                                            displayName,
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                          subtitle: Text(
+                                            '@$handle · $statusLabel',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: theme.textTheme.bodySmall
+                                                ?.copyWith(
+                                                  color:
+                                                      colors.onSurfaceVariant,
+                                                ),
+                                          ),
+                                          onTap: () => Navigator.pushNamed(
+                                            context,
+                                            '/profile',
+                                            arguments: e.key,
+                                          ),
+                                          trailing: tab == 1
+                                              ? IconButton(
+                                                  tooltip: 'Nhắn tin',
+                                                  icon: Icon(
+                                                    PhosphorIconsRegular
+                                                        .chatCircle,
+                                                    color: colors.primary,
+                                                    size: 20,
                                                   ),
-                                            )
-                                          : null,
-                                    ),
-                                    if (tab == 2)
-                                      Padding(
-                                        padding: const EdgeInsets.fromLTRB(
-                                          68,
-                                          0,
-                                          14,
-                                          12,
+                                                  onPressed: () =>
+                                                      Navigator.pushNamed(
+                                                        context,
+                                                        '/chat',
+                                                        arguments:
+                                                            ChatArgs.direct(
+                                                              e.key,
+                                                            ),
+                                                      ),
+                                                )
+                                              : null,
                                         ),
-                                        child: ContactButton(
-                                          widget.repo,
-                                          e.key,
-                                          alignment: WrapAlignment.start,
-                                          compact: true,
-                                        ),
-                                      ),
-                                  ],
+                                        if (tab == 2)
+                                          Padding(
+                                            padding: const EdgeInsets.fromLTRB(
+                                              68,
+                                              0,
+                                              14,
+                                              12,
+                                            ),
+                                            child: ContactButton(
+                                              widget.repo,
+                                              e.key,
+                                              alignment: WrapAlignment.start,
+                                              compact: true,
+                                            ),
+                                          ),
+                                      ],
+                                    );
+                                  },
                                 ),
                             ],
                           ),

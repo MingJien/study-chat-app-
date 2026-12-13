@@ -34,6 +34,7 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
   final _subject = TextEditingController();
   final _description = TextEditingController();
   bool _submitted = false;
+  bool _discoverable = true;
 
   @override
   void dispose() {
@@ -63,6 +64,7 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
           subject: _subject.text,
           description: _description.text,
           ownerId: widget.currentUserId,
+          discoverable: _discoverable,
         ),
       );
     } catch (_) {
@@ -99,7 +101,7 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Tạo phòng học')),
+      appBar: AppBar(title: const Text('Tạo phòng')),
       body: SafeArea(
         child: Form(
           key: _formKey,
@@ -108,7 +110,7 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
             children: [
               Text(
-                'Tạo không gian thảo luận theo môn học và chia sẻ mã phòng cho bạn bè.',
+                'Tạo không gian thảo luận theo lĩnh vực và chia sẻ mã phòng cho bạn bè.',
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
@@ -128,13 +130,13 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
               TextFormField(
                 controller: _subject,
                 decoration: const InputDecoration(
-                  labelText: 'Môn học',
+                  labelText: 'Lĩnh vực',
                   prefixIcon: Icon(PhosphorIconsRegular.bookOpen, size: 19),
                 ),
                 textCapitalization: TextCapitalization.sentences,
                 textInputAction: TextInputAction.next,
                 validator: (value) => (value ?? '').characters.length > 60
-                    ? 'Môn học tối đa 60 ký tự.'
+                    ? 'Lĩnh vực tối đa 60 ký tự.'
                     : null,
               ),
               const SizedBox(height: 14),
@@ -143,7 +145,10 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                 decoration: const InputDecoration(
                   labelText: 'Mô tả',
                   hintText: 'Không bắt buộc',
-                  prefixIcon: Icon(PhosphorIconsRegular.textAlignLeft, size: 19),
+                  prefixIcon: Icon(
+                    PhosphorIconsRegular.textAlignLeft,
+                    size: 19,
+                  ),
                   alignLabelWithHint: true,
                 ),
                 textCapitalization: TextCapitalization.sentences,
@@ -153,6 +158,18 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                     ? 'Mô tả tối đa 200 ký tự.'
                     : null,
               ),
+              if (widget.repository.supportsDiscovery)
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Hiện trong Khám phá'),
+                  subtitle: const Text(
+                    'Mọi tài khoản có thể xem thông tin phòng và gửi yêu cầu tham gia.',
+                  ),
+                  value: _discoverable,
+                  onChanged: _submitted
+                      ? null
+                      : (value) => setState(() => _discoverable = value),
+                ),
               const SizedBox(height: 20),
               FilledButton(
                 onPressed: _submitted ? null : _createRoom,

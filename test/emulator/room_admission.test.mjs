@@ -48,6 +48,32 @@ function member(user) { return { uid: user.localId, role: 'member' }; }
 function invite(user) { return { inviterId: user.localId, createdAt: stamp }; }
 function joinRequest(user) { return { uid: user.localId, createdAt: stamp }; }
 
+test('discoverable rooms reveal metadata and still require owner approval', async () => {
+  const [owner, applicant] = await Promise.all([student(), student()]);
+  const room = `room_${randomUUID()}`;
+  const code = `roomDiscovery/${room}`;
+  const path = `rooms/${room}`;
+  const members = `roomMembers/${room}`;
+  await updates(owner, {
+    [path]: { roomId: room, roomName: 'Community', subject: 'Mobile', ownerId: owner.localId, createdAt: stamp },
+    [`${members}/${owner.localId}`]: { uid: owner.localId, role: 'owner' },
+    [code]: true,
+  });
+  assert.equal(await allowed(applicant, 'GET', code), true);
+  assert.equal((await allowed(applicant, 'GET', path)).roomName, 'Community');
+  await denied(null, 'GET', code);
+  await denied(null, 'GET', path);
+  await denied(applicant, 'GET', members);
+  await denied(applicant, 'GET', `messages/${room}`);
+  await denied(applicant, 'GET', `roomNotices/${room}`);
+  await denied(applicant, 'DELETE', code);
+  await deniedWithIndexes(applicant, 'PUT', `${members}/${applicant.localId}`, member(applicant));
+  await allowed(applicant, 'PUT', `roomJoinRequests/${room}/${applicant.localId}`, joinRequest(applicant));
+  await allowed(owner, 'DELETE', code);
+  await denied(applicant, 'GET', path);
+  await denied(applicant, 'PUT', code, true);
+});
+
 test('private room requires owner approval; owner invite is direct; member invite still requires approval', async () => {
   const [owner, applicant, invitee, outsider] = await Promise.all([student(), student(), student(), student()]);
   const room = `room_${randomUUID()}`;

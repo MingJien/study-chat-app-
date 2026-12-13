@@ -56,7 +56,10 @@ test('TV2 · Firebase Auth, RTDB và quyền theo hội thoại',async t=>{
     assert.equal(await ok(request(a,'GET','contacts/'+a.localId+'/'+b.localId)),null);
     await denied(request(a,'PUT',saved,{updatedAt:stamp}));
     await ok(request(a,'PATCH','profiles/'+a.localId,{description:'Legacy bio',avatarId:'avatar_default'}));
-    await ok(request(a,'PATCH','profiles/'+a.localId,{displayName:'An mới',email:a.email,avatarId:'avatar_default',className:'',bio:''}));
+    await ok(request(a,'PATCH','profiles/'+a.localId,{
+      displayName:'An mới',email:a.email,avatarId:'avatar_default',className:'',bio:'',
+      identityChanges:{name:{latest:stamp,previous:0,oldest:0}},
+    }));
     assert.equal((await ok(request(a,'GET','profiles/'+a.localId))).description,'Legacy bio');
     await ok(request(a,'DELETE',saved));
   });

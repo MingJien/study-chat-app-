@@ -76,9 +76,9 @@ class _HomeSearchScreenState extends State<HomeSearchScreen> {
                 onChanged: (_) => _changed(),
                 decoration: InputDecoration(
                   hintText: switch (_scope) {
-                    _Scope.students => 'Tên hoặc lớp sinh viên',
+                    _Scope.students => 'Tên hoặc ID cá nhân',
                     _Scope.conversations => 'Tên hội thoại',
-                    _Scope.rooms => 'Tên, môn học hoặc mã phòng',
+                    _Scope.rooms => 'Tên, lĩnh vực hoặc mã phòng',
                   },
                   prefixIcon: const Icon(
                     PhosphorIconsRegular.magnifyingGlass,
@@ -227,7 +227,7 @@ class _HomeSearchScreenState extends State<HomeSearchScreen> {
         final rows = snapshot.data ?? const <StudentProfile>[];
         if (rows.isEmpty) {
           return const StatePanel(
-            'Không tìm thấy sinh viên.',
+            'Không tìm thấy người phù hợp.',
             icon: PhosphorIconsRegular.users,
           );
         }
@@ -257,9 +257,7 @@ class _HomeSearchScreenState extends State<HomeSearchScreen> {
                       overflow: TextOverflow.ellipsis,
                     ),
                     subtitle: Text(
-                      student.className.isEmpty
-                          ? 'Sinh viên'
-                          : student.className,
+                      '@${student.handle}',
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -328,7 +326,7 @@ class _HomeSearchScreenState extends State<HomeSearchScreen> {
                     overflow: TextOverflow.ellipsis,
                   ),
                   subtitle: Text(
-                    room.subject.isEmpty ? 'Phòng học' : room.subject,
+                    room.subject.isEmpty ? 'Phòng' : room.subject,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -355,9 +353,9 @@ class _HomeSearchScreenState extends State<HomeSearchScreen> {
                     PhosphorIconsRegular.caretRight,
                     size: 16,
                   ),
-                  onTap: () => Navigator.of(
-                    context,
-                  ).pushNamed('/join-room', arguments: code),
+                  onTap: () =>
+                      Navigator.of(context)
+                          .pushNamed('/join-room', arguments: code),
                 ),
             ],
           ),

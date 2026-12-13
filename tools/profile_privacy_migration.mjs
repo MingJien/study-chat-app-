@@ -32,6 +32,10 @@ export function planProfilePrivacyMigration(snapshot) {
       valid(typeof profile.className === 'string' && profile.className.length <= 50, 'canonical class');
       projection.className = profile.className;
     }
+    if (Object.hasOwn(profile, 'publicId')) {
+      valid(typeof profile.publicId === 'string' && /^[a-z0-9_]{4,24}$/.test(profile.publicId) && !profile.publicId.startsWith('id_'), 'canonical public ID');
+      projection.publicId = profile.publicId;
+    }
     projections.set(uid, projection);
   }
   for (const uid of Object.keys(publicProfiles).sort()) {

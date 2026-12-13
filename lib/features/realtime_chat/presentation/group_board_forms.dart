@@ -296,7 +296,7 @@ class _ReminderFormState extends State<_ReminderForm> {
       at = switch (i) {
         0 => now.add(const Duration(minutes: 15)),
         1 => now.add(const Duration(minutes: 30)),
-        _ => DateTime(now.year, now.month, now.day + 1, 9),
+        _ => now.add(const Duration(hours: 1)),
       };
     });
   }
@@ -339,6 +339,8 @@ class _ReminderFormState extends State<_ReminderForm> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     return AlertDialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+      contentPadding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
       backgroundColor: colors.surfaceContainerLowest,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
@@ -392,53 +394,64 @@ class _ReminderFormState extends State<_ReminderForm> {
                 ),
               ),
               const SizedBox(height: 12),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
+              Row(
                 children: [
-                  for (final (i, label) in [
+                  for (final (i, label) in const [
                     '15 phút nữa',
                     '30 phút nữa',
-                    '9:00 ngày mai',
-                  ].indexed)
-                    Material(
-                      color: preset == i
-                          ? colors.primaryContainer
-                          : colors.surfaceContainer.withValues(alpha: 0.7),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                        side: BorderSide(
-                          color: preset == i
-                              ? colors.primary
-                              : colors.outlineVariant.withValues(alpha: 0.7),
+                    '1 giờ nữa',
+                  ].indexed) ...[
+                    if (i > 0) const SizedBox(width: 6),
+                    Expanded(
+                      child: Material(
+                        color: preset == i
+                            ? colors.primaryContainer
+                            : colors.surfaceContainer.withValues(alpha: 0.7),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                          side: BorderSide(
+                            color: preset == i
+                                ? colors.primary
+                                : colors.outlineVariant.withValues(alpha: 0.7),
+                          ),
                         ),
-                      ),
-                      clipBehavior: Clip.antiAlias,
-                      child: InkWell(
-                        onTap: busy ? null : () => shortcut(i),
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(minHeight: 34),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 6,
-                            ),
-                            child: Text(
-                              label,
-                              style: theme.textTheme.labelMedium?.copyWith(
-                                fontSize: 12,
-                                color: preset == i
-                                    ? colors.onPrimaryContainer
-                                    : colors.onSurfaceVariant,
-                                fontWeight: preset == i
-                                    ? FontWeight.w600
-                                    : FontWeight.w500,
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          onTap: busy ? null : () => shortcut(i),
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(minHeight: 40),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 5,
+                                vertical: 8,
+                              ),
+                              child: Center(
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    label,
+                                    maxLines: 1,
+                                    softWrap: false,
+                                    textAlign: TextAlign.center,
+                                    style: theme.textTheme.labelMedium
+                                        ?.copyWith(
+                                          fontSize: 12.5,
+                                          color: preset == i
+                                              ? colors.onPrimaryContainer
+                                              : colors.onSurfaceVariant,
+                                          fontWeight: preset == i
+                                              ? FontWeight.w600
+                                              : FontWeight.w500,
+                                        ),
+                                  ),
+                                ),
                               ),
                             ),
                           ),
                         ),
                       ),
                     ),
+                  ],
                 ],
               ),
               const SizedBox(height: 12),
@@ -496,35 +509,55 @@ class _ReminderFormState extends State<_ReminderForm> {
                           color: colors.onSurfaceVariant,
                         ),
                         const SizedBox(width: 14),
-                        Expanded(
-                          child: Text(
-                            'Lặp lại',
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              fontWeight: FontWeight.w500,
-                            ),
+                        Text(
+                          'Lặp lại',
+                          softWrap: false,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            fontWeight: FontWeight.w500,
                           ),
                         ),
-                        DropdownButtonHideUnderline(
-                          child: DropdownButton<ReminderRepeat>(
-                            value: repeat,
-                            isDense: true,
-                            borderRadius: BorderRadius.circular(12),
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: colors.primary,
-                              fontWeight: FontWeight.w600,
-                            ),
-                            items: [
-                              for (final item in ReminderRepeat.values)
-                                DropdownMenuItem(
-                                  value: item,
-                                  child: Text(item.label),
-                                ),
-                            ],
-                            onChanged: busy
-                                ? null
-                                : (value) => setState(
-                                    () => repeat = value ?? ReminderRepeat.none,
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: DropdownButtonHideUnderline(
+                            child: DropdownButton<ReminderRepeat>(
+                              isExpanded: true,
+                              alignment: AlignmentDirectional.centerEnd,
+                              value: repeat,
+                              isDense: true,
+                              borderRadius: BorderRadius.circular(12),
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: colors.primary,
+                                fontWeight: FontWeight.w600,
+                              ),
+                              selectedItemBuilder: (context) => [
+                                for (final item in ReminderRepeat.values)
+                                  Align(
+                                    alignment: AlignmentDirectional.centerEnd,
+                                    child: Text(
+                                      item.label,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
                                   ),
+                              ],
+                              items: [
+                                for (final item in ReminderRepeat.values)
+                                  DropdownMenuItem(
+                                    value: item,
+                                    child: Text(
+                                      item.label,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                              ],
+                              onChanged: busy
+                                  ? null
+                                  : (value) => setState(
+                                      () =>
+                                          repeat = value ?? ReminderRepeat.none,
+                                    ),
+                            ),
                           ),
                         ),
                       ],
