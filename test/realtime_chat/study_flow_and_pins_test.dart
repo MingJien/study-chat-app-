@@ -78,6 +78,9 @@ class _StudyTestRepo implements ChatRepository {
   bool get online => true;
 
   @override
+  bool get active => true;
+
+  @override
   Stream<bool> get connection => _connection.stream;
 
   @override
@@ -253,16 +256,35 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Collapsed by default: newest pin is shown, older pins are hidden.
-      expect(find.text('Nhắc hẹn ghim mới nhất'), findsOneWidget);
-      expect(find.text('Ghi chú ghim giữa'), findsNothing);
+      // Collapsed by default: newest pin is shown in the 1-line bar, older pins are hidden.
+      final pinBar = find.byKey(const ValueKey('chat_attention_bar'));
+      expect(
+        find.descendant(
+          of: pinBar,
+          matching: find.text('Nhắc hẹn ghim mới nhất'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: pinBar, matching: find.text('Ghi chú ghim giữa')),
+        findsNothing,
+      );
       expect(find.byTooltip('Mở rộng danh sách ghim'), findsOneWidget);
 
       await tester.tap(find.byTooltip('Mở rộng danh sách ghim'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Nhắc hẹn ghim mới nhất'), findsOneWidget);
-      expect(find.text('Ghi chú ghim giữa'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: pinBar,
+          matching: find.text('Nhắc hẹn ghim mới nhất'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: pinBar, matching: find.text('Ghi chú ghim giữa')),
+        findsOneWidget,
+      );
     },
   );
 

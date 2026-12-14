@@ -316,10 +316,13 @@ test('TV2 · Firebase Auth, RTDB và quyền theo hội thoại',async t=>{
     await denied(request(null,'GET',avatar));
     await ok(request(a,'DELETE',avatar));
     const ab='contacts/'+a.localId+'/'+b.localId,ba='contacts/'+b.localId+'/'+a.localId;
+    await ok(request(a,'PATCH','',{[ab]:null,[ba]:null}));
     await ok(request(a,'PATCH','',{[ab]:'sent',[ba]:'received'}));
     await denied(request(a,'PATCH','',{[ab]:'friends',[ba]:'friends'}));
     await ok(request(b,'PATCH','',{[ab]:'friends',[ba]:'friends'}));
     await ok(request(b,'PATCH','',{[ab]:null,[ba]:null}));
+    await ok(request(a,'PATCH','',{[ab]:'sent',[ba]:'received'}));
+    await ok(request(b,'PATCH','',{[ab]:'friends',[ba]:'friends'}));
     for(const col of ['posts','stories']){
       const media='feedMedia/'+col+'/'+unique;
       await ok(request(a,'PATCH','',{[col+'/'+unique]:{author:a.localId,text:'Review',hasImage:true,bold:true,style:'checklist',createdAt:stamp},[media]:'YWJj',...(col==='stories'?{['storyIndex/'+unique]:stamp}:{})}));

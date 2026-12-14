@@ -666,6 +666,7 @@ class _ChatScreenState extends State<ChatScreen> {
                               hasLiveContent &&
                               attention.isNotEmpty)
                             _ConversationAttention(
+                              key: const ValueKey('chat_attention_bar'),
                               items: attention,
                               onDismissSummary: canSummarize
                                   ? () => setState(() => showCatchUp = false)

@@ -8,7 +8,11 @@ typedef _AttentionItem = ({
 });
 
 class _ConversationAttention extends StatefulWidget {
-  const _ConversationAttention({required this.items, this.onDismissSummary});
+  const _ConversationAttention({
+    super.key,
+    required this.items,
+    this.onDismissSummary,
+  });
 
   final List<_AttentionItem> items;
   final VoidCallback? onDismissSummary;
@@ -100,12 +104,31 @@ class _ConversationAttentionState extends State<_ConversationAttention> {
                                     !open &&
                                         item.detail != null &&
                                         item.detail!.isNotEmpty
-                                    ? Text(
-                                        '${item.label} · ${item.detail!}',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: theme.textTheme.titleSmall
-                                            ?.copyWith(fontSize: 13.5),
+                                    ? Row(
+                                        children: [
+                                          Flexible(
+                                            child: Text(
+                                              item.label,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: theme.textTheme.titleSmall
+                                                  ?.copyWith(fontSize: 13.5),
+                                            ),
+                                          ),
+                                          Flexible(
+                                            child: Text(
+                                              ' · ${item.detail!}',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: theme.textTheme.bodySmall
+                                                  ?.copyWith(
+                                                    fontSize: 12,
+                                                    color:
+                                                        colors.onSurfaceVariant,
+                                                  ),
+                                            ),
+                                          ),
+                                        ],
                                       )
                                     : Column(
                                         crossAxisAlignment:
