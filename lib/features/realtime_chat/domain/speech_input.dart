@@ -111,42 +111,82 @@ List<String> _toClusters(String value) {
   return (text: buffer.toString(), truncated: truncated);
 }
 
-/// Merges recognized [spokenWords] onto [baseDraft] while preserving existing
-/// text and enforcing [maxLength] without splitting surrogate pairs or
-/// Unicode combining marks.
-({String text, bool truncated}) mergeSpeechIntoDraft(
+/// Merges recognized [spokenWords] onto [baseDraft] at [insertStart]..[insertEnd]
+/// (defaulting to the end of [baseDraft]) while preserving existing text and
+/// enforcing [maxLength] without splitting surrogate pairs or Unicode combining
+/// marks.
+({String text, bool truncated, int cursorOffset}) mergeSpeechIntoDraft(
   String baseDraft,
   String spokenWords, {
   int maxLength = 500,
+  int? insertStart,
+  int? insertEnd,
 }) {
   final baseClamped = _clampToMaxLength(baseDraft, maxLength);
   final spoken = spokenWords.trim();
+  final rawStart = insertStart ?? baseDraft.length;
+  final start = rawStart.clamp(0, baseDraft.length);
+  final end = (insertEnd ?? start).clamp(start, baseDraft.length);
+
   if (spoken.isEmpty) {
-    return baseClamped;
+    return (
+      text: baseClamped.text,
+      truncated: baseClamped.truncated,
+      cursorOffset: end.clamp(0, baseClamped.text.length),
+    );
   }
-  if (baseClamped.text.length >= maxLength) {
-    return (text: baseClamped.text, truncated: true);
-  }
-  final needsSpace =
-      baseClamped.text.isNotEmpty && !RegExp(r'\s$').hasMatch(baseClamped.text);
-  final spokenClusters = _toClusters(spoken);
-  final separatorLength = needsSpace ? 1 : 0;
-  if (baseClamped.text.length + separatorLength + spokenClusters.first.length >
-      maxLength) {
-    return (text: baseClamped.text, truncated: true);
+  if (baseClamped.text.length >= maxLength && start == end) {
+    return (
+      text: baseClamped.text,
+      truncated: true,
+      cursorOffset: start.clamp(0, baseClamped.text.length),
+    );
   }
 
-  final buffer = StringBuffer(baseClamped.text);
-  if (needsSpace) {
-    buffer.write(' ');
+  final prefix = baseDraft.substring(0, start);
+  final suffix = baseDraft.substring(end);
+  final budget = maxLength - prefix.length - suffix.length;
+  if (budget <= 0) {
+    return (
+      text: baseClamped.text,
+      truncated: true,
+      cursorOffset: start.clamp(0, baseClamped.text.length),
+    );
   }
-  var truncated = baseClamped.truncated;
+
+  final needsLeadingSpace =
+      prefix.isNotEmpty && !RegExp(r'\s$').hasMatch(prefix);
+  final needsTrailingSpace =
+      suffix.isNotEmpty && !RegExp(r'^[\s.,!?:;)\]}]').hasMatch(suffix);
+  final spokenClusters = _toClusters(spoken);
+  final leadingSpace = needsLeadingSpace ? ' ' : '';
+  if (leadingSpace.length + spokenClusters.first.length > budget) {
+    return (
+      text: baseClamped.text,
+      truncated: true,
+      cursorOffset: start.clamp(0, baseClamped.text.length),
+    );
+  }
+
+  final inserted = StringBuffer(leadingSpace);
+  var truncated = false;
   for (final cluster in spokenClusters) {
-    if (buffer.length + cluster.length > maxLength) {
+    if (inserted.length + cluster.length > budget) {
       truncated = true;
       break;
     }
-    buffer.write(cluster);
+    inserted.write(cluster);
   }
-  return (text: buffer.toString(), truncated: truncated);
+
+  final cursorOffset = prefix.length + inserted.length;
+  final trailingSpace =
+      !truncated && needsTrailingSpace && inserted.length + 1 <= budget
+      ? ' '
+      : '';
+
+  return (
+    text: '$prefix${inserted.toString()}$trailingSpace$suffix',
+    truncated: truncated,
+    cursorOffset: cursorOffset,
+  );
 }

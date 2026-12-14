@@ -38,11 +38,15 @@ extension QuestionFollows on ChatRepository {
       connection.switchMap((connected) {
         if (!connected) return Stream.value(<FollowedQuestion>[]);
         return value('questionFollows/$uid')
+            .onErrorReturn(null)
             .switchMap(
               (raw) =>
                   _combine([
                     for (final e in fields(raw).entries)
-                      _followedInChat(e.key, fields(e.value)),
+                      _followedInChat(
+                        e.key,
+                        fields(e.value),
+                      ).onErrorReturn(const <FollowedQuestion>[]),
                   ]).map(
                     (groups) => groups.expand((rows) => rows).toList()
                       ..sort(
@@ -85,35 +89,43 @@ extension QuestionFollows on ChatRepository {
   ) {
     final Stream<ChatSummary?> chat;
     if (cid.startsWith('room_')) {
-      chat = value('roomMembers/$cid/$uid').switchMap(
-        (membership) => membership == null
-            ? Stream<ChatSummary?>.value(null)
-            : value('rooms/$cid/roomName').map(
-                (name) =>
-                    ChatSummary(id: cid, title: name as String? ?? 'Phòng'),
-              ),
-      );
+      chat = value('roomMembers/$cid/$uid')
+          .onErrorReturn(null)
+          .switchMap(
+            (membership) => membership == null
+                ? Stream<ChatSummary?>.value(null)
+                : value('rooms/$cid/roomName')
+                      .onErrorReturn(null)
+                      .map(
+                        (name) => ChatSummary(
+                          id: cid,
+                          title: name as String? ?? 'Phòng',
+                        ),
+                      ),
+          );
     } else {
-      chat = value('directChats/$cid').switchMap((raw) {
+      chat = value('directChats/$cid').onErrorReturn(null).switchMap((raw) {
         final pair = fields(raw);
         final peer = pair['first'] == uid ? pair['second'] : pair['first'];
         if (peer is! String) return Stream<ChatSummary?>.value(null);
-        return value(profileReadPath(uid, peer, field: 'displayName')).map(
-          (name) => ChatSummary(
-            id: cid,
-            title: name as String? ?? 'Chat riêng',
-            peerUid: peer,
-          ),
-        );
+        return value(profileReadPath(uid, peer, field: 'displayName'))
+            .onErrorReturn(null)
+            .map(
+              (name) => ChatSummary(
+                id: cid,
+                title: name as String? ?? 'Chat riêng',
+                peerUid: peer,
+              ),
+            );
       });
     }
     return chat.switchMap((summary) {
       if (summary == null) return Stream.value(<FollowedQuestion>[]);
       return Rx.combineLatest2(
-        value('chatPrefs/$uid/$cid'),
+        value('chatPrefs/$uid/$cid').onErrorReturn(null),
         _combine([
           for (final e in entries.entries)
-            _followedPair(summary, e.key, fields(e.value)),
+            _followedPair(summary, e.key, fields(e.value)).onErrorReturn(null),
         ]),
         (pref, rows) {
           final settings = fields(pref);
@@ -143,12 +155,19 @@ extension QuestionFollows on ChatRepository {
     Map<String, dynamic> entry,
   ) {
     final path = 'messages/${chat.id}';
-    final answer = value('interactions/${chat.id}/$mid/answer').switchMap(
-      (id) => id is String
-          ? value('$path/$id').map((v) => ChatMessage.decode(id, v))
-          : Stream<ChatMessage?>.value(null),
-    );
-    return Rx.combineLatest2(value('$path/$mid'), answer, (raw, reply) {
+    final answer = value('interactions/${chat.id}/$mid/answer')
+        .onErrorReturn(null)
+        .switchMap(
+          (id) => id is String
+              ? value('$path/$id')
+                    .onErrorReturn(null)
+                    .map((v) => ChatMessage.decode(id, v))
+              : Stream<ChatMessage?>.value(null),
+        );
+    return Rx.combineLatest2(value('$path/$mid').onErrorReturn(null), answer, (
+      raw,
+      reply,
+    ) {
       final question = ChatMessage.decode(mid, raw);
       if (question == null ||
           question.recalled ||

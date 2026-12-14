@@ -66,6 +66,9 @@ test('TV2 · Firebase Auth, RTDB và quyền theo hội thoại',async t=>{
   await t.test('T05/T06 · hai chiều đồng thời dùng chung hội thoại và hai chỉ mục',async()=>{
     await Promise.all([a,b].map(u=>ok(request(u,'PATCH','',dm))));
     for(const uid of [a,b]) assert.equal((await ok(request(uid,'GET','userDirectChats/'+uid.localId)))[id],true);
+    const ab='contacts/'+a.localId+'/'+b.localId,ba='contacts/'+b.localId+'/'+a.localId;
+    await ok(request(a,'PATCH','',{[ab]:'sent',[ba]:'received'}));
+    await ok(request(b,'PATCH','',{[ab]:'friends',[ba]:'friends'}));
     await denied(request(c,'GET','directChats/'+id));
     await denied(request(c,'PUT','userDirectChats/'+c.localId+'/'+id,true));
   });
@@ -343,9 +346,6 @@ test('TV2 · Firebase Auth, RTDB và quyền theo hội thoại',async t=>{
     await ok(indexedRequest(a,'PATCH','',{['rooms/'+cid]:roomInfo,[membership(a)]:{uid:a.localId,role:'owner'}}));
     await denied(request(c,'GET','roomMembers/'+cid));
     await denied(indexedRequest(a,'PUT',membership(b),{uid:b.localId,role:'member'}));
-    const ab='contacts/'+a.localId+'/'+b.localId,ba='contacts/'+b.localId+'/'+a.localId;
-    await ok(request(a,'PATCH','',{[ab]:'sent',[ba]:'received'}));
-    await ok(request(b,'PATCH','',{[ab]:'friends',[ba]:'friends'}));
     await denied(indexedRequest(a,'PUT',membership(b),{uid:b.localId,role:'member'}));
     await ok(indexedRequest(a,'PUT','roomInvitations/'+cid+'/'+b.localId,{inviterId:a.localId,createdAt:stamp}));
     await ok(indexedRequest(b,'PATCH','',{[membership(b)]:{uid:b.localId,role:'member'},['roomInvitations/'+cid+'/'+b.localId]:null}));
@@ -462,6 +462,17 @@ test('TV2 · Firebase Auth, RTDB và quyền theo hội thoại',async t=>{
     await denied(request(b,'DELETE',item));
     await ok(request(a,'PATCH','',{[item]:null,[art]:null}));
     assert.equal(await ok(request(a,'GET',art)),null);
+  });
+  await t.test('Direct chat · chặn nhắn tin sau khi hủy kết bạn', async () => {
+    const ab = `contacts/${a.localId}/${b.localId}`;
+    const ba = `contacts/${b.localId}/${a.localId}`;
+    await ok(request(a, 'PATCH', '', {
+      [ab]: null,
+      [ba]: null,
+      [`chatActivity/${id}/unfriend`]: { author: a.localId, kind: 'unfriend', createdAt: stamp },
+    }));
+    await denied(request(a, 'PUT', `messages/${id}/afterUnfriendA`, msg(a, 'Hello?')));
+    await denied(request(b, 'PUT', `messages/${id}/afterUnfriendB`, msg(b, 'Hi?')));
   });
 });
 

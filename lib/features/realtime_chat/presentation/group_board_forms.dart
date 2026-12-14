@@ -280,6 +280,7 @@ class _ReminderFormState extends State<_ReminderForm> {
   ReminderRepeat repeat = ReminderRepeat.none;
   int days = 0, preset = 1;
   bool personal = false;
+  bool pinned = false;
   bool busy = false;
   String? error;
 
@@ -322,6 +323,7 @@ class _ReminderFormState extends State<_ReminderForm> {
         repeat,
         repeat == ReminderRepeat.days ? days : 0,
         personal: personal,
+        pinned: pinned,
       );
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
@@ -590,6 +592,15 @@ class _ReminderFormState extends State<_ReminderForm> {
                   ],
                 ),
               ],
+              const SizedBox(height: 8),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Ghim lên đầu trò chuyện'),
+                value: pinned,
+                onChanged: busy
+                    ? null
+                    : (value) => setState(() => pinned = value),
+              ),
               if (error != null) _BoardError(error!),
             ],
           ),

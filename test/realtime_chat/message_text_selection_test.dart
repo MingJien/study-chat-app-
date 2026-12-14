@@ -45,7 +45,9 @@ class _FakeChatRepository implements ChatRepository {
   Stream<bool> get connection => _connection.stream;
 
   @override
-  Stream<Object?> value(String path) => Stream<Object?>.value(null);
+  Stream<Object?> value(String path) => Stream<Object?>.value(
+    path == 'contacts/uid_me/uid_peer' ? 'friends' : null,
+  );
 
   @override
   Stream<Map<String, dynamic>> watchChatActivity(String cid) =>

@@ -152,6 +152,27 @@ class ChatRepository implements ChatApi {
     QuestionAnchor? anchor,
   }) async {
     _check(network: true);
+    if (conversationId.startsWith('dm_')) {
+      final body = conversationId.substring(3);
+      final sep = body.indexOf('|');
+      if (sep <= 0) {
+        throw const ChatFailure('Cuộc trò chuyện trực tiếp không hợp lệ.');
+      }
+      String decodePart(String s) =>
+          s.replaceAll('%7C', '|').replaceAll('%25', '%');
+      final first = decodePart(body.substring(0, sep));
+      final second = decodePart(body.substring(sep + 1));
+      final peer = first == uid ? second : (second == uid ? first : null);
+      if (peer == null || peer.isEmpty) {
+        throw const ChatFailure('Bạn không thuộc cuộc trò chuyện này.');
+      }
+      final status = await rest.request(uid, 'GET', 'contacts/$uid/$peer');
+      if (status != 'friends') {
+        throw const ChatFailure(
+          'Hai bạn không còn là bạn bè. Hãy kết bạn lại để nhắn tin.',
+        );
+      }
+    }
     final clean = validateContent(content);
     final id = messageId ?? newMessageId(conversationId);
     final path = 'messages/$conversationId/$id';

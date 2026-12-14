@@ -46,7 +46,11 @@ class _FakeChatRepository implements ChatRepository {
   Stream<bool> get connection => _connection.stream;
 
   @override
-  Stream<Object?> value(String path) => Stream<Object?>.value(values[path]);
+  Stream<Object?> value(String path) => Stream<Object?>.value(
+    values.containsKey(path)
+        ? values[path]
+        : (path == 'contacts/uid_me/uid_peer' ? 'friends' : null),
+  );
 
   @override
   Stream<ChatReadPoint?> watchReadPoint(String conversationId) =>
@@ -993,6 +997,64 @@ void main() {
         await tester.pump();
         expect(activeSpeech.disposeCalls, 1);
         expect(tester.takeException(), isNull);
+      },
+    );
+
+    test('mergeSpeechIntoDraft inserts at start, middle, and selection replacement with accurate cursor', () {
+      final atStart = mergeSpeechIntoDraft(
+        'nhóm học',
+        'Chào',
+        insertStart: 0,
+        insertEnd: 0,
+      );
+      expect(atStart.text, 'Chào nhóm học');
+      expect(atStart.cursorOffset, 4);
+
+      final inMiddle = mergeSpeechIntoDraft(
+        'Hôm nay kiểm tra',
+        'chúng ta',
+        insertStart: 8,
+        insertEnd: 8,
+      );
+      expect(inMiddle.text, 'Hôm nay chúng ta kiểm tra');
+      expect(inMiddle.cursorOffset, 16);
+
+      final replaced = mergeSpeechIntoDraft(
+        'Hôm nay học toán',
+        'vật lý',
+        insertStart: 12,
+        insertEnd: 16,
+      );
+      expect(replaced.text, 'Hôm nay học vật lý');
+      expect(replaced.cursorOffset, 18);
+    });
+
+    testWidgets(
+      'dictates at arbitrary cursor position in composer instead of always appending at end',
+      (tester) async {
+        final repo = _FakeChatRepository();
+        final speech = _FakeSpeechInputGateway();
+        addTearDown(repo.close);
+
+        await tester.pumpWidget(_buildChatTestApp(repo, speech));
+        await tester.pump();
+
+        await tester.enterText(find.byType(TextField), 'Hôm nay kiểm tra');
+        final controller = tester
+            .widget<TextField>(find.byType(TextField))
+            .controller!;
+        controller.selection = const TextSelection.collapsed(offset: 8);
+
+        await tester.tap(
+          find.byKey(const ValueKey('chat_composer_mic_button')),
+        );
+        await tester.pump();
+
+        speech.emitResult('chúng ta', isFinal: true);
+        await tester.pump();
+
+        expect(controller.text, 'Hôm nay chúng ta kiểm tra');
+        expect(controller.selection.baseOffset, 16);
       },
     );
   });

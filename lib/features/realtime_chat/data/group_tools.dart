@@ -327,6 +327,7 @@ extension GroupTools on ChatRepository {
     ReminderRepeat repeat,
     int days, {
     required bool personal,
+    bool pinned = false,
   }) {
     if (!at.isAfter(DateTime.now())) {
       throw const ChatFailure('Chọn giờ nhắc trong tương lai.');
@@ -347,6 +348,7 @@ extension GroupTools on ChatRepository {
       'offset': at.timeZoneOffset.inMinutes,
       'repeat': repeat.name,
       'days': days,
+      if (pinned) 'pinned': true,
     });
   }
 

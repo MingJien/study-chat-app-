@@ -161,6 +161,8 @@ extension _ChatComposer on _ChatScreenState {
     speechSession++;
     speechFinalTimer?.cancel();
     speechFinalTimer = null;
+    speechSelectionStart = null;
+    speechSelectionEnd = null;
     final completion = speechSessionDone;
     speechSessionDone = null;
     if (mounted && notify) {
@@ -223,15 +225,20 @@ extension _ChatComposer on _ChatScreenState {
     if (update.recognizedWords.trim().isNotEmpty) speechHadResult = true;
     if (input.text != lastAppliedSpeechText) {
       speechUtteranceBase = input.text;
+      final sel = input.selection;
+      speechSelectionStart = sel.isValid ? sel.start : input.text.length;
+      speechSelectionEnd = sel.isValid ? sel.end : input.text.length;
     }
     final merged = mergeSpeechIntoDraft(
       speechUtteranceBase,
       update.recognizedWords,
+      insertStart: speechSelectionStart,
+      insertEnd: speechSelectionEnd,
     );
     lastAppliedSpeechText = merged.text;
     input.value = TextEditingValue(
       text: merged.text,
-      selection: TextSelection.collapsed(offset: merged.text.length),
+      selection: TextSelection.collapsed(offset: merged.cursorOffset),
     );
     if (speechTruncated != merged.truncated) {
       refresh(() => speechTruncated = merged.truncated);
@@ -250,6 +257,7 @@ extension _ChatComposer on _ChatScreenState {
       await stopSpeechInput();
       return;
     }
+    final initialSelection = input.selection;
     final session = ++speechSession;
     speechSessionDone = Completer<void>();
     speechHadResult = false;
@@ -284,6 +292,12 @@ extension _ChatComposer on _ChatScreenState {
       speechPreSessionDraft = input.text;
       speechUtteranceBase = input.text;
       lastAppliedSpeechText = input.text;
+      speechSelectionStart = initialSelection.isValid
+          ? initialSelection.start
+          : input.text.length;
+      speechSelectionEnd = initialSelection.isValid
+          ? initialSelection.end
+          : input.text.length;
       refresh(() {
         speechInitializing = false;
         speechListening = true;

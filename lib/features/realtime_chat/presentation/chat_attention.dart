@@ -70,9 +70,14 @@ class _ConversationAttentionState extends State<_ConversationAttention> {
                     child: InkWell(
                       onTap: item.onTap,
                       child: ConstrainedBox(
-                        constraints: const BoxConstraints(minHeight: 46),
+                        constraints: BoxConstraints(minHeight: open ? 46 : 42),
                         child: Padding(
-                          padding: const EdgeInsets.fromLTRB(12, 7, 4, 7),
+                          padding: EdgeInsets.fromLTRB(
+                            12,
+                            open ? 7 : 6,
+                            4,
+                            open ? 7 : 6,
+                          ),
                           child: Row(
                             children: [
                               Container(
@@ -91,31 +96,44 @@ class _ConversationAttentionState extends State<_ConversationAttention> {
                               ),
                               const SizedBox(width: 10),
                               Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text(
-                                      item.label,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: theme.textTheme.titleSmall
-                                          ?.copyWith(fontSize: 13.5),
-                                    ),
-                                    if (item.detail != null &&
-                                        item.detail!.isNotEmpty)
-                                      Text(
-                                        item.detail!,
+                                child:
+                                    !open &&
+                                        item.detail != null &&
+                                        item.detail!.isNotEmpty
+                                    ? Text(
+                                        '${item.label} · ${item.detail!}',
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
-                                        style: theme.textTheme.bodySmall
-                                            ?.copyWith(
-                                              fontSize: 12,
-                                              color: colors.onSurfaceVariant,
+                                        style: theme.textTheme.titleSmall
+                                            ?.copyWith(fontSize: 13.5),
+                                      )
+                                    : Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Text(
+                                            item.label,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: theme.textTheme.titleSmall
+                                                ?.copyWith(fontSize: 13.5),
+                                          ),
+                                          if (item.detail != null &&
+                                              item.detail!.isNotEmpty)
+                                            Text(
+                                              item.detail!,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: theme.textTheme.bodySmall
+                                                  ?.copyWith(
+                                                    fontSize: 12,
+                                                    color:
+                                                        colors.onSurfaceVariant,
+                                                  ),
                                             ),
+                                        ],
                                       ),
-                                  ],
-                                ),
                               ),
                             ],
                           ),
@@ -135,8 +153,8 @@ class _ConversationAttentionState extends State<_ConversationAttention> {
                       child: IconButton(
                         onPressed: () => setState(() => expanded = !expanded),
                         tooltip: open
-                            ? 'Thu gọn thông tin'
-                            : 'Mở rộng thông tin',
+                            ? 'Thu gọn danh sách ghim'
+                            : 'Mở rộng danh sách ghim',
                         icon: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
