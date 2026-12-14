@@ -532,6 +532,14 @@ class ChatRepository implements ChatApi {
     });
   }
 
+  Future<void> updateContact(String peer, String? mine, String? theirs) async {
+    _check(network: true);
+    await rest.request(uid, 'PATCH', '', {
+      'contacts/$uid/$peer': mine,
+      'contacts/$peer/$uid': theirs,
+    });
+  }
+
   Future<List<ChatMessage>> studyQuestions(
     String cid,
     Map<String, dynamic> prefs,

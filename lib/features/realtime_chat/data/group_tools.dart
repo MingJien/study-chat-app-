@@ -241,14 +241,6 @@ extension GroupTools on ChatRepository {
     });
   }
 
-  Future<void> updateContact(String peer, String? mine, String? theirs) async {
-    _check(network: true);
-    await rest.request(uid, 'PATCH', '', {
-      'contacts/$uid/$peer': mine,
-      'contacts/$peer/$uid': theirs,
-    });
-  }
-
   Future<void> deleteSticker(String id) async {
     _check(network: true);
     await rest.request(uid, 'PATCH', '', {

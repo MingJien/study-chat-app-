@@ -5,7 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:rxdart/rxdart.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:study_chat_app/features/realtime_chat/data/chat_repository.dart';
-import 'package:study_chat_app/features/realtime_chat/data/chat_rest.dart';
 import 'package:study_chat_app/features/realtime_chat/domain/chat.dart';
 import 'package:study_chat_app/features/realtime_chat/domain/speech_input.dart';
 import 'package:study_chat_app/features/realtime_chat/presentation/chat_screen.dart';
@@ -34,24 +33,6 @@ class _NoSpeech implements SpeechInputGateway {
   Future<String?> systemLocaleId() async => null;
 }
 
-class _FakeRest implements ChatRest {
-  final requests = <(String method, String path, Object? body)>[];
-
-  @override
-  Future<Object?> request(
-    String uid,
-    String method,
-    String path, [
-    Object? body,
-  ]) async {
-    requests.add((method, path, body));
-    return null;
-  }
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
 class _StudyTestRepo implements ChatRepository {
   _StudyTestRepo({
     this.messages = const [],
@@ -65,11 +46,8 @@ class _StudyTestRepo implements ChatRepository {
   final Map<String, Object?> values;
   final ReplayStream<List<FollowedQuestion>> _followed;
   final writes = <(String path, Object? value)>[];
-  final fakeRest = _FakeRest();
+  final contactUpdates = <(String peer, String? mine, String? theirs)>[];
   final _connection = StreamController<bool>.broadcast();
-
-  @override
-  ChatRest get rest => fakeRest;
 
   @override
   String get uid => 'uid_me';
@@ -120,6 +98,11 @@ class _StudyTestRepo implements ChatRepository {
   @override
   Future<void> write(String path, Object? value) async {
     writes.add((path, value));
+  }
+
+  @override
+  Future<void> updateContact(String peer, String? mine, String? theirs) async {
+    contactUpdates.add((peer, mine, theirs));
   }
 
   @override
@@ -312,16 +295,7 @@ void main() {
 
       await tester.tap(find.text('Kết bạn'));
       await tester.pump();
-      expect(repo.fakeRest.requests, [
-        (
-          'PATCH',
-          '',
-          {
-            'contacts/uid_me/uid_peer': 'sent',
-            'contacts/uid_peer/uid_me': 'received',
-          },
-        ),
-      ]);
+      expect(repo.contactUpdates, [('uid_peer', 'sent', 'received')]);
     },
   );
 }
