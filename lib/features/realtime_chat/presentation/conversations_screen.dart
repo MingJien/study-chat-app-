@@ -87,9 +87,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                 isSelected: archived,
                 style: IconButton.styleFrom(
                   minimumSize: const Size(48, 48),
-                  backgroundColor: archived
-                      ? colors.primaryContainer
-                      : cardBg,
+                  backgroundColor: archived ? colors.primaryContainer : cardBg,
                   foregroundColor: archived
                       ? colors.primary
                       : colors.onSurfaceVariant,

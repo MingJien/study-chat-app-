@@ -70,7 +70,11 @@ class _EmailOtpScreenState extends State<EmailOtpScreen> {
     } catch (error) {
       if (mounted) setState(() => _error = errorText(error));
     } finally {
-      if (mounted) setState(() { _requestingCode = false; _busy = false; });
+      if (mounted)
+        setState(() {
+          _requestingCode = false;
+          _busy = false;
+        });
     }
   }
 
@@ -168,7 +172,9 @@ class _EmailOtpScreenState extends State<EmailOtpScreen> {
               ),
             const SizedBox(height: 24),
             BusyButton(
-              busyLabel: _requestingCode ? 'Đang gửi mã, có thể mất một phút…' : 'Đang xử lý…',
+              busyLabel: _requestingCode
+                  ? 'Đang gửi mã, có thể mất một phút…'
+                  : 'Đang xử lý…',
               busy: _busy,
               label: challenge == null
                   ? 'Gửi mã đăng nhập'

@@ -104,9 +104,7 @@ class _ProfileCoverState extends State<ProfileCover> {
     final cardBg = isDark
         ? colors.surfaceContainerLow
         : colors.surfaceContainerLowest;
-    final coverFallback = isDark
-        ? const Color(0xFF173F35)
-        : colors.primary;
+    final coverFallback = isDark ? const Color(0xFF173F35) : colors.primary;
 
     return ListenableBuilder(
       listenable: store,

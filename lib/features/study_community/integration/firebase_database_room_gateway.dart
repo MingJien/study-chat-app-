@@ -130,7 +130,8 @@ class FirebaseDatabaseRoomGateway
     try {
       await _db.ref().update(updates);
     } on FirebaseException catch (error) {
-      if (error.code.toLowerCase().replaceAll('_', '-') != 'permission-denied') {
+      if (error.code.toLowerCase().replaceAll('_', '-') !=
+          'permission-denied') {
         rethrow;
       }
       throw RoomWriteDenied(

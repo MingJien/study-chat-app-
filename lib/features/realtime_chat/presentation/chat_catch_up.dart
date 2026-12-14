@@ -260,7 +260,9 @@ extension _CatchUpTools on _ChatScreenState {
                                     title: Text(
                                       label,
                                       style: theme.textTheme.bodyMedium
-                                          ?.copyWith(fontWeight: FontWeight.w600),
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w600,
+                                          ),
                                     ),
                                     subtitle: StreamBuilder(
                                       stream: profiles.putIfAbsent(

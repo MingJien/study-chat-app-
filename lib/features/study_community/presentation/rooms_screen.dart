@@ -230,15 +230,14 @@ class _RoomsScreenState extends State<RoomsScreen> {
                                       trackedCode = code;
                                     } catch (_) {
                                       if (dialogContext.mounted) {
-                                        ScaffoldMessenger.of(
-                                          dialogContext,
-                                        ).showSnackBar(
-                                          const SnackBar(
-                                            content: Text(
-                                              'Không thể kiểm tra yêu cầu. Vui lòng thử lại.',
-                                            ),
-                                          ),
-                                        );
+                                        ScaffoldMessenger.of(dialogContext)
+                                            .showSnackBar(
+                                              const SnackBar(
+                                                content: Text(
+                                                  'Không thể kiểm tra yêu cầu. Vui lòng thử lại.',
+                                                ),
+                                              ),
+                                            );
                                       }
                                     } finally {
                                       busy = false;

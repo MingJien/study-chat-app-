@@ -188,8 +188,7 @@ class _RoomMembersScreenState extends State<RoomMembersScreen> {
     RoomMember member,
   ) {
     final isSelf = member.uid == widget.currentUserId;
-    final isOwner =
-        member.role == RoomRole.owner || member.uid == room.ownerId;
+    final isOwner = member.role == RoomRole.owner || member.uid == room.ownerId;
     final displayName = widget.repository.displayNameOf(member.uid);
     final avatarId = widget.repository.avatarIdOf(member.uid);
     final canMessage =
@@ -292,10 +291,7 @@ class _MemberRow extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(height: 4),
-                        StudyStatusPill(
-                          label: roleLabel,
-                          highlighted: isOwner,
-                        ),
+                        StudyStatusPill(label: roleLabel, highlighted: isOwner),
                       ],
                     ),
                   ),

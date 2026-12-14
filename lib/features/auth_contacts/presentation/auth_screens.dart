@@ -150,7 +150,11 @@ class _AuthFormState extends State<_AuthForm> {
     } catch (error) {
       if (mounted) setState(() => _error = errorText(error));
     } finally {
-      if (mounted) setState(() { _requestingCode = false; _busy = false; });
+      if (mounted)
+        setState(() {
+          _requestingCode = false;
+          _busy = false;
+        });
     }
   }
 
@@ -463,8 +467,10 @@ class _AuthFormState extends State<_AuthForm> {
                     ),
                   const SizedBox(height: 24),
                   BusyButton(
-                    busyLabel: _requestingCode ? 'Đang gửi mã, có thể mất một phút…' : 'Đang xử lý…',
-              busy: _busy,
+                    busyLabel: _requestingCode
+                        ? 'Đang gửi mã, có thể mất một phút…'
+                        : 'Đang xử lý…',
+                    busy: _busy,
                     pill: true,
                     label: sendingFirstCode
                         ? 'Gửi mã xác nhận'

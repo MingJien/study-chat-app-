@@ -602,9 +602,8 @@ class _RoomDetailScreenState extends State<RoomDetailScreen> {
                             const SizedBox(height: 12),
                             LayoutBuilder(
                               builder: (context, constraints) {
-                                final scale = MediaQuery.textScalerOf(
-                                  context,
-                                ).scale(1);
+                                final scale = MediaQuery.textScalerOf(context)
+                                    .scale(1);
                                 final sideBySide =
                                     constraints.maxWidth >= 260 &&
                                     scale <= 1.25;

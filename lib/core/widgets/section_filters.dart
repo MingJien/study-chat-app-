@@ -70,10 +70,7 @@ class SectionFilters<T> extends StatelessWidget {
 
     return SizedBox(
       width: double.infinity,
-      child: Align(
-        alignment: AlignmentDirectional.centerStart,
-        child: chips,
-      ),
+      child: Align(alignment: AlignmentDirectional.centerStart, child: chips),
     );
   }
 }

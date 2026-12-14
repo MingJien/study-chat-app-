@@ -35,7 +35,9 @@ class _ConversationAttentionState extends State<_ConversationAttention> {
     return Material(
       color: barBg,
       shape: Border(
-        bottom: BorderSide(color: colors.outlineVariant.withValues(alpha: 0.85)),
+        bottom: BorderSide(
+          color: colors.outlineVariant.withValues(alpha: 0.85),
+        ),
       ),
       child: AnimatedSize(
         duration: const Duration(milliseconds: 180),

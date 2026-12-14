@@ -896,7 +896,9 @@ extension _ChatTools on _ChatScreenState {
                       Container(
                         padding: const EdgeInsets.all(16),
                         decoration: BoxDecoration(
-                          color: colors.primaryContainer.withValues(alpha: 0.45),
+                          color: colors.primaryContainer.withValues(
+                            alpha: 0.45,
+                          ),
                           borderRadius: BorderRadius.circular(14),
                           border: Border.all(
                             color: colors.primary.withValues(alpha: 0.25),
@@ -1095,15 +1097,12 @@ extension _ChatTools on _ChatScreenState {
                 if (shown.isEmpty)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
-                    child: StatePanel(
-                      switch (key) {
-                        'study' =>
-                          'Chưa có câu hỏi. Mở nút + để đặt câu hỏi học tập.',
-                        'marked' => 'Chưa có tin nhắn được đánh dấu.',
-                        _ => 'Chưa có tin đã ghim.',
-                      },
-                      icon: sheetIcon,
-                    ),
+                    child: StatePanel(switch (key) {
+                      'study' =>
+                        'Chưa có câu hỏi. Mở nút + để đặt câu hỏi học tập.',
+                      'marked' => 'Chưa có tin nhắn được đánh dấu.',
+                      _ => 'Chưa có tin đã ghim.',
+                    }, icon: sheetIcon),
                   )
                 else
                   Flexible(
@@ -1437,11 +1436,7 @@ extension _ChatTools on _ChatScreenState {
                         PhosphorIconsRegular.pencilSimple,
                         group ? 'Biệt danh phòng' : 'Biệt danh đối phương',
                       ),
-                      tile(
-                        'self',
-                        Icons.badge_outlined,
-                        'Biệt danh của tôi',
-                      ),
+                      tile('self', Icons.badge_outlined, 'Biệt danh của tôi'),
                       tile(
                         'wallpaper',
                         PhosphorIconsRegular.image,
@@ -1735,14 +1730,13 @@ extension _ChatTools on _ChatScreenState {
                                   : fields(e.value)['label'] as String? ??
                                         'Sticker ảnh',
                             ),
-                            onTap: () => Navigator.pop(sheet, 'custom:${e.key}'),
+                            onTap: () =>
+                                Navigator.pop(sheet, 'custom:${e.key}'),
                             onLongPress: () => remove(e.key),
                             trailing: IconButton(
                               tooltip: 'Xóa sticker',
                               onPressed: () => remove(e.key),
-                              icon: const Icon(
-                                PhosphorIconsRegular.dotsThree,
-                              ),
+                              icon: const Icon(PhosphorIconsRegular.dotsThree),
                             ),
                           ),
                       ],

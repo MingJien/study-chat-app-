@@ -258,14 +258,14 @@ class _GroupMembersPageState extends State<GroupMembersPage> {
                                     label: const Text('Mời bạn vào nhóm'),
                                   );
                                   final copyBtn = OutlinedButton.icon(
-                                    onPressed: busy ? null : () => run(copyLink),
+                                    onPressed: busy
+                                        ? null
+                                        : () => run(copyLink),
                                     icon: const Icon(
                                       PhosphorIconsRegular.link,
                                       size: 18,
                                     ),
-                                    label: const Text(
-                                      'Sao chép liên kết nhóm',
-                                    ),
+                                    label: const Text('Sao chép liên kết nhóm'),
                                   );
                                   if (constraints.maxWidth >= 420) {
                                     return Row(
@@ -450,7 +450,8 @@ class _GroupMembersPageState extends State<GroupMembersPage> {
                               '/profile',
                               arguments: id,
                             ),
-                            trailing: role(repo.uid) == 'owner' && id != repo.uid
+                            trailing:
+                                role(repo.uid) == 'owner' && id != repo.uid
                                 ? PopupMenuButton<String>(
                                     enabled: !busy,
                                     tooltip:
@@ -475,9 +476,7 @@ class _GroupMembersPageState extends State<GroupMembersPage> {
                                         ),
                                       const PopupMenuItem(
                                         value: 'transfer',
-                                        child: Text(
-                                          'Chuyển quyền trưởng nhóm',
-                                        ),
+                                        child: Text('Chuyển quyền trưởng nhóm'),
                                       ),
                                     ],
                                   )

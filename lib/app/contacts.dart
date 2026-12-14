@@ -325,13 +325,15 @@ class _ContactsPageState extends State<ContactsPage> {
                               for (final e in rows)
                                 Builder(
                                   builder: (_) {
-                                    final profileData = fields(fields(p.data)[e.key]);
+                                    final profileData = fields(
+                                      fields(p.data)[e.key],
+                                    );
                                     final displayName =
                                         profileData['displayName'] as String? ??
-                                            'Bạn học';
+                                        'Bạn học';
                                     final handle =
                                         profileData['publicId'] as String? ??
-                                            defaultProfileId(e.key);
+                                        defaultProfileId(e.key);
                                     final statusLabel = e.value == 'friends'
                                         ? 'Bạn bè'
                                         : e.value == 'sent'
