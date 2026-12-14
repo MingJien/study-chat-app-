@@ -70,11 +70,12 @@ class _EmailOtpScreenState extends State<EmailOtpScreen> {
     } catch (error) {
       if (mounted) setState(() => _error = errorText(error));
     } finally {
-      if (mounted)
+      if (mounted) {
         setState(() {
           _requestingCode = false;
           _busy = false;
         });
+      }
     }
   }
 

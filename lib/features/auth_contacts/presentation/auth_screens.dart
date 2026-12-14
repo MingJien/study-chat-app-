@@ -150,11 +150,12 @@ class _AuthFormState extends State<_AuthForm> {
     } catch (error) {
       if (mounted) setState(() => _error = errorText(error));
     } finally {
-      if (mounted)
+      if (mounted) {
         setState(() {
           _requestingCode = false;
           _busy = false;
         });
+      }
     }
   }
 
