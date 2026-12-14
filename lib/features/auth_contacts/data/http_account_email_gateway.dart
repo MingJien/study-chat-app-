@@ -69,11 +69,31 @@ class HttpAccountEmailGateway
       final response = await _client
           .post(_uri(path), headers: headers, body: jsonEncode(body))
           .timeout(const Duration(seconds: 75));
-      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      Map<String, dynamic>? data;
+      try {
+        final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+        if (decoded is Map<String, dynamic>) data = decoded;
+      } on FormatException {
+        // A proxy or an outdated service may return HTML instead of JSON.
+      }
       if (response.statusCode < 200 || response.statusCode >= 300) {
+        final code = data?['code'];
+        final message = data?['message'];
         throw AuthContactsException(
-          data['code'] as String? ?? 'email-service-error',
-          data['message'] as String? ?? 'Chưa thể gửi email. Vui lòng thử lại.',
+          code is String && code.isNotEmpty
+              ? code
+              : response.statusCode == 404
+              ? 'not-found'
+              : 'email-service-error',
+          message is String && message.isNotEmpty
+              ? message
+              : 'Chưa thể gửi email. Vui lòng thử lại.',
+        );
+      }
+      if (data == null) {
+        throw const AuthContactsException(
+          'email-service-error',
+          'Phản hồi từ dịch vụ email không hợp lệ. Vui lòng thử lại.',
         );
       }
       return data;

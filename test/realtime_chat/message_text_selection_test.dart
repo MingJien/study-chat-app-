@@ -15,6 +15,19 @@ class _FakeChatRepository implements ChatRepository {
   final List<ChatMessage> messages;
   final bool isOnline;
   final writes = <String, Object?>{};
+  final recalledMessages = <ChatMessage>[];
+  final hiddenMessages = <ChatMessage>[];
+
+  @override
+  Future<void> recall(String cid, ChatMessage message) async {
+    recalledMessages.add(message);
+  }
+
+  @override
+  Future<void> hideMessages(String cid, Iterable<ChatMessage> messages) async {
+    hiddenMessages.addAll(messages);
+  }
+
   @override
   Future<void> write(String path, Object? data) async {
     writes[path] = data;
@@ -231,28 +244,71 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('long-press sheet keeps actions usable at 320px and 2x text', (
+  testWidgets('own actions work in a scrollable 320px sheet at 2x text', (
     tester,
   ) async {
+    String? copiedText;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+          if (call.method == 'Clipboard.setData') {
+            copiedText = (call.arguments as Map)['text'] as String?;
+          }
+          return null;
+        });
+    addTearDown(
+      () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, null),
+    );
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(320, 640);
     addTearDown(tester.view.reset);
-    final repo = _FakeChatRepository([
-      const ChatMessage('m1', 'uid_me', 'Tin nhắn phóng to', 1000),
-    ]);
+    const message = ChatMessage('m1', 'uid_me', 'Tin nhắn phóng to', 1000);
+    final repo = _FakeChatRepository([message]);
     addTearDown(repo.close);
     await tester.pumpWidget(
       _buildApp(repo, textScaler: const TextScaler.linear(2)),
     );
     await tester.pumpAndSettle();
-    await tester.longPress(find.text('Tin nhắn phóng to'));
-    await tester.pumpAndSettle();
 
-    expect(tester.takeException(), isNull);
-    expect(find.text('Sao chép').hitTestable(), findsOneWidget);
+    Future<void> openAction(String label) async {
+      await tester.longPress(find.text(message.content));
+      await tester.pumpAndSettle();
+      final action = find.text(label);
+      expect(action, findsOneWidget);
+      await tester.ensureVisible(action);
+      await tester.pumpAndSettle();
+      expect(action.hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
+
+    await openAction('Sao chép');
     await tester.tap(find.text('Sao chép'));
     await tester.pumpAndSettle();
-    expect(find.text('Đã sao chép tin nhắn'), findsOneWidget);
+    expect(copiedText, message.content);
+    expect(tester.takeException(), isNull);
+
+    await openAction('Ghim tin nhắn');
+    await tester.tap(find.text('Ghim tin nhắn'));
+    await tester.pumpAndSettle();
+    expect(repo.writes['interactions/dm_uid_me|uid_peer/m1/pinned'], true);
+    expect(tester.takeException(), isNull);
+
+    await openAction('Thu hồi với mọi người');
+    await tester.tap(find.text('Thu hồi với mọi người'));
+    await tester.pumpAndSettle();
+    expect(find.text('Thu hồi tin này cho tất cả thành viên?'), findsOneWidget);
+    await tester.tap(find.text('Thu hồi'));
+    await tester.pumpAndSettle();
+    expect(repo.recalledMessages, [message]);
+    expect(tester.takeException(), isNull);
+
+    await openAction('Xóa ở phía tôi');
+    await tester.tap(find.text('Xóa ở phía tôi'));
+    await tester.pumpAndSettle();
+    expect(find.text('Xóa 1 tin ở phía bạn?'), findsOneWidget);
+    await tester.tap(find.text('Xóa'));
+    await tester.pumpAndSettle();
+    expect(repo.hiddenMessages, [message]);
     expect(tester.takeException(), isNull);
   });
 

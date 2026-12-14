@@ -366,6 +366,20 @@ test('TV2 · Firebase Auth, RTDB và quyền theo hội thoại',async t=>{
     await ok(request(b, 'PUT', pin, true));
     await denied(request(c, 'DELETE', pin));
     await ok(request(b, 'DELETE', pin));
+    const legacyMsg = await ok(request(a, 'GET', `messages/${cid}/pinMe`));
+    const legacyTombstone = {
+      senderId: a.localId,
+      createdAt: legacyMsg.createdAt,
+      content: 'Tin nhắn đã thu hồi',
+      recalled: true,
+    };
+    await denied(request(b, 'PUT', `messages/${cid}/pinMe`, { ...legacyTombstone, senderId: b.localId }));
+    await ok(request(a, 'PUT', `messages/${cid}/pinMe`, legacyTombstone));
+    const recalledMsg = await ok(request(a, 'GET', `messages/${cid}/pinMe`));
+    assert.equal(recalledMsg.recalled, true);
+    assert.equal(recalledMsg.senderId, a.localId);
+    assert.equal(recalledMsg.createdAt, legacyMsg.createdAt);
+    await denied(request(b, 'PUT', pin, true));
     const activity = 'chatActivity/' + cid;
     const ownerEvent = (kind) => ({ author: a.localId, kind, createdAt: stamp });
     await denied(request(b, 'PUT', activity + '/fake-leader', { author: b.localId, kind: 'leader', createdAt: stamp }));
@@ -395,11 +409,13 @@ test('TV2 · Firebase Auth, RTDB và quyền theo hội thoại',async t=>{
       [activity + '/forged-vote']: {author:a.localId,kind:'vote',createdAt:stamp},
     }));
     assert.equal(await ok(request(b, 'GET', ballot)), null);
+    assert.equal(await ok(request(b, 'GET', activity + '/forged-vote')), null);
     await denied(request(b, 'PATCH', '', {
       [ballot]: 1,
       [activity + '/stale-vote']: {author:b.localId,kind:'vote',createdAt:1},
     }));
     assert.equal(await ok(request(b, 'GET', ballot)), null);
+    assert.equal(await ok(request(b, 'GET', activity + '/stale-vote')), null);
     for (const [index, mask] of [1, null, 2].entries()) {
       await ok(request(b, 'PATCH', '', {
         [ballot]: mask,
