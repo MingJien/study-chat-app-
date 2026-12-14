@@ -1,0 +1,33 @@
+name: RTDB Rules Verification
+
+on:
+  push:
+    branches: [test/rtdb-rules-v109]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-rules:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Show toolchain versions
+        run: |
+          node --version
+          java -version
+      - name: Run static Rules and migration tests
+        run: node --test test/emulator/profile_privacy_migration.test.mjs test/emulator/room_discovery_migration.test.mjs test/emulator/room_discovery_structure.test.mjs test/emulator/tv1_rules_structure.test.mjs
+      - name: Run Auth and RTDB emulator authorization tests
+        run: npx --yes firebase-tools@15.37.0 emulators:exec --only auth,database --project demo-classroom-tv2 "node --test test/emulator/chat.test.mjs test/emulator/group_disband.test.mjs test/emulator/profile_privacy.test.mjs test/emulator/room_admission.test.mjs"
