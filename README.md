@@ -56,6 +56,15 @@ study-chat-app/
   - Video demo ứng dụng: [`Demo_Study_Class.mp4`](Nop_Bai_Mobile/Demo_Study_Class.mp4)
 - **Bản phát hành APK mới nhất (`v1.0.12`):** [Tải từ GitHub Releases](https://github.com/MingJien/study-chat-app-/releases/tag/v1.0.12)
 
+## Tài khoản thử nghiệm ứng dụng
+
+Có thể đăng nhập trực tiếp trên bản APK `v1.0.12` bằng 2 tài khoản dưới đây để kiểm thử chat 1–1 hai chiều, phòng thảo luận, bình chọn và trạng thái Online/Offline:
+
+| STT | Email | Mật khẩu |
+| --- | --- | --- |
+| 1 | `huynhhieu@gmail.com` | `123456hieu` |
+| 2 | `googloe123hieu@gmail.com` | `12345hieu` |
+
 ## Chạy và kiểm thử nhanh
 
 ```powershell
