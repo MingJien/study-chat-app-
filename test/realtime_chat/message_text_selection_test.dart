@@ -293,12 +293,26 @@ void main() {
     expect(repo.writes['interactions/dm_uid_me|uid_peer/m1/pinned'], true);
     expect(tester.takeException(), isNull);
 
+    Future<void> tapSheetChoice(String label) async {
+      final choice = find.text(label);
+      final sheetScrollable = find
+          .descendant(
+            of: find.byType(BottomSheet),
+            matching: find.byType(Scrollable),
+          )
+          .last;
+      await tester.scrollUntilVisible(choice, 120, scrollable: sheetScrollable);
+      await tester.ensureVisible(choice);
+      await tester.pumpAndSettle();
+      await tester.tap(choice);
+      await tester.pumpAndSettle();
+    }
+
     await openAction('Thu hồi với mọi người');
     await tester.tap(find.text('Thu hồi với mọi người'));
     await tester.pumpAndSettle();
     expect(find.text('Thu hồi tin này cho tất cả thành viên?'), findsOneWidget);
-    await tester.tap(find.text('Thu hồi'));
-    await tester.pumpAndSettle();
+    await tapSheetChoice('Thu hồi');
     expect(repo.recalledMessages, [message]);
     expect(tester.takeException(), isNull);
 
@@ -306,8 +320,7 @@ void main() {
     await tester.tap(find.text('Xóa ở phía tôi'));
     await tester.pumpAndSettle();
     expect(find.text('Xóa 1 tin ở phía bạn?'), findsOneWidget);
-    await tester.tap(find.text('Xóa'));
-    await tester.pumpAndSettle();
+    await tapSheetChoice('Xóa');
     expect(repo.hiddenMessages, [message]);
     expect(tester.takeException(), isNull);
   });

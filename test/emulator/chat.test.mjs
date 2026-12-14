@@ -409,13 +409,14 @@ test('TV2 · Firebase Auth, RTDB và quyền theo hội thoại',async t=>{
       [activity + '/forged-vote']: {author:a.localId,kind:'vote',createdAt:stamp},
     }));
     assert.equal(await ok(request(b, 'GET', ballot)), null);
-    assert.equal(await ok(request(b, 'GET', activity + '/forged-vote')), null);
     await denied(request(b, 'PATCH', '', {
       [ballot]: 1,
       [activity + '/stale-vote']: {author:b.localId,kind:'vote',createdAt:1},
     }));
     assert.equal(await ok(request(b, 'GET', ballot)), null);
-    assert.equal(await ok(request(b, 'GET', activity + '/stale-vote')), null);
+    const recentActivity = await ok(request(a, 'GET', activity, undefined, { orderBy: '"$key"', limitToLast: '20' }));
+    assert.equal(recentActivity?.['forged-vote'], undefined);
+    assert.equal(recentActivity?.['stale-vote'], undefined);
     for (const [index, mask] of [1, null, 2].entries()) {
       await ok(request(b, 'PATCH', '', {
         [ballot]: mask,
