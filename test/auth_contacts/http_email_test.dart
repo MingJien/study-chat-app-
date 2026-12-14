@@ -107,6 +107,52 @@ void main() {
     gateway.close();
   });
   test(
+    'registration request maps non-JSON 404 to outdated-backend error',
+    () async {
+      final gateway = HttpAccountEmailGateway(
+        baseUrl: Uri.parse('https://account.test'),
+        idTokenProvider: () async => null,
+        client: MockClient(
+          (_) async => http.Response('<html>Not Found</html>', 404),
+        ),
+      );
+      await expectLater(
+        gateway.requestRegistrationCode('a@test.edu'),
+        throwsA(
+          isA<AuthContactsException>().having(
+            (error) => error.code,
+            'code',
+            'registration-backend-outdated',
+          ),
+        ),
+      );
+      gateway.close();
+    },
+  );
+  test(
+    'non-JSON upstream error is not misreported as connectivity failure',
+    () async {
+      final gateway = HttpAccountEmailGateway(
+        baseUrl: Uri.parse('https://account.test'),
+        idTokenProvider: () async => null,
+        client: MockClient(
+          (_) async => http.Response('<html>Service Unavailable</html>', 503),
+        ),
+      );
+      await expectLater(
+        gateway.requestPasswordReset('a@test.edu'),
+        throwsA(
+          isA<AuthContactsException>().having(
+            (error) => error.code,
+            'code',
+            'email-service-error',
+          ),
+        ),
+      );
+      gateway.close();
+    },
+  );
+  test(
     'HTTP without explicit development permission is rejected before sending',
     () async {
       var calls = 0;

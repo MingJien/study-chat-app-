@@ -72,6 +72,11 @@ test('discoverable rooms reveal metadata and still require owner approval', asyn
   await allowed(owner, 'DELETE', code);
   await denied(applicant, 'GET', path);
   await denied(applicant, 'PUT', code, true);
+  await allowed(owner, 'PUT', code, true);
+  assert.equal(await allowed(applicant, 'GET', code), true);
+  await allowed(owner, 'DELETE', code);
+  assert.equal(await allowed(applicant, 'GET', code), null);
+  await denied(applicant, 'GET', path);
 });
 
 test('private room requires owner approval; owner invite is direct; member invite still requires approval', async () => {

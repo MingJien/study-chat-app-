@@ -100,13 +100,19 @@ class _NoopSpeechInput implements SpeechInputGateway {
   Future<String?> systemLocaleId() async => null;
 }
 
-Widget _buildApp(_FakeChatRepository repo) {
+Widget _buildApp(_FakeChatRepository repo, {TextScaler? textScaler}) {
   const summary = ChatSummary(
     id: 'dm_uid_me|uid_peer',
     title: 'Tiểu Chiến',
     peerUid: 'uid_peer',
   );
   return MaterialApp(
+    builder: textScaler == null
+        ? null
+        : (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(textScaler: textScaler),
+            child: child!,
+          ),
     home: ChatScreen(repo, summary, speechInput: _NoopSpeechInput()),
   );
 }
@@ -222,6 +228,31 @@ void main() {
     await tester.pumpAndSettle();
     expect(repo.writes['interactions/dm_uid_me|uid_peer/m1/pinned'], true);
     expect(find.text('Đã ghim tin nhắn'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('long-press sheet keeps actions usable at 320px and 2x text', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 640);
+    addTearDown(tester.view.reset);
+    final repo = _FakeChatRepository([
+      const ChatMessage('m1', 'uid_me', 'Tin nhắn phóng to', 1000),
+    ]);
+    addTearDown(repo.close);
+    await tester.pumpWidget(
+      _buildApp(repo, textScaler: const TextScaler.linear(2)),
+    );
+    await tester.pumpAndSettle();
+    await tester.longPress(find.text('Tin nhắn phóng to'));
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('Sao chép').hitTestable(), findsOneWidget);
+    await tester.tap(find.text('Sao chép'));
+    await tester.pumpAndSettle();
+    expect(find.text('Đã sao chép tin nhắn'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

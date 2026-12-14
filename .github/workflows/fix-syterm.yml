@@ -23,7 +23,7 @@ jobs:
         with:
           node-version: '24'
       - run: npx --yes firebase-tools@15.37.0 emulators:exec --only auth,database --project demo-classroom-tv2 "node --test test/emulator/*.test.mjs"
-      - run: node --test lib/features/auth_contacts/backend/test/service.test.mjs
+      - run: node --test lib/features/auth_contacts/backend/test/service.test.mjs test/workflows/android_release_guard.test.mjs
 
   web:
     runs-on: ubuntu-latest
