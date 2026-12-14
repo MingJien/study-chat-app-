@@ -1,3 +1,4 @@
+import 'package:firebase_core/firebase_core.dart' show FirebaseException;
 import 'package:firebase_database/firebase_database.dart';
 
 import '../data/room_remote_gateway.dart';
@@ -125,6 +126,18 @@ class FirebaseDatabaseRoomGateway
       .map((event) => _childrenToMap(event.snapshot));
 
   @override
-  Future<void> updateMultiPath(Map<String, Object?> updates) =>
-      _db.ref().update(updates);
+  Future<void> updateMultiPath(Map<String, Object?> updates) async {
+    try {
+      await _db.ref().update(updates);
+    } on FirebaseException catch (error) {
+      if (error.code.toLowerCase().replaceAll('_', '-') != 'permission-denied') {
+        rethrow;
+      }
+      throw RoomWriteDenied(
+        updates.keys.any((key) => key.startsWith('roomDiscovery/'))
+            ? 'Không đổi được Khám phá. Kiểm tra quyền chủ phòng và Rules của máy chủ.'
+            : 'Máy chủ từ chối thay đổi phòng. Kiểm tra quyền thành viên và Rules của ứng dụng.',
+      );
+    }
+  }
 }

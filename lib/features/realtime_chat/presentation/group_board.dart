@@ -57,12 +57,22 @@ class GroupBoard extends StatefulWidget {
   State<GroupBoard> createState() => _GroupBoardState();
 }
 
+class _BoardReadError {
+  const _BoardReadError(this.error);
+  final Object error;
+}
+
 class _GroupBoardState extends State<GroupBoard> {
   ChatRepository get repo => widget.repo;
   ChatSummary get chat => widget.chat;
   bool get group => chat.type == ChatType.group;
   late String tab = widget.initial;
   late String? focusedPoll = widget.initialPollId;
+  // Keep independent board sections usable when a legacy server denies
+  // one path. Never treat missing votes or preferences as an empty result.
+  Stream<Object?> watch(String path) =>
+      repo.value(path).onErrorReturnWith((error, _) => _BoardReadError(error));
+
   late final stream = Rx.combineLatestList<Object?>([
     for (final path in [
       'roomNotes/${chat.id}',
@@ -76,11 +86,11 @@ class _GroupBoardState extends State<GroupBoard> {
       group ||
               (!path.startsWith('roomMembers/') &&
                   !path.startsWith('roomNotices/'))
-          ? repo.value(path)
+          ? watch(path)
           : Stream<Object?>.value(null),
-    repo.value(repo.reminderPath(chat.id, true)),
-    repo.value('chatPrefs/${repo.uid}/${chat.id}'),
-  ]).map((rows) => rows.map(fields).toList());
+    watch(repo.reminderPath(chat.id, true)),
+    watch('chatPrefs/${repo.uid}/${chat.id}'),
+  ]);
   late final timer = Timer.periodic(const Duration(seconds: 15), (_) {
     if (mounted) setState(() {});
   });
@@ -418,170 +428,207 @@ class _GroupBoardState extends State<GroupBoard> {
                       ),
                     ),
                   ),
-              Expanded(
-                child: StreamBuilder(
-                  stream: stream,
-                  builder: (_, snapshot) {
-                    if (!repo.online) {
-                      return const StatePanel(
-                        'Bạn đang ngoại tuyến. Kết nối lại để xem bảng tin.',
-                        icon: PhosphorIconsRegular.cloudSlash,
-                      );
-                    }
-                    if (snapshot.hasError) {
-                      return StatePanel(readableError(snapshot.error));
-                    }
-                    final rows = snapshot.data;
-                    if (rows == null) {
-                      return const Center(child: CircularProgressIndicator());
-                    }
-                    final canManage = {
-                      'owner',
-                      'deputy',
-                    }.contains(rows[4]['role']);
-                    final now = DateTime.now().millisecondsSinceEpoch;
-                    final reminders =
-                        [
-                          for (final (personal, raw) in [
-                            (false, rows[3]),
-                            (true, rows[7]),
-                          ])
-                            for (final e in raw.entries)
-                              if (ChatReminder.decode(e.key, e.value)
-                                  case final reminder?)
-                                (personal, reminder),
-                        ]..sort((a, b) {
-                          final pinOrder =
-                              (b.$2.pinned ? 1 : 0) - (a.$2.pinned ? 1 : 0);
-                          return pinOrder != 0
-                              ? pinOrder
-                              : (a.$2.surrounding(now).$2 ?? a.$2.at).compareTo(
-                                  b.$2.surrounding(now).$2 ?? b.$2.at,
-                                );
-                        });
-                    final cards = <Widget>[
-                      if (showing('pins') && rows[6]['content'] is String)
-                        removableCard(
-                          rows[6]['content'] as String,
-                          'Thông báo ghim',
-                          PhosphorIconsRegular.megaphone,
-                          null,
-                        ),
-                      if (showing('pins'))
-                        for (final item
-                            in rows[5].entries
-                                .where((e) => fields(e.value)['pinned'] == true)
-                                .toList()
-                                .reversed)
-                          _BoardPin(
-                            key: ValueKey(item.key),
-                            repo: repo,
-                            cid: chat.id,
-                            mid: item.key,
-                            prefs: rows[8],
-                            onUnpin: () => run(
-                              () => repo.updateChatActivity(
-                                chat.id,
-                                'unpinned',
-                                {
-                                  'interactions/${chat.id}/${item.key}/pinned':
-                                      null,
-                                },
-                              ),
+                Expanded(
+                  child: StreamBuilder(
+                    stream: stream,
+                    builder: (_, snapshot) {
+                      if (!repo.online) {
+                        return const StatePanel(
+                          'Bạn đang ngoại tuyến. Kết nối lại để xem bảng tin.',
+                          icon: PhosphorIconsRegular.cloudSlash,
+                        );
+                      }
+                      if (snapshot.hasError) {
+                        return StatePanel(readableError(snapshot.error));
+                      }
+                      final data = snapshot.data;
+                      if (data == null) {
+                        return const Center(child: CircularProgressIndicator());
+                      }
+                      final rows = data.map(fields).toList();
+                      final failures = <String, Object>{
+                        for (final (index, name, section) in [
+                          (0, 'Ghi chú', 'notes'),
+                          (1, 'Bình chọn', 'polls'),
+                          (2, 'Phiếu bầu', 'polls'),
+                          (3, 'Lịch chung', 'reminders'),
+                          (4, 'Vai trò', 'all'),
+                          (5, 'Tin ghim', 'pins'),
+                          (6, 'Thông báo', 'pins'),
+                          (7, 'Lịch riêng', 'reminders'),
+                          (8, 'Tin ghim', 'pins'),
+                        ])
+                          if (tab == 'pins' ||
+                              section == 'all' ||
+                              showing(section))
+                            if (data[index] case _BoardReadError(:final error))
+                              name: error,
+                      };
+                      final canManage = {
+                        'owner',
+                        'deputy',
+                      }.contains(rows[4]['role']);
+                      final now = DateTime.now().millisecondsSinceEpoch;
+                      final reminders =
+                          [
+                            for (final (personal, raw) in [
+                              (false, rows[3]),
+                              (true, rows[7]),
+                            ])
+                              for (final e in raw.entries)
+                                if (ChatReminder.decode(e.key, e.value)
+                                    case final reminder?)
+                                  (personal, reminder),
+                          ]..sort((a, b) {
+                            final pinOrder =
+                                (b.$2.pinned ? 1 : 0) - (a.$2.pinned ? 1 : 0);
+                            return pinOrder != 0
+                                ? pinOrder
+                                : (a.$2.surrounding(now).$2 ?? a.$2.at)
+                                      .compareTo(
+                                        b.$2.surrounding(now).$2 ?? b.$2.at,
+                                      );
+                          });
+                      final cards = <Widget>[
+                        if (failures.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: Text(
+                              'Chưa tải được ${failures.keys.join(', ')}. ${readableError(failures.values.first)}',
                             ),
-                            onOpen: (message) {
-                              Navigator.pop(context);
-                              widget.openMessage(message);
-                            },
                           ),
-                      for (final e in ordered(rows[1]).where(
-                        (item) =>
-                            focusedPoll == null || focusedPoll == item.key,
-                      ))
-                        if (showing('polls') ||
-                            (tab == 'pins' &&
-                                fields(e.value)['pinned'] == true))
-                          _PollCard(
-                            key: ValueKey(e.key),
-                            repo: repo,
-                            cid: chat.id,
-                            pollId: e.key,
-                            poll: fields(e.value),
-                            votes: fields(rows[2][e.key]),
-                            canManage: canManage,
-                            run: run,
-                            now: now,
-                          ),
-                      for (final e in ordered(rows[0]))
-                        if (showing('notes') ||
-                            (tab == 'pins' &&
-                                fields(e.value)['pinned'] == true))
+                        if (showing('pins') && rows[6]['content'] is String)
                           removableCard(
-                            fields(e.value)['text'] as String,
-                            'Ghi chú · ${timeLabel(fields(e.value)['createdAt'] as int, full: true)}',
-                            PhosphorIconsRegular.note,
-                            canManage || fields(e.value)['author'] == repo.uid
-                                ? remove(
-                                    'roomNotes/${chat.id}/${e.key}',
-                                    'ghi chú',
-                                  )
-                                : null,
-                            pinned: fields(e.value)['pinned'] == true,
-                            pin:
-                                canManage ||
-                                    fields(e.value)['author'] == repo.uid
-                                ? pin(
-                                    'roomNotes/${chat.id}/${e.key}',
-                                    fields(e.value)['pinned'] == true,
-                                  )
-                                : null,
+                            rows[6]['content'] as String,
+                            'Thông báo ghim',
+                            PhosphorIconsRegular.megaphone,
+                            null,
                           ),
-                      for (final (personal, reminder) in reminders)
-                        if (showing('reminders') ||
-                            (tab == 'pins' && reminder.pinned))
-                          removableCard(
-                            reminder.text,
-                            '${personal
-                                ? 'Chỉ mình tôi'
-                                : group
-                                ? 'Cả nhóm'
-                                : 'Cả hai người'} · ${_boardDate(reminder.surrounding(now).$2 ?? reminder.at)}\n${reminder.surrounding(now).$2 == null ? 'Đã đến giờ' : reminder.repeat.label}',
-                            PhosphorIconsRegular.alarm,
-                            personal || canManage || reminder.author == repo.uid
-                                ? remove(
-                                    '${repo.reminderPath(chat.id, personal)}/${reminder.id}',
-                                    'nhắc hẹn',
+                        if (showing('pins') && data[8] is! _BoardReadError)
+                          for (final item
+                              in rows[5].entries
+                                  .where(
+                                    (e) => fields(e.value)['pinned'] == true,
                                   )
-                                : null,
-                            pinned: reminder.pinned,
-                            pin:
-                                personal ||
-                                    canManage ||
-                                    reminder.author == repo.uid
-                                ? pin(
-                                    '${repo.reminderPath(chat.id, personal)}/${reminder.id}',
-                                    reminder.pinned,
-                                  )
-                                : null,
-                          ),
-                    ];
-                    return cards.isEmpty
-                        ? StatePanel(
-                            'Chưa có mục nào trong phần này.',
-                            icon: PhosphorIconsRegular.squaresFour,
-                          )
-                        : ListView(
-                            padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
-                            children: cards,
-                          );
-                  },
+                                  .toList()
+                                  .reversed)
+                            _BoardPin(
+                              key: ValueKey(item.key),
+                              repo: repo,
+                              cid: chat.id,
+                              mid: item.key,
+                              prefs: rows[8],
+                              onUnpin: () => run(
+                                () => repo.updateChatActivity(
+                                  chat.id,
+                                  'unpinned',
+                                  {
+                                    'interactions/${chat.id}/${item.key}/pinned':
+                                        null,
+                                  },
+                                ),
+                              ),
+                              onOpen: (message) {
+                                Navigator.pop(context);
+                                widget.openMessage(message);
+                              },
+                            ),
+                        if (data[2] is! _BoardReadError)
+                          for (final e in ordered(rows[1]).where(
+                            (item) =>
+                                focusedPoll == null || focusedPoll == item.key,
+                          ))
+                            if (showing('polls') ||
+                                (tab == 'pins' &&
+                                    fields(e.value)['pinned'] == true))
+                              _PollCard(
+                                key: ValueKey(e.key),
+                                repo: repo,
+                                cid: chat.id,
+                                pollId: e.key,
+                                poll: fields(e.value),
+                                votes: fields(rows[2][e.key]),
+                                canManage: canManage,
+                                run: run,
+                                now: now,
+                              ),
+                        for (final e in ordered(rows[0]))
+                          if (showing('notes') ||
+                              (tab == 'pins' &&
+                                  fields(e.value)['pinned'] == true))
+                            removableCard(
+                              fields(e.value)['text'] as String,
+                              'Ghi chú · ${timeLabel(fields(e.value)['createdAt'] as int, full: true)}',
+                              PhosphorIconsRegular.note,
+                              canManage || fields(e.value)['author'] == repo.uid
+                                  ? remove(
+                                      'roomNotes/${chat.id}/${e.key}',
+                                      'ghi chú',
+                                    )
+                                  : null,
+                              pinned: fields(e.value)['pinned'] == true,
+                              pin:
+                                  canManage ||
+                                      fields(e.value)['author'] == repo.uid
+                                  ? pin(
+                                      'roomNotes/${chat.id}/${e.key}',
+                                      fields(e.value)['pinned'] == true,
+                                    )
+                                  : null,
+                            ),
+                        for (final (personal, reminder) in reminders)
+                          if (showing('reminders') ||
+                              (tab == 'pins' && reminder.pinned))
+                            removableCard(
+                              reminder.text,
+                              '${personal
+                                  ? 'Chỉ mình tôi'
+                                  : group
+                                  ? 'Cả nhóm'
+                                  : 'Cả hai người'} · ${_boardDate(reminder.surrounding(now).$2 ?? reminder.at)}\n${reminder.surrounding(now).$2 == null ? 'Đã đến giờ' : reminder.repeat.label}',
+                              PhosphorIconsRegular.alarm,
+                              personal ||
+                                      canManage ||
+                                      reminder.author == repo.uid
+                                  ? remove(
+                                      '${repo.reminderPath(chat.id, personal)}/${reminder.id}',
+                                      'nhắc hẹn',
+                                    )
+                                  : null,
+                              pinned: reminder.pinned,
+                              pin:
+                                  personal ||
+                                      canManage ||
+                                      reminder.author == repo.uid
+                                  ? pin(
+                                      '${repo.reminderPath(chat.id, personal)}/${reminder.id}',
+                                      reminder.pinned,
+                                    )
+                                  : null,
+                            ),
+                      ];
+                      return cards.isEmpty
+                          ? StatePanel(
+                              'Chưa có mục nào trong phần này.',
+                              icon: PhosphorIconsRegular.squaresFour,
+                            )
+                          : ListView(
+                              padding: const EdgeInsets.fromLTRB(
+                                16,
+                                12,
+                                16,
+                                20,
+                              ),
+                              children: cards,
+                            );
+                    },
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
-    ),
     );
   }
 }
@@ -810,11 +857,42 @@ class _PollCardState extends State<_PollCard> {
   int get mine => widget.votes[widget.repo.uid] as int? ?? 0;
   bool get multiple => widget.poll['multiple'] == true;
 
+  @override
+  void didUpdateWidget(_PollCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (selected == mine || widget.poll['closed'] == true) selected = null;
+  }
+
+  Future<void> closePoll() async {
+    if (busy) return;
+    setState(() => busy = true);
+    await widget.run(() async {
+      if (await confirmChatAction(
+            context,
+            'Kết thúc bình chọn?',
+            'Thành viên vẫn xem được kết quả hiện tại.',
+            'Kết thúc',
+          ) &&
+          mounted &&
+          widget.poll['closed'] != true) {
+        await widget.repo.closeRoomPoll(widget.cid, widget.pollId);
+      }
+    });
+    if (mounted) setState(() => busy = false);
+  }
+
   Future<void> vote(int mask) async {
+    if (busy) return;
     setState(() => busy = true);
     await widget.run(() async {
       await widget.repo.voteInRoom(widget.cid, widget.pollId, mask);
-      if (mounted) setState(() => selected = mask);
+      if (!mounted) return;
+      setState(() => selected = mine == mask ? null : mask);
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(content: Text(mask == 0 ? 'Đã rút phiếu' : 'Đã lưu phiếu')),
+        );
     });
     if (mounted) setState(() => busy = false);
   }
@@ -832,7 +910,7 @@ class _PollCardState extends State<_PollCard> {
                 .compareTo(int.parse(b.key.substring(1))),
       );
     final votes = widget.votes.values.whereType<int>().toList();
-    final mask = selected ?? mine;
+    final mask = closed ? mine : selected ?? mine;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final pinned = poll['pinned'] == true;
@@ -1077,19 +1155,7 @@ class _PollCardState extends State<_PollCard> {
                       style: TextButton.styleFrom(
                         foregroundColor: colors.error,
                       ),
-                      onPressed: () => widget.run(() async {
-                        if (await confirmChatAction(
-                          context,
-                          'Kết thúc bình chọn?',
-                          'Thành viên vẫn xem được kết quả hiện tại.',
-                          'Kết thúc',
-                        )) {
-                          await widget.repo.closeRoomPoll(
-                            widget.cid,
-                            widget.pollId,
-                          );
-                        }
-                      }),
+                      onPressed: busy ? null : closePoll,
                       child: const Text('Kết thúc bình chọn'),
                     ),
                 ],

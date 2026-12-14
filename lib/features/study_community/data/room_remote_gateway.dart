@@ -5,6 +5,10 @@ const Map<String, String> kServerTimestampPlaceholder = <String, String>{
   '.sv': 'timestamp',
 };
 
+class RoomWriteDenied extends RoomMembershipException {
+  const RoomWriteDenied(super.message);
+}
+
 /// Pure-Dart gateway over Firebase Realtime Database paths owned or read by TV3:
 /// `/rooms`, `/roomMembers/{roomId}`, `/roomNotices/{roomId}`, and `/profiles`.
 abstract interface class RoomRemoteGateway {

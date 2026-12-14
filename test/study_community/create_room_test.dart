@@ -9,6 +9,21 @@ Widget _previewApp(RoomRepository repository) {
 }
 
 void main() {
+  test('old discovery rules keep one room with owner and membership index', () async {
+    final gateway = _NoDiscoveryWrites();
+    final repo = RoomRepository(remoteGateway: gateway);
+    addTearDown(repo.dispose);
+    final room = await repo.createRoomAsync(CreateRoomInput(
+      roomName: 'Mobile', ownerId: tv3PreviewUserId,
+      subject: '', description: '', discoverable: true,
+    ));
+    expect(repo.isDiscoverable(room.roomId), isFalse);
+    expect(gateway.writes, hasLength(2));
+    final expected = {...gateway.writes.first}
+      ..remove('roomDiscovery/${room.roomId}');
+    expect(gateway.writes.last, expected);
+    expect(expected['userRoomMemberships/$tv3PreviewUserId/${room.roomId}'], true);
+  });
   testWidgets('Creates Mobile, shows its owner, and returns to updated list', (
     tester,
   ) async {
@@ -194,6 +209,23 @@ void main() {
       expect(find.text('Phòng học từ xa'), findsOneWidget);
     },
   );
+}
+
+class _NoDiscoveryWrites extends _ToggleFailGateway implements RoomDiscoveryGateway {
+  _NoDiscoveryWrites() : super(failFirstWrite: false);
+  final writes = <Map<String, Object?>>[];
+
+  @override
+  Stream<Map<String, Object?>> watchDiscoverableRooms() => Stream.value({});
+
+  @override
+  Future<void> updateMultiPath(Map<String, Object?> updates) async {
+    writes.add(updates);
+    if (updates.keys.any((path) => path.startsWith('roomDiscovery/'))) {
+      throw const RoomWriteDenied('discovery');
+    }
+    await super.updateMultiPath(updates);
+  }
 }
 
 class _ToggleFailGateway implements RoomRemoteGateway {

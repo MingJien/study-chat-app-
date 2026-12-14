@@ -29,6 +29,7 @@ class _EmailOtpScreenState extends State<EmailOtpScreen> {
   final _code = TextEditingController();
   EmailOtpChallenge? _challenge;
   Timer? _timer;
+  bool _requestingCode = false;
   bool _busy = false;
   String? _error;
   int _seconds(DateTime at) =>
@@ -52,6 +53,7 @@ class _EmailOtpScreenState extends State<EmailOtpScreen> {
       return;
     }
     setState(() {
+      _requestingCode = true;
       _busy = true;
       _error = null;
     });
@@ -68,7 +70,7 @@ class _EmailOtpScreenState extends State<EmailOtpScreen> {
     } catch (error) {
       if (mounted) setState(() => _error = errorText(error));
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() { _requestingCode = false; _busy = false; });
     }
   }
 
@@ -166,6 +168,7 @@ class _EmailOtpScreenState extends State<EmailOtpScreen> {
               ),
             const SizedBox(height: 24),
             BusyButton(
+              busyLabel: _requestingCode ? 'Đang gửi mã, có thể mất một phút…' : 'Đang xử lý…',
               busy: _busy,
               label: challenge == null
                   ? 'Gửi mã đăng nhập'

@@ -853,24 +853,13 @@ class _ChatScreenState extends State<ChatScreen> {
                                                   'file',
                                                 }.contains(m.kind);
                                             final quoteBg = outgoingBubble
-                                                ? Colors.white.withValues(
-                                                    alpha: isDark ? 0.08 : 0.14,
+                                                ? colors.primary.withValues(
+                                                    alpha: 0.08,
                                                   )
                                                 : colors.surfaceContainer;
-                                            final quoteBar = outgoingBubble
-                                                ? (isDark
-                                                      ? colors.primary
-                                                      : Colors.white.withValues(
-                                                          alpha: 0.78,
-                                                        ))
-                                                : colors.primary;
+                                            final quoteBar = colors.primary;
                                             final quoteFg = outgoingBubble
-                                                ? (isDark
-                                                      ? colors
-                                                            .onPrimaryContainer
-                                                      : Colors.white.withValues(
-                                                          alpha: 0.92,
-                                                        ))
+                                                ? colors.onSurface
                                                 : colors.onSurfaceVariant;
                                             final replyBlock =
                                                 (m.replyTo != null ||
@@ -942,7 +931,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                                                             ? const SizedBox.shrink()
                                                                             : Padding(
                                                                                 padding: const EdgeInsets.only(right: 6),
-                                                                                child: replyMention(source, color: outgoingBubble ? quoteBar : colors.primary),
+                                                                                child: replyMention(source, color: quoteBar),
                                                                               );
                                                                       },
                                                                     ),
@@ -1392,22 +1381,22 @@ class _ChatScreenState extends State<ChatScreen> {
                                                 myReaction:
                                                     reactions[repo.uid]
                                                         as String?,
-                                                menu: olderTarget == null
-                                                    ? messageMenu(
-                                                        m,
-                                                        info,
-                                                        target,
-                                                      )
-                                                    : StreamBuilder(
-                                                        stream: olderTarget,
-                                                        builder:
-                                                            (_, snapshot) =>
-                                                                messageMenu(
-                                                                  m,
-                                                                  info,
-                                                                  snapshot.data,
-                                                                ),
-                                                      ),
+                                                onCopy: () => perform(
+                                                  () => messageAction(
+                                                    'copy',
+                                                    m,
+                                                    false,
+                                                    false,
+                                                    null,
+                                                  ),
+                                                ),
+                                                onMenu: () => openMessageMenu(
+                                                  m,
+                                                  info,
+                                                  target,
+                                                  olderTarget,
+                                                  canSelectText,
+                                                ),
                                                 selection: selecting
                                                     ? Checkbox(
                                                         semanticLabel:
@@ -1902,7 +1891,7 @@ class MessageBubble extends StatelessWidget {
     final textHighlight = highlighted && !media;
     final outgoing = own && !message.recalled && !highlighted && !media;
     final foreground = outgoing
-        ? (isDark ? colors.onPrimaryContainer : colors.onPrimary)
+        ? colors.onSurface
         : textHighlight
         ? colors.onTertiaryContainer
         : colors.onSurface;
@@ -2043,7 +2032,10 @@ class MessageBubble extends StatelessWidget {
         : message.recalled
         ? (isDark ? colors.surfaceContainer : colors.surfaceContainerLowest)
         : outgoing
-        ? (isDark ? colors.primaryContainer : colors.primary)
+        ? Color.alphaBlend(
+            colors.primary.withValues(alpha: isDark ? 0.18 : 0.11),
+            colors.surface,
+          )
         : (isDark ? colors.surfaceContainerLow : colors.surfaceContainerLowest);
 
     final bubbleBorder = isEmojiOnlySticker
@@ -2051,9 +2043,7 @@ class MessageBubble extends StatelessWidget {
         : textHighlight
         ? Border.all(color: colors.tertiary, width: 1.5)
         : outgoing
-        ? (isDark
-              ? Border.all(color: colors.primary.withValues(alpha: 0.22))
-              : null)
+        ? Border.all(color: colors.primary)
         : Border.all(
             color: colors.outlineVariant.withValues(alpha: isDark ? 0.8 : 0.7),
           );

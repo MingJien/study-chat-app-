@@ -399,9 +399,6 @@ extension GroupTools on ChatRepository {
     Map<String, Object?> updates,
   ) async {
     _check(network: true);
-    await rest.request(uid, 'PATCH', '', {
-      ...updates,
-      ...activityUpdate(cid, kind),
-    });
+    await rest.updateWithActivity(uid, updates, activityUpdate(cid, kind));
   }
 }

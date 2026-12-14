@@ -174,13 +174,15 @@ class _MessageActions extends StatefulWidget {
     required this.onForward,
     required this.onReact,
     required this.myReaction,
-    required this.menu,
+    required this.onMenu,
+    required this.onCopy,
     this.onSelectText,
     this.textSelectionActive = false,
     this.selection,
   });
 
-  final Widget child, menu;
+  final Widget child;
+  final VoidCallback onMenu, onCopy;
   final bool own, alignStart, expanded, enabled, recalled, textSelectionActive;
   final VoidCallback onReply, onForward;
   final VoidCallback? onToggleExpanded, onDismissExpanded, onSelectText;
@@ -197,6 +199,12 @@ class _MessageActionsState extends State<_MessageActions> {
   final link = LayerLink();
   Timer? dismiss;
   bool hovered = false;
+
+  void openMenu() {
+    hideReactions();
+    setState(() => hovered = false);
+    widget.onMenu();
+  }
 
   void showReactions() {
     dismiss?.cancel();
@@ -402,13 +410,26 @@ class _MessageActionsState extends State<_MessageActions> {
                   icon: const Icon(PhosphorIconsRegular.shareFat),
                 ),
               ],
-              if (!widget.recalled && widget.onSelectText != null)
+              if (!widget.recalled)
+                compactAction(
+                  tooltip: 'Sao chép',
+                  onPressed: widget.onCopy,
+                  icon: const Icon(PhosphorIconsRegular.copy),
+                ),
+              if (!widget.enabled &&
+                  !widget.recalled &&
+                  widget.onSelectText != null)
                 compactAction(
                   tooltip: 'Chọn đoạn chữ',
                   onPressed: widget.onSelectText!,
                   icon: const Icon(PhosphorIconsRegular.cursorText),
                 ),
-              if (widget.enabled) widget.menu,
+              if (widget.enabled)
+                compactAction(
+                  tooltip: 'Tùy chọn tin nhắn',
+                  icon: const Icon(PhosphorIconsRegular.dotsThree),
+                  onPressed: openMenu,
+                ),
             ],
           ),
         ),
@@ -417,7 +438,11 @@ class _MessageActionsState extends State<_MessageActions> {
 
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
-      onLongPress: widget.textSelectionActive ? null : widget.onToggleExpanded,
+      onLongPress: widget.textSelectionActive
+          ? null
+          : widget.enabled
+          ? openMenu
+          : widget.onToggleExpanded,
       child: MouseRegion(
         onEnter: (_) => setState(() => hovered = true),
         onExit: (_) {
@@ -430,7 +455,7 @@ class _MessageActionsState extends State<_MessageActions> {
             widget.child,
             if (showActions && !widget.textSelectionActive)
               Positioned(
-                top: widget.alignStart ? -4 : -12,
+                top: 0,
                 right: widget.alignStart ? 8 : (anchorRight ? 12 : null),
                 left: anchorRight ? null : 12,
                 child: actionBar,
@@ -490,18 +515,76 @@ extension _MessageTools on _ChatScreenState {
     ),
   );
 
-  Widget messageMenu(
+  Future<void> openMessageMenu(
     ChatMessage message,
     Map<String, dynamic> info,
     ChatMessage? parent,
-  ) {
+    Stream<ChatMessage?>? olderParent,
+    bool canSelect,
+  ) async {
+    inputFocus.unfocus();
     final marked = fields(currentPrefs['marked'])[message.id] == true;
     final pinned = info['pinned'] == true;
+    final reaction = fields(info['reactions'])[repo.uid] as String?;
+    final result = await showModalBottomSheet<(String, ChatMessage?)>(
+      context: context,
+      useSafeArea: true,
+      isScrollControlled: true,
+      constraints: const BoxConstraints(maxWidth: 560),
+      builder: (sheet) => StreamBuilder<ChatMessage?>(
+        stream: olderParent,
+        initialData: parent,
+        builder: (_, snapshot) => messageSheet(
+          sheet,
+          message,
+          snapshot.data,
+          marked,
+          pinned,
+          canSelect,
+          reaction,
+        ),
+      ),
+    );
+    if (!mounted || result == null) return;
+    final (action, source) = result;
+    if (action == 'text') {
+      refresh(() => activeTextSelectionMessage = message.id);
+    } else if (action == 'reply') {
+      startReply(message);
+    } else if (action == 'forward') {
+      await perform(() => forwardSelected([message]));
+    } else if (_reactions.containsKey(action)) {
+      await perform(
+        () => repo.write(
+          'interactions/${chat.id}/${message.id}/reactions/${repo.uid}',
+          action == reaction ? null : action,
+        ),
+      );
+    } else {
+      await perform(
+        () => messageAction(action, message, pinned, marked, source),
+      );
+    }
+  }
+
+  Widget messageSheet(
+    BuildContext sheet,
+    ChatMessage message,
+    ChatMessage? parent,
+    bool marked,
+    bool pinned,
+    bool canSelect,
+    String? reaction,
+  ) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final items = <(String, IconData, String, bool)>[
       if (!message.recalled) ...[
-        ('copy', PhosphorIconsRegular.copy, 'Copy tin nhắn', false),
+        ('reply', PhosphorIconsRegular.quotes, 'Trả lời', false),
+        ('forward', PhosphorIconsRegular.shareFat, 'Chuyển tiếp', false),
+        ('copy', PhosphorIconsRegular.copy, 'Sao chép', false),
+        if (canSelect)
+          ('text', PhosphorIconsRegular.textAa, 'Chọn đoạn chữ', false),
         (
           'pin',
           pinned
@@ -546,54 +629,117 @@ extension _MessageTools on _ChatScreenState {
       ('hide', PhosphorIconsRegular.trash, 'Xóa ở phía tôi', true),
     ];
 
-    PopupMenuItem<String> buildItem((String, IconData, String, bool) item) =>
-        PopupMenuItem(
-          value: item.$1,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                item.$2,
-                size: 18,
-                color: item.$4 ? colors.error : colors.onSurfaceVariant,
+    void select(String value) => Navigator.of(sheet).pop((value, parent));
+    Widget tile((String, IconData, String, bool) item, double width) {
+      final tint = item.$4 ? colors.error : colors.primary;
+      return SizedBox(
+        width: width,
+        child: Tooltip(
+          message: item.$3,
+          excludeFromSemantics: true,
+          child: Material(
+            color: tint.withValues(alpha: item.$4 ? 0.08 : 0.05),
+            borderRadius: BorderRadius.circular(14),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: () => select(item.$1),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 4,
+                  vertical: 10,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(item.$2, size: 22, color: tint),
+                    const SizedBox(height: 5),
+                    Text(
+                      item.$3,
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: item.$4 ? tint : colors.onSurface,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              const SizedBox(width: 10),
-              Text(
-                item.$3,
-                style: item.$4 ? TextStyle(color: colors.error) : null,
-              ),
-            ],
-          ),
-        );
-
-    return PopupMenuButton<String>(
-      tooltip: 'Tùy chọn tin nhắn',
-      icon: Icon(
-        PhosphorIconsRegular.dotsThree,
-        size: 18,
-        color: colors.onSurfaceVariant,
-      ),
-      constraints: const BoxConstraints.tightFor(width: 36, height: 34),
-      padding: EdgeInsets.zero,
-      position: PopupMenuPosition.under,
-      onSelected: (action) =>
-          perform(() => messageAction(action, message, pinned, marked, parent)),
-      itemBuilder: (_) => [
-        PopupMenuItem<String>(
-          enabled: false,
-          height: 32,
-          child: Text(
-            'Gửi lúc ${timeLabel(message.createdAt, full: true)}',
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: colors.onSurfaceVariant,
             ),
           ),
         ),
-        for (final entry in items) buildItem(entry),
-        if (items.isNotEmpty && destructive.isNotEmpty)
-          const PopupMenuDivider(),
-        for (final entry in destructive) buildItem(entry),
-      ],
+      );
+    }
+
+    return SafeArea(
+      top: false,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 6, 16, 16),
+        child: LayoutBuilder(
+          builder: (_, box) {
+            final scale = MediaQuery.textScalerOf(sheet).scale(12) / 12;
+            final columns = (box.maxWidth / (92 * scale)).floor().clamp(1, 4);
+            Widget row(
+              List<(String, IconData, String, bool)> entries,
+              int count,
+            ) => Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final item in entries)
+                  tile(item, (box.maxWidth - (count - 1) * 8) / count),
+              ],
+            );
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Gửi lúc ${timeLabel(message.createdAt, full: true)}',
+                        style: theme.textTheme.labelMedium,
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Đóng',
+                      onPressed: () => Navigator.pop(sheet),
+                      icon: const Icon(PhosphorIconsRegular.x),
+                    ),
+                  ],
+                ),
+                if (!message.recalled) ...[
+                  Tooltip(
+                    message: 'Thả cảm xúc',
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          for (final entry in _reactions.entries)
+                            IconButton(
+                              tooltip: entry.value,
+                              isSelected: entry.key == reaction,
+                              style: IconButton.styleFrom(
+                                backgroundColor: entry.key == reaction
+                                    ? colors.primaryContainer
+                                    : null,
+                              ),
+                              icon: _ReactionIcon(entry.key, size: 26),
+                              onPressed: () => select(entry.key),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                row(items, columns.clamp(1, items.length)),
+                const SizedBox(height: 12),
+                row(destructive, columns.clamp(1, destructive.length)),
+              ],
+            );
+          },
+        ),
+      ),
     );
   }
 
@@ -617,6 +763,9 @@ extension _MessageTools on _ChatScreenState {
         if (mounted) messageFeedback('Đã sao chép tin nhắn');
       case 'pin':
         await repo.write('$path/pinned', pinned ? null : true);
+        if (mounted) {
+          messageFeedback(pinned ? 'Đã bỏ ghim' : 'Đã ghim tin nhắn');
+        }
       case 'mark':
         await repo.preference(
           chat.id,

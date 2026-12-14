@@ -469,7 +469,9 @@ class BusyButton extends StatelessWidget {
     required this.onPressed,
     this.icon,
     this.pill = false,
+    this.busyLabel = 'Đang xử lý…',
   });
+  final String busyLabel;
   final bool busy;
   final String label;
   final VoidCallback? onPressed;
@@ -504,7 +506,7 @@ class BusyButton extends StatelessWidget {
           else if (icon != null)
             Icon(icon, size: 19),
           if (busy || icon != null) const SizedBox(width: 8),
-          Flexible(child: Text(busy ? 'Đang xử lý…' : label)),
+          Flexible(child: Text(busy ? busyLabel : label)),
         ],
       ),
     ),

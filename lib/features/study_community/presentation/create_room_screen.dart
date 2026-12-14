@@ -44,10 +44,14 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
     super.dispose();
   }
 
+  int _length(String value) => widget.repository.supportsDiscovery
+      ? value.trim().length
+      : value.characters.length;
+
   String? _validateRoomName(String? value) {
     final name = (value ?? '').trim();
     if (name.isEmpty) return 'Nhập tên phòng.';
-    if (name.characters.length > 60) return 'Tên phòng tối đa 60 ký tự.';
+    if (_length(name) > 60) return 'Tên phòng tối đa 60 ký tự.';
     return null;
   }
 
@@ -67,20 +71,44 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
           discoverable: _discoverable,
         ),
       );
-    } catch (_) {
+    } catch (error) {
       if (!mounted) return;
       setState(() => _submitted = false);
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
-          const SnackBar(
-            content: Text('Không thể tạo phòng. Vui lòng thử lại.'),
+          SnackBar(
+            content: Text(
+              error is RoomMembershipException
+                  ? error.message
+                  : 'Không thể tạo phòng. Vui lòng thử lại.',
+            ),
           ),
         );
       return;
     }
 
     if (!mounted) return;
+    if (_discoverable &&
+        repository.supportsDiscovery &&
+        !repository.isDiscoverable(room.roomId)) {
+      await showDialog<void>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: const Text('Đã tạo phòng'),
+          content: const Text(
+            'Máy chủ chưa cho đăng phòng lên Khám phá. Bạn vẫn có thể mời bằng mã phòng và bật lại Khám phá trong thông tin phòng.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog),
+              child: const Text('Mở phòng'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted) return;
+    }
     FocusScope.of(context).unfocus();
     Navigator.of(context).pushReplacement<void, void>(
       MaterialPageRoute(
@@ -135,7 +163,7 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                 ),
                 textCapitalization: TextCapitalization.sentences,
                 textInputAction: TextInputAction.next,
-                validator: (value) => (value ?? '').characters.length > 60
+                validator: (value) => _length(value ?? '') > 60
                     ? 'Lĩnh vực tối đa 60 ký tự.'
                     : null,
               ),
@@ -154,7 +182,7 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                 textCapitalization: TextCapitalization.sentences,
                 minLines: 3,
                 maxLines: 5,
-                validator: (value) => (value ?? '').characters.length > 200
+                validator: (value) => _length(value ?? '') > 200
                     ? 'Mô tả tối đa 200 ký tự.'
                     : null,
               ),

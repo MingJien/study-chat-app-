@@ -30,6 +30,19 @@ class HttpAccountEmailGateway
     path: '${baseUrl.path.replaceFirst(RegExp(r'/$'), '')}$path',
   );
 
+  // Start a sleeping mail service while the sign-in form is being filled.
+  // This GET carries no account data and never blocks login.
+  Future<void> warmUp() async {
+    if (!_validUrl) return;
+    try {
+      await _client.get(_uri('/health')).timeout(const Duration(seconds: 70));
+    } catch (_) {
+      // Only actual mail requests report errors.
+    }
+  }
+
+  final _pending = <(String, String), Future<EmailOtpChallenge>>{};
+
   Future<Map<String, dynamic>> _post(
     String path,
     Map<String, Object?> body, {
@@ -55,7 +68,7 @@ class HttpAccountEmailGateway
       }
       final response = await _client
           .post(_uri(path), headers: headers, body: jsonEncode(body))
-          .timeout(const Duration(seconds: 20));
+          .timeout(const Duration(seconds: 75));
       final data = jsonDecode(response.body) as Map<String, dynamic>;
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw AuthContactsException(
@@ -69,7 +82,7 @@ class HttpAccountEmailGateway
     } on TimeoutException {
       throw const AuthContactsException(
         'network-request-failed',
-        'Dịch vụ email phản hồi chậm. Vui lòng thử lại.',
+        'Chưa nhận được xác nhận từ dịch vụ email. Hãy chờ một phút trước khi thử lại.',
       );
     } catch (_) {
       throw const AuthContactsException(
@@ -83,7 +96,18 @@ class HttpAccountEmailGateway
   Future<EmailOtpChallenge> requestOtp(String email) =>
       _requestChallenge('/otp/request', email);
 
-  Future<EmailOtpChallenge> _requestChallenge(String path, String email) async {
+  Future<EmailOtpChallenge> _requestChallenge(String path, String input) {
+    final email = input.trim().toLowerCase();
+    final key = (path, email);
+    return _pending.putIfAbsent(
+      key,
+      () => _sendChallenge(path, email).whenComplete(() {
+        _pending.remove(key);
+      }),
+    );
+  }
+
+  Future<EmailOtpChallenge> _sendChallenge(String path, String email) async {
     final data = await _post(path, {'email': email});
     final serverTime = data['serverTime'] as int;
     final now = DateTime.now().millisecondsSinceEpoch;

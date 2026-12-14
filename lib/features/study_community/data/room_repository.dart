@@ -1424,7 +1424,10 @@ class RoomRepository extends ChangeNotifier implements StudyCommunityContract {
         : 'room_$rawRoomId';
 
     final sessionUser = _activeUserId;
-    await gateway.updateMultiPath({
+    final epoch = _sessionEpoch;
+    final published = input.discoverable && supportsDiscovery;
+    final discovery = 'roomDiscovery/$roomId';
+    final changes = <String, Object?>{
       'rooms/$roomId': {
         'roomId': roomId,
         'roomName': trimmedName,
@@ -1435,9 +1438,18 @@ class RoomRepository extends ChangeNotifier implements StudyCommunityContract {
       },
       'roomMembers/$roomId/$ownerId': {'uid': ownerId, 'role': 'owner'},
       'userRoomMemberships/$ownerId/$roomId': true,
-      if (input.discoverable && supportsDiscovery)
-        'roomDiscovery/$roomId': true,
-    });
+      if (published) discovery: true,
+    };
+    var listed = published;
+    try {
+      await gateway.updateMultiPath(changes);
+    } on RoomWriteDenied {
+      if (!published || _disposed || epoch != _sessionEpoch) rethrow;
+      // Old Rules can reject discovery alone. Keep owner + indexes atomic,
+      // reuse the same ID, and tell the user if publication was unavailable.
+      await gateway.updateMultiPath({...changes}..remove(discovery));
+      listed = false;
+    }
 
     final fallbackRoom = StudyRoom(
       roomId: roomId,
@@ -1451,6 +1463,12 @@ class RoomRepository extends ChangeNotifier implements StudyCommunityContract {
       return fallbackRoom;
     }
 
+    if (epoch != _sessionEpoch) return fallbackRoom;
+    if (listed) {
+      _discoverable.add(roomId);
+    } else {
+      _discoverable.remove(roomId);
+    }
     final optimistic = roomOf(roomId) ?? fallbackRoom;
     _upsertRoomLocally(optimistic);
     _roomMetadata[roomId] = {

@@ -14,6 +14,12 @@ class _FakeChatRepository implements ChatRepository {
 
   final List<ChatMessage> messages;
   final bool isOnline;
+  final writes = <String, Object?>{};
+  @override
+  Future<void> write(String path, Object? data) async {
+    writes[path] = data;
+  }
+
   final _connection = StreamController<bool>.broadcast();
 
   @override
@@ -137,7 +143,7 @@ void main() {
 
       expect(find.byType(SelectionArea), findsNothing);
 
-      // Normal long press opens floating message tools.
+      // Long press opens the full action sheet.
       await tester.longPress(find.text(messageText));
       await tester.pumpAndSettle();
       expect(find.byTooltip('Thả cảm xúc'), findsOneWidget);
@@ -189,6 +195,35 @@ void main() {
       expect(find.byType(SelectionArea), findsNothing);
     },
   );
+
+  testWidgets('own message actions remain tappable on a narrow phone', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 640);
+    addTearDown(tester.view.reset);
+    final repo = _FakeChatRepository([
+      const ChatMessage('m1', 'uid_me', 'Bài của mình', 1000),
+    ]);
+    addTearDown(repo.close);
+    await tester.pumpWidget(_buildApp(repo));
+    await tester.pumpAndSettle();
+    await tester.longPress(find.text('Bài của mình'));
+    await tester.pumpAndSettle();
+    for (final label in [
+      'Thu hồi với mọi người',
+      'Xóa ở phía tôi',
+      'Sao chép',
+      'Ghim tin nhắn',
+    ]) {
+      expect(find.text(label).hitTestable(), findsOneWidget);
+    }
+    await tester.tap(find.text('Ghim tin nhắn'));
+    await tester.pumpAndSettle();
+    expect(repo.writes['interactions/dm_uid_me|uid_peer/m1/pinned'], true);
+    expect(find.text('Đã ghim tin nhắn'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('text selection works on narrow 320px screen and when offline', (
     tester,

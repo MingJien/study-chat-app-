@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -7,6 +8,31 @@ import 'package:http/testing.dart';
 import 'package:study_chat_app/features/auth_contacts/auth_contacts.dart';
 
 void main() {
+  test('duplicate OTP requests share one pending challenge', () async {
+    final gate = Completer<void>();
+    var calls = 0;
+    final gateway = HttpAccountEmailGateway(
+      baseUrl: Uri.parse('https://account.test'),
+      idTokenProvider: () async => null,
+      client: MockClient((_) async {
+        calls++;
+        await gate.future;
+        return http.Response(
+          '{"challengeId":"id","expiresAt":300000,"resendAt":60000,"serverTime":5000}',
+          200,
+        );
+      }),
+    );
+    final pending = Future.wait([
+      gateway.requestOtp('A@test.edu'),
+      gateway.requestOtp(' a@test.edu '),
+    ]);
+    gate.complete();
+    final result = await pending;
+    expect(calls, 1);
+    expect(result.first, same(result.last));
+    gateway.close();
+  });
   test(
     'OTP HTTP request excludes passwords/tokens and adjusts server clock skew',
     () async {

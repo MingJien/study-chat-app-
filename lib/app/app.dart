@@ -115,6 +115,9 @@ class _StudyChatAppState extends State<StudyChatApp> {
             )
           : null;
       _emailServiceAvailable = emailGateway != null;
+      if (emailGateway != null && widget.auth!.currentUser == null) {
+        unawaited(emailGateway.warmUp());
+      }
       _authContactsRepository = AuthContactsRepository(
         FirebaseIdentityGateway(widget.auth!),
         FirebaseStudentStore(widget.db!),

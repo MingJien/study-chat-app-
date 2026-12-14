@@ -100,7 +100,17 @@ test('TV2 · Firebase Auth, RTDB và quyền theo hội thoại',async t=>{
     await denied(request(c, 'GET', note));
     const poll = `roomPolls/${id}/poll`;
     await ok(request(a, 'PUT', poll, { author: a.localId, text: 'Học lúc nào?', createdAt: stamp, multiple: false, pinned: true, limit: 3, options: { v1: 'Sáng', v2: 'Chiều' } }));
-    await ok(request(b, 'PUT', `roomVotes/${id}/poll/${b.localId}`, 2));
+    const votePath = `roomVotes/${id}/poll/${b.localId}`;
+    await ok(request(b, 'PATCH', '', {
+      [votePath]: 2,
+      [activity + '/vote']: {author:b.localId, kind:'vote', createdAt:stamp},
+    }));
+    assert.equal(await ok(request(a, 'GET', votePath)), 2);
+    await denied(request(b, 'PUT', poll + '/closed', true));
+    await ok(request(a, 'PATCH', '', {
+      [poll + '/closed']: true, [activity + '/end']: event('closed'),
+    }));
+    await denied(request(b, 'DELETE', votePath));
     await ok(request(a, 'PUT', poll + '/pinned', false));
     await denied(request(c, 'GET', poll));
   });
@@ -340,6 +350,22 @@ test('TV2 · Firebase Auth, RTDB và quyền theo hội thoại',async t=>{
     await ok(indexedRequest(a,'PUT','roomInvitations/'+cid+'/'+b.localId,{inviterId:a.localId,createdAt:stamp}));
     await ok(indexedRequest(b,'PATCH','',{[membership(b)]:{uid:b.localId,role:'member'},['roomInvitations/'+cid+'/'+b.localId]:null}));
     assert.equal(Object.keys(await ok(request(b,'GET','roomMembers/'+cid))).length,2);
+    await ok(request(a, 'PUT', `messages/${cid}/pinMe`, msg(a,'Ôn tập')));
+    const pin = `interactions/${cid}/pinMe/pinned`;
+    await denied(request(c, 'PUT', pin, true));
+    await ok(request(b, 'PUT', pin, true));
+    assert.equal(await ok(request(a, 'GET', pin)), true);
+    await ok(request(b, 'DELETE', pin));
+    assert.equal(await ok(request(a, 'GET', pin)), null);
+    // Simulate existing records from older writers; never seed on a live DB.
+    assert.equal(new URL(base).hostname, '127.0.0.1');
+    const legacy = async path => ok(fetch(url(path), {
+      method: 'PUT', headers: {Authorization:'Bearer owner'}, body:'false',
+    }));
+    await legacy(`messages/${cid}/pinMe/recalled`);
+    await ok(request(b, 'PUT', pin, true));
+    await denied(request(c, 'DELETE', pin));
+    await ok(request(b, 'DELETE', pin));
     const activity = 'chatActivity/' + cid;
     const ownerEvent = (kind) => ({ author: a.localId, kind, createdAt: stamp });
     await denied(request(b, 'PUT', activity + '/fake-leader', { author: b.localId, kind: 'leader', createdAt: stamp }));
@@ -356,17 +382,28 @@ test('TV2 · Firebase Auth, RTDB và quyền theo hội thoại',async t=>{
     const packet={text:'Lịch nhóm?',author:a.localId,createdAt:stamp,multiple:false,pinned:true,limit:3,options:{v1:'Sáng',v2:'Chiều'}};
     await denied(request(a,'PUT',poll,{...packet,limit:7}));
     await ok(request(a,'PUT',poll,packet));
+    await legacy(poll+'/closed');
     assert.deepEqual((await ok(request(b,'GET',poll))).options,packet.options);
     await ok(request(a,'PUT',p2,{...packet,multiple:true,closesAt:Date.now()+60000}));
     const ballot='roomVotes/'+cid+'/p1/'+b.localId;
     await denied(request(c,'GET','roomVotes/'+cid));
     await denied(request(a,'PUT',ballot,1));
     await denied(request(b,'PUT',ballot,3));
-    await ok(request(b,'PUT',ballot,2));
+    for (const [index, mask] of [1, null, 2].entries()) {
+      await ok(request(b, 'PATCH', '', {
+        [ballot]: mask,
+        [activity + '/vote' + index]: {author:b.localId,kind:'vote',createdAt:stamp},
+      }));
+      assert.equal(await ok(request(a,'GET',ballot)),mask);
+    }
     await ok(request(b,'PUT','roomVotes/'+cid+'/p2/'+b.localId,3));
     assert.equal(await ok(request(a,'GET',ballot)),2);
     await denied(request(c,'PUT',poll+'/closed',true));
-    await ok(request(b,'PUT',poll+'/closed',true));
+    await ok(request(b,'PATCH','',{
+      [poll+'/closed']:true,
+      [activity+'/closed']:{author:b.localId,kind:'closed',createdAt:stamp},
+    }));
+    assert.equal(await ok(request(a,'GET',poll+'/closed')),true);
     await denied(request(b,'DELETE',ballot));
     const reminder={text:'Họp nhóm',author:a.localId,at:Date.now()+1800000,days:0,repeat:'weekly',offset:420,createdAt:stamp};
     const shared='roomReminders/'+cid+'/r1', personal='chatReminders/'+a.localId+'/'+cid+'/r2';
